@@ -84,6 +84,7 @@ fn breaks_attributes_before_values() {
 }
 
 #[test]
+#[cfg(feature = "js")]
 fn breaks_a_long_value_once() {
   assert_eq!(
     tempura(
@@ -94,6 +95,7 @@ fn breaks_a_long_value_once() {
 }
 
 #[test]
+#[cfg(feature = "js")]
 fn breaks_values_in_attributes_last() {
   assert_eq!(
     tempura(
@@ -104,6 +106,7 @@ fn breaks_values_in_attributes_last() {
 }
 
 #[test]
+#[cfg(feature = "js")]
 fn fits_values_inside_their_braces() {
   assert_eq!(
     tempura(
