@@ -353,7 +353,7 @@ impl<'a> Printer<'a, '_> {
           self.block_statement(node, outer.map(|outer| outer.1));
         }
         Kind::Mustache { .. } => self.mustache_node(node, false),
-        Kind::Value { code, is_trusting } => self.value(code, is_trusting, false),
+        Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
         Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
         Kind::Section { .. } => self.section(node),
         Kind::Opaque => self.ignored(node),
@@ -548,6 +548,15 @@ impl<'a> Printer<'a, '_> {
       }
       self.close();
       self.docs.softline();
+    } else if let [child] = children
+      && let Kind::Value { code, is_trusting } = self.tree.kind(*child)
+    {
+      // A lone value hugs the tag, as Prettier hugs a lone interpolation in Vue, so its code isn't indented twice.
+      let neighbors = match attributes.is_empty() && block_params.is_empty() {
+        true => tag.len() * 2 + 5,
+        false => tag.len() + 4,
+      };
+      self.value(code, is_trusting, false, neighbors);
     } else {
       self.start_indent();
       self.start_group();
@@ -591,7 +600,7 @@ impl<'a> Printer<'a, '_> {
       }
       Kind::MustacheComment { .. } if self.is_prettier_ignore(id) => self.ignored(node),
       Kind::MustacheComment { value } => self.mustache_comment(node, self.text(value)),
-      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false),
+      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
       Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
       Kind::Opaque => self.ignored(node),
       _ => {}
@@ -640,6 +649,7 @@ impl<'a> Printer<'a, '_> {
       }
       Kind::Concat { parts } => {
         let parts = self.list(parts);
+        let width = parts.iter().map(|part| self.flat_width(*part)).sum::<usize>();
         let tree = self.tree;
         let is_mustache = |index: Option<usize>| {
           index.and_then(|index| parts.get(index)).is_some_and(|part| {
@@ -656,14 +666,17 @@ impl<'a> Printer<'a, '_> {
               self.text_in_attribute(self.text(chars), is_class, neighbors, escapes);
             }
             Kind::Mustache { .. } => self.mustache_node(self.tree.node(*part), true),
-            Kind::Value { code, is_trusting } => self.value(code, is_trusting, true),
+            Kind::Value { code, is_trusting } => {
+              let neighbors = name.len() + 3 + width - self.flat_width(*part);
+              self.value(code, is_trusting, true, neighbors)
+            }
             Kind::Opaque => self.ignored(self.tree.node(*part)),
             _ => {}
           }
         }
       }
       Kind::Mustache { .. } => self.mustache_node(node, false),
-      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false),
+      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, name.len() + 1),
       Kind::Opaque => self.ignored(node),
       _ => {}
     }
@@ -1056,20 +1069,43 @@ impl<'a> Printer<'a, '_> {
     }
   }
 
-  /// `{{ code }}`, or `{{{ code }}}` if it's trusting: `group(["{{", indent([line, code]), line, "}}"])`, as Prettier
-  /// prints an interpolation in Vue.
-  fn value(&mut self, code: ast::Text, is_trusting: bool, is_in_attribute: bool) {
+  /// `{{ code }}`, or `{{{ code }}}` if it's trusting, with `neighbors` columns of its line taken by other text. Code
+  /// that fits on that line never breaks, like a Handlebars mustache, and other code goes on lines of its own.
+  fn value(&mut self, code: ast::Text, is_trusting: bool, is_in_attribute: bool, neighbors: usize) {
     let code = self.text(code);
     let kind = if is_in_attribute { Purpose::Attribute } else { Purpose::Expression };
-    self.start_group();
-    self.token(if is_trusting { "{{{" } else { "{{" });
+    let (open, close) = if is_trusting { ("{{{", "}}}") } else { ("{{", "}}") };
+    // `{{ ` and ` }}`
+    let reserved = open.len() + close.len() + 2 + neighbors;
+    let formatted = self.javascript(code, kind, 0, reserved);
+    let line = formatted.as_deref().map_or(code, str::as_bytes);
+    if !line.contains(&b'\n') {
+      self.token(open);
+      self.token(" ");
+      match formatted {
+        Some(formatted) => self.docs.owned(&formatted),
+        None => self.put(code),
+      }
+      self.token(" ");
+      return self.token(close);
+    }
+    self.token(open);
     self.start_indent();
-    self.docs.line();
+    self.docs.hardline();
     self.code(code, kind, 0, 0);
     self.close();
-    self.docs.line();
-    self.token(if is_trusting { "}}}" } else { "}}" });
-    self.close();
+    self.docs.hardline();
+    self.token(close);
+  }
+
+  /// The columns `part` of an attribute value takes on one line.
+  fn flat_width(&self, part: NodeId) -> usize {
+    match self.tree.node(part) {
+      Node { kind: Kind::Value { code, is_trusting }, .. } => {
+        self.text(code).len() + if is_trusting { 8 } else { 6 }
+      }
+      node => (node.end - node.start) as usize,
+    }
   }
 
   /// `{{#name args}}`: `#expect`, `#var`, or a custom block.

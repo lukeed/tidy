@@ -68,3 +68,47 @@ fn takes_another_ignore_directive() {
     "{{! tidy-ignore }}\n<p   a=\"b\">x</p>\n{{! prettier-ignore }}\n<p a=\"b\">x</p>"
   );
 }
+
+fn tempura(text: &str) -> String {
+  with(text, Options { dialect: Dialect::Tempura, ..Options::default() })
+}
+
+#[test]
+fn breaks_attributes_before_values() {
+  assert_eq!(
+    tempura(
+      "{{#if a}}\n<ul>\n\t{{#each findings as finding}}\n\t<li>\n\t\t<span class=\"sev sev-{{ finding.severity }}\">{{ finding.severity }}</span>\n\t</li>\n\t{{/each}}\n</ul>\n{{/if}}\n"
+    ),
+    "{{#if a}}\n  <ul>\n    {{#each findings as finding}}\n      <li>\n        <span\n          class=\"sev sev-{{ finding.severity }}\"\n        >{{ finding.severity }}</span>\n      </li>\n    {{/each}}\n  </ul>\n{{/if}}"
+  );
+}
+
+#[test]
+fn breaks_a_long_value_once() {
+  assert_eq!(
+    tempura(
+      "<div>\n<p>{{ items.filter((item) => item.done && item.visible && !item.archived).map((item) => item.title).join(\", \") }}</p>\n</div>\n"
+    ),
+    "<div>\n  <p>{{\n    items\n      .filter((item) => item.done && item.visible && !item.archived)\n      .map((item) => item.title)\n      .join(\", \")\n  }}</p>\n</div>"
+  );
+}
+
+#[test]
+fn breaks_values_in_attributes_last() {
+  assert_eq!(
+    tempura(
+      "{{#each projects as project}}\n{{#each project.findings as finding}}\n{{#if finding.open}}\n<li>\n<a class=\"finding\" href=\"/projects/{{ project.id }}/findings/{{ finding.id }}?tab=details\">{{ finding.title }}</a>\n<a href=\"/x/{{ items.filter((item) => item.done && !item.archived).length }}/y\">x</a>\n</li>\n{{/if}}\n{{/each}}\n{{/each}}\n"
+    ),
+    "{{#each projects as project}}\n  {{#each project.findings as finding}}\n    {{#if finding.open}}\n      <li>\n        <a\n          class=\"finding\"\n          href=\"/projects/{{ project.id }}/findings/{{ finding.id }}?tab=details\"\n        >{{ finding.title }}</a>\n        <a\n          href=\"/x/{{\n            items.filter((item) => item.done && !item.archived).length\n          }}/y\"\n        >x</a>\n      </li>\n    {{/if}}\n  {{/each}}\n{{/each}}"
+  );
+}
+
+#[test]
+fn fits_values_inside_their_braces() {
+  assert_eq!(
+    tempura(
+      "{{#if user}}\n{{#each user.projects as project}}\n{{#if project.visible}}\n{{#each project.findings as finding}}\n<li>\n<p>{{ formatDate(finding.createdAt, { month: \"short\", day: \"numeric\", y: 1 }) }}</p>\n<p>{{ formatDate(finding.createdAt, { month: \"short\", day: \"numeric\" }) }}</p>\n<p>{{{ renderMarkdown(finding.description, { sanitize: true, inline: true }) }}}</p>\n</li>\n{{/each}}\n{{/if}}\n{{/each}}\n{{/if}}\n"
+    ),
+    "{{#if user}}\n  {{#each user.projects as project}}\n    {{#if project.visible}}\n      {{#each project.findings as finding}}\n        <li>\n          <p>{{\n            formatDate(finding.createdAt, {\n              month: \"short\",\n              day: \"numeric\",\n              y: 1,\n            })\n          }}</p>\n          <p>{{\n            formatDate(finding.createdAt, { month: \"short\", day: \"numeric\" })\n          }}</p>\n          <p>{{{\n            renderMarkdown(finding.description, {\n              sanitize: true,\n              inline: true,\n            })\n          }}}</p>\n        </li>\n      {{/each}}\n    {{/if}}\n  {{/each}}\n{{/if}}"
+  );
+}
