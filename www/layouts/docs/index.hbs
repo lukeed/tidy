@@ -43,9 +43,9 @@
           href=md
         }}{{/if}}
     </div>
-    {{#if $page.summary}}<p class="summary">{{{
-          $utils.inline($page.summary)
-        }}}</p>{{/if}}
+    {{#if $page.summary}}<p
+        class="summary"
+      >{{{ $utils.inline($page.summary) }}}</p>{{/if}}
     <hr class="rule" />
     <article class="prose">
       {{{ $page.content }}}
@@ -82,9 +82,9 @@
       <ol>
         <li class="marker" aria-hidden="true"></li>
         {{#each heads as head}}
-          <li class="l{{ head.level }}"><a href="#{{ head.id }}">{{{
-                head.html
-              }}}</a></li>
+          <li class="l{{ head.level }}"><a
+              href="#{{ head.id }}"
+            >{{{ head.html }}}</a></li>
         {{/each}}
       </ol>
     </aside>

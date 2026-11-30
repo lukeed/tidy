@@ -132,9 +132,10 @@ summary: tidy is a code formatter written in Rust. One binary prints what Pretti
         <div class="lane them">
           <b>Prettier</b>
           <div class="track"><i class="fill" data-fill="prettier"></i></div>
-          <span class="t" data-time="prettier">{{
-              $utils.ms(total.prettier)
-            }}</span>
+          <span
+            class="t"
+            data-time="prettier"
+          >{{ $utils.ms(total.prettier) }}</span>
         </div>
         <div class="racebar">
           <p data-race-note>{{ bench.speedup }}&times; faster over everything
@@ -182,9 +183,10 @@ summary: tidy is a code formatter written in Rust. One binary prints what Pretti
         <a href="/docs/deviations/">documented deviations</a>.</p>
       <div class="claims">
         {{#each claims as claim}}
-          <article class="claim" tabindex="0"><span class="tag">{{
-                claim[0]
-              }}</span><h3>{{ claim[1] }}</h3><p>{{{ claim[2] }}}</p></article>
+          <article class="claim" tabindex="0"><span
+              class="tag"
+            >{{ claim[0] }}</span><h3>{{ claim[1] }}</h3><p
+            >{{{ claim[2] }}}</p></article>
         {{/each}}
       </div>
       <p class="tidyhint">Hover or tap a card to straighten it up.</p>
@@ -220,9 +222,8 @@ summary: tidy is a code formatter written in Rust. One binary prints what Pretti
               >tidy.json</span></div>{{{ $data.sample.config }}}</figure>
           <div>
             <p class="then">Then run it</p>
-            <figure class="code"><div class="bar"><span>Shell</span></div>{{{
-                $data.sample.usage
-              }}}</figure>
+            <figure class="code"><div class="bar"><span
+                >Shell</span></div>{{{ $data.sample.usage }}}</figure>
           </div>
         </div>
       </div>

@@ -24,18 +24,17 @@ order: 3
               new Date(release.params.date).toISOString().slice(0, 10)
             }}"
           >{{
-              $utils.date.format(release.params.date, {
-                dateStyle: "medium",
-                timeZone: "UTC",
-              })
-            }}</time></span>
+            $utils.date.format(release.params.date, {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            })
+          }}</time></span>
         <span class="rel-sum">{{{ $utils.inline(release.summary) }}}</span>
         <span class="rel-foot">
           {{#if parts.length}}<span
               class="rel-parts"
-            >{{#each parts as part}}<span>{{
-                    part.text
-                  }}</span>{{/each}}</span>{{/if}}
+            >{{#each parts as part}}<span
+                >{{ part.text }}</span>{{/each}}</span>{{/if}}
           <span class="rel-go">Notes &rarr;</span>
         </span>
       </a>
