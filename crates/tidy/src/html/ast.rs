@@ -58,6 +58,8 @@ bitflags::bitflags! {
         /// Set on an element in a Vue file that has `v-pre` or an ancestor with `v-pre`.
         const IS_IN_V_PRE = 1 << 16;
         const HAS_START_TAG_COMMENTS = 1 << 17;
+        /// An SVG `<text>`, or an element in one, where `xml:space="preserve"` applies.
+        const PRESERVES_SPACE = 1 << 18;
     }
 }
 

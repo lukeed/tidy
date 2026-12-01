@@ -83,11 +83,12 @@ pub(crate) fn is_text_like(node: &Node<'_>) -> bool {
   matches!(node.kind, Kind::Text | Kind::Comment)
 }
 
-/// `isPreLikeNode` and `isIndentationSensitiveNode`
+/// `isPreLikeNode` and `isIndentationSensitiveNode`, which also hold for SVG text that keeps its whitespace.
 pub(crate) fn is_pre_like(node: &Node<'_>) -> bool {
   node.kind == Kind::Element
-    && (node.namespace.is_empty() || is_unknown_namespace(node))
-    && data::is_pre_tag(&node.name)
+    && (node.has(Flags::PRESERVES_SPACE)
+      || ((node.namespace.is_empty() || is_unknown_namespace(node))
+        && data::is_pre_tag(&node.name)))
 }
 
 /// `isScriptLikeTag`
@@ -305,9 +306,10 @@ impl<'a> Tree<'a> {
     let is_sensitive = self.is_space_sensitive(id, prev, options);
     if is_sensitive
       && prev.is_none()
-      && self
-        .parent_of(id)
-        .is_some_and(|parent| parent.kind == Kind::Element && parent.tag_definition.ignore_first_lf)
+      && self.parent_of(id).is_some_and(|parent| {
+        parent.kind == Kind::Element
+          && (parent.tag_definition.ignore_first_lf || parent.has(Flags::PRESERVES_SPACE))
+      })
     {
       return self[id].kind == Kind::Interpolation;
     }

@@ -95,3 +95,62 @@ fn formats_mjml_by_name() {
     .to_owned();
   assert_eq!(formatted, expected);
 }
+
+#[test]
+fn keeps_whitespace_in_svg_text_under_xml_space_preserve() {
+  let cases = [
+    (
+      "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n",
+      "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n",
+    ),
+    (
+      "<svg xml:space=\"preserve\"><g><path d=\"M0 0\"/><path d=\"M1 1\"/></g><text x=\"0\">a  <tspan>b  c</tspan>  d</text></svg>\n",
+      "<svg xml:space=\"preserve\">\n  <g>\n    <path d=\"M0 0\" />\n    <path d=\"M1 1\" />\n  </g>\n  <text x=\"0\">a  <tspan>b  c</tspan>  d</text>\n</svg>\n",
+    ),
+    (
+      "<svg><text xml:space=\"preserve\">\n  line  one\n  <tspan>two</tspan>\n</text></svg>\n",
+      "<svg>\n  <text xml:space=\"preserve\">\n  line  one\n  <tspan>two</tspan>\n</text>\n</svg>\n",
+    ),
+    (
+      "<svg><text>a  <tspan xml:space=\"preserve\">b  c</tspan>  d</text></svg>\n",
+      "<svg>\n  <text>\n    a\n    <tspan xml:space=\"preserve\">b  c</tspan>\n    d\n  </text>\n</svg>\n",
+    ),
+    (
+      "<svg xml:space=\"preserve\"><text xml:space=\"default\">a  b</text></svg>\n",
+      "<svg xml:space=\"preserve\"><text xml:space=\"default\">a  b</text></svg>\n",
+    ),
+    (
+      "<svg><g xml:space=\"preserve\"><text>a  b</text></g><text>c  d</text></svg>\n",
+      "<svg>\n  <g xml:space=\"preserve\"><text>a  b</text></g>\n  <text>c d</text>\n</svg>\n",
+    ),
+    (
+      "<div xml:space=\"preserve\"><svg><text>a  b</text></svg></div>\n",
+      "<div xml:space=\"preserve\">\n  <svg><text>a b</text></svg>\n</div>\n",
+    ),
+    (
+      "<p><text xml:space=\"preserve\">a  b</text></p>\n",
+      "<p><text xml:space=\"preserve\">a b</text></p>\n",
+    ),
+    (
+      "<svg xml:space=\"preserve\"><text> </text></svg>\n",
+      "<svg xml:space=\"preserve\"><text> </text></svg>\n",
+    ),
+    ("<svg><text>two  spaces</text></svg>\n", "<svg><text>two spaces</text></svg>\n"),
+    (
+      "<svg><text x=\"0\">a  <tspan>b  c</tspan>  d</text><text>e\n\n  f</text></svg>\n",
+      "<svg>\n  <text x=\"0\">\n    a\n    <tspan>b c</tspan>\n    d\n  </text>\n  <text>e f</text>\n</svg>\n",
+    ),
+    (
+      "<svg><text xml:space=\"preserve\">a  <tspan/></text></svg>\n",
+      "<svg>\n  <text xml:space=\"preserve\">a  <tspan/></text>\n</svg>\n",
+    ),
+    (
+      "<svg><text xml:space=\"preserve\" x=\"10\" y=\"20\" font-family=\"monospace\" font-size=\"12\">long long long long long long  long</text></svg>\n",
+      "<svg>\n  <text\n    xml:space=\"preserve\"\n    x=\"10\"\n    y=\"20\"\n    font-family=\"monospace\"\n    font-size=\"12\"\n  >long long long long long long  long</text>\n</svg>\n",
+    ),
+    ("<div xml:space=\"preserve\">a  b</div>\n", "<div xml:space=\"preserve\">a b</div>\n"),
+  ];
+  for (input, expected) in cases {
+    assert_eq!(html(input), expected, "{input}");
+  }
+}

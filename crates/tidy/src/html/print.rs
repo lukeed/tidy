@@ -485,6 +485,7 @@ impl<'p, 'a> Printer<'p, 'a> {
           let broken = self.docs.if_break(Branch::Break, Some(attr_group));
           self.docs.softline();
           self.docs.close(broken);
+        } else if node.has(Flags::PRESERVES_SPACE) {
         } else if first_node
           .flags
           .contains(Flags::HAS_LEADING_SPACES | Flags::IS_LEADING_SPACE_SENSITIVE)

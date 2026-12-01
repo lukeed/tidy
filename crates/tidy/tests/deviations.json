@@ -2279,6 +2279,35 @@
     ]
   },
   {
+    "id": "html-svg-text-xml-space-preserve",
+    "rows": [
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n",
+        "prettier": "<svg><text xml:space=\"preserve\">two spaces</text></svg>\n",
+        "tidy": "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n"
+      },
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<svg xml:space=\"preserve\"><text x=\"0\">a  <tspan>b  c</tspan>  d</text></svg>\n",
+        "prettier": "<svg xml:space=\"preserve\">\n  <text x=\"0\">\n    a\n    <tspan>b c</tspan>\n    d\n  </text>\n</svg>\n",
+        "tidy": "<svg xml:space=\"preserve\">\n  <text x=\"0\">a  <tspan>b  c</tspan>  d</text>\n</svg>\n"
+      },
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<svg><text xml:space=\"preserve\">\n  line  one\n  <tspan>two</tspan>\n</text></svg>\n",
+        "prettier": "<svg>\n  <text xml:space=\"preserve\">\n    line one\n    <tspan>two</tspan>\n  </text>\n</svg>\n",
+        "tidy": "<svg>\n  <text xml:space=\"preserve\">\n  line  one\n  <tspan>two</tspan>\n</text>\n</svg>\n"
+      }
+    ]
+  },
+  {
     "id": "xml-embed-by-name",
     "rows": [
       {

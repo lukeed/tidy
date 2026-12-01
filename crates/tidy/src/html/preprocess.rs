@@ -9,6 +9,20 @@ use super::{Context, Parser};
 use crate::strings;
 use std::borrow::Cow;
 
+/// What a node takes from its ancestors.
+#[derive(Clone, Copy, Default)]
+struct Scope {
+  is_in_svg_foreign_object: bool,
+  is_in_xml_space_preserve: bool,
+  is_in_svg_text: bool,
+}
+
+impl Scope {
+  fn preserves_space(self) -> bool {
+    self.is_in_svg_text && self.is_in_xml_space_preserve
+  }
+}
+
 struct Preprocessor<'t, 'a, 'o> {
   tree: &'t mut Tree<'a>,
   options: &'o Context<'o>,
@@ -21,7 +35,7 @@ pub(crate) fn preprocess<'a>(tree: &mut Tree<'a>, options: &Context<'_>) -> bool
   let root = tree.root;
   tree[root].css_display = tree.css_display(root, false, options);
   let mut preprocessor = Preprocessor { tree, options, depth: 0, is_nested_too_deeply: false };
-  preprocessor.visit(root, false);
+  preprocessor.visit(root, Scope::default());
   !preprocessor.is_nested_too_deeply
 }
 
@@ -52,7 +66,7 @@ fn moved_by(text: &[u8], start: u32, mut units: u32) -> u32 {
 }
 
 impl<'a> Preprocessor<'_, 'a, '_> {
-  fn visit(&mut self, id: Id, is_in_svg_foreign_object: bool) {
+  fn visit(&mut self, id: Id, scope: Scope) {
     if self.depth >= super::MAX_DEPTH {
       self.is_nested_too_deeply = true;
       return;
@@ -68,9 +82,10 @@ impl<'a> Preprocessor<'_, 'a, '_> {
     let mut next = self.tree.first_child(id);
     while let Some(child) = next {
       next = self.tree.next(child);
-      let is_in_svg_foreign_object = is_in_svg_foreign_object || self.is_svg_foreign_object(child);
+      let child_scope = self.scope_of(child, scope);
       self.tree[child].css_display =
-        self.tree.css_display(child, is_in_svg_foreign_object, self.options);
+        self.tree.css_display(child, child_scope.is_in_svg_foreign_object, self.options);
+      self.tree[child].flags.set(Flags::PRESERVES_SPACE, child_scope.preserves_space());
       self.add_is_self_closing(child);
       self.add_has_htm_component_closing_tag(child);
       if self.options.parser == Parser::Vue
@@ -87,10 +102,9 @@ impl<'a> Preprocessor<'_, 'a, '_> {
     while let Some(child) = next {
       next = self.tree.next(child);
       if !matches!(self.tree[child].kind, Kind::Text | Kind::Comment | Kind::DocType) {
-        let is_in_svg_foreign_object =
-          is_in_svg_foreign_object || self.is_svg_foreign_object(child);
+        let child_scope = self.scope_of(child, scope);
         self.depth += 1;
-        self.visit(child, is_in_svg_foreign_object);
+        self.visit(child, child_scope);
         self.depth -= 1;
       }
     }
@@ -109,9 +123,20 @@ impl<'a> Preprocessor<'_, 'a, '_> {
     self.tree[id].flags.set(Flags::PRESERVES_CONTENT, preserves_content);
   }
 
-  fn is_svg_foreign_object(&self, id: Id) -> bool {
+  /// The scope of `id`, a child of a node in `scope`. Firefox keeps whitespace under any SVG `preserve`.
+  fn scope_of(&self, id: Id, scope: Scope) -> Scope {
     let node = &self.tree[id];
-    node.kind == Kind::Element && node.namespace == b"svg" && &node.name[..] == b"foreignObject"
+    if node.kind != Kind::Element || node.namespace != b"svg" {
+      return Scope { is_in_svg_text: false, ..scope };
+    }
+    let preserves = (self.tree.attrs(id).iter())
+      .any(|attr| attr.is_full_name(b"xml:space") && attr.value == Some(b"preserve"));
+    Scope {
+      is_in_svg_foreign_object: scope.is_in_svg_foreign_object
+        || &node.name[..] == b"foreignObject",
+      is_in_xml_space_preserve: scope.is_in_xml_space_preserve || preserves,
+      is_in_svg_text: scope.is_in_svg_text || &node.name[..] == b"text",
+    }
   }
 
   fn remove_ignorable_first_lf(&mut self, id: Id) {

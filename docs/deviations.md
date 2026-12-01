@@ -65,6 +65,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
 | [xml-ignore-trims-xml-whitespace](#xml-ignore-trims-xml-whitespace)                       | xml                          | approved 2026-11-23 |
 | [html-borrowed-markers-once](#html-borrowed-markers-once)                                 | html                         | approved 2026-11-01 |
+| [html-svg-text-xml-space-preserve](#html-svg-text-xml-space-preserve)                     | html/vue                     | approved 2026-11-30 |
 | [toml-byte-order-mark](#toml-byte-order-mark)                                             | toml                         | approved 2026-11-01 |
 | [toml-embedded](#toml-embedded)                                                           | markdown/css/html/handlebars | approved 2026-11-01 |
 | [dockerfile-bare-continuation](#dockerfile-bare-continuation)                             | dockerfile                   | approved 2026-11-23 |
@@ -719,6 +720,23 @@ tidy:     "<a\n  ><b\n    ><!-- prettier-ignore -->\n    <i></i></b\n></a>\n"
 input:    "<b>a</b><pre   ><i>x</i>\n"
 Prettier: "<b>a</b>><pre>>\n"
 tidy:     "<b>a</b><pre><i>x</i>\n"
+```
+
+### html-svg-text-xml-space-preserve
+
+- Status: approved 2026-11-30
+- Why: An SVG `<text>` under `xml:space="preserve"` renders each space, tab and line break as a space. Prettier collapses its whitespace and indents its lines, which changes the rendered text. tidy prints it, and the elements in it, as it prints a `<pre>`. The `preserve` can be on the `<text>` or any SVG element around it. Firefox keeps the whitespace even under a nearer `xml:space="default"`, so tidy keeps it too. Outside `<text>`, SVG does not render whitespace, so the rest of the file is still formatted.
+- Where: crates/tidy/src/html/preprocess.rs:126-141 (`scope_of`), utilities.rs:87-92 (`is_pre_like`), utilities.rs:309-312, print.rs:488
+- Parser: html
+
+```
+input:    "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n"
+Prettier: "<svg><text xml:space=\"preserve\">two spaces</text></svg>\n"
+tidy:     "<svg><text xml:space=\"preserve\">two  spaces</text></svg>\n"
+
+input:    "<svg xml:space=\"preserve\"><text x=\"0\">a  <tspan>b  c</tspan>  d</text></svg>\n"
+Prettier: "<svg xml:space=\"preserve\">\n  <text x=\"0\">\n    a\n    <tspan>b c</tspan>\n    d\n  </text>\n</svg>\n"
+tidy:     "<svg xml:space=\"preserve\">\n  <text x=\"0\">a  <tspan>b  c</tspan>  d</text>\n</svg>\n"
 ```
 
 ### vue-v-pre-interpolation
