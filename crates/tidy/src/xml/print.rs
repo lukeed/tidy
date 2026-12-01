@@ -19,6 +19,8 @@ pub(crate) struct Printer<'p, 'a> {
   pub(crate) has_ignored_ranges: bool,
   /// The comments that start and end an ignored range: `<!-- prettier-ignore-start -->` by default.
   pub(crate) ignore: (&'p str, &'p str),
+  /// The starts of the items after an ignore comment, in order.
+  pub(crate) ignored: &'p [u32],
   pub(crate) scripts: &'p crate::embed::Scripts,
 }
 
@@ -105,6 +107,9 @@ impl<'a> Printer<'_, 'a> {
   }
 
   fn item(&mut self, item: Item) {
+    if self.is_ignored(item) {
+      return self.lines(item.span(self.tree).of(self.text));
+    }
     match item {
       Item::Element(id) => self.element(id),
       Item::Text(span) | Item::Space(span) => self.lines(span.of(self.text)),
@@ -206,7 +211,7 @@ impl<'a> Printer<'_, 'a> {
 
   fn fragment(&mut self, item: Item) {
     match item {
-      Item::Text(span) => self.words(span),
+      Item::Text(span) if !self.is_ignored(item) => self.words(span),
       item => self.item(item),
     }
   }
@@ -269,6 +274,10 @@ impl<'a> Printer<'_, 'a> {
       })
       && !items.iter().any(|item| matches!(item, Item::CData(_)))
       && self.ignore_ranges(items).is_empty()
+  }
+
+  fn is_ignored(&self, item: Item) -> bool {
+    !self.ignored.is_empty() && self.ignored.binary_search(&item.start(self.tree)).is_ok()
   }
 
   fn ignore_ranges(&self, items: &[Item]) -> Vec<Span> {
@@ -462,6 +471,44 @@ impl<'a> Printer<'_, 'a> {
       }
       self.docs.text(line);
     }
+  }
+}
+
+/// The starts of the items right after a `<!-- prettier-ignore -->` comment, which print as they are written.
+pub(crate) fn ignored_items(tree: &Tree, text: &str, ignore: &str) -> Vec<u32> {
+  let mut ignored = Vec::new();
+  let top = tree.top.iter().filter_map(|top| match *top {
+    Top::Item(item) => Some(item),
+    _ => None,
+  });
+  follow_directives(tree, text, ignore, top, &mut ignored);
+  for content in tree.elements.iter().filter_map(|element| element.content) {
+    follow_directives(tree, text, ignore, tree.content(content).iter().copied(), &mut ignored);
+  }
+  ignored.sort_unstable();
+  ignored
+}
+
+fn follow_directives(
+  tree: &Tree,
+  text: &str,
+  ignore: &str,
+  items: impl Iterator<Item = Item>,
+  ignored: &mut Vec<u32>,
+) {
+  let mut is_after_directive = false;
+  for item in items.filter(|item| !matches!(item, Item::Space(_))) {
+    if is_after_directive {
+      ignored.push(item.start(tree));
+    }
+    is_after_directive = match item {
+      Item::Comment(span) => span
+        .of(text)
+        .strip_prefix("<!--")
+        .and_then(|comment| comment.strip_suffix("-->"))
+        .is_some_and(|comment| crate::directive::is(comment.trim().as_bytes(), ignore.as_bytes())),
+      _ => false,
+    };
   }
 }
 

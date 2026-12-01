@@ -22,14 +22,14 @@ const b = 1;
 
 The array keeps its shape. The line after it is formatted as usual.
 
-| Language               | Comment                    |
-| ---------------------- | -------------------------- |
-| JavaScript, TypeScript | `// prettier-ignore`       |
-| CSS, SCSS, Less        | `/* prettier-ignore */`    |
-| HTML, Vue, Markdown    | `<!-- prettier-ignore -->` |
-| YAML                   | `# prettier-ignore`        |
-| GraphQL                | `# prettier-ignore`        |
-| JSX                    | `{/* prettier-ignore */}`  |
+| Language                 | Comment                    |
+| ------------------------ | -------------------------- |
+| JavaScript, TypeScript   | `// prettier-ignore`       |
+| CSS, SCSS, Less          | `/* prettier-ignore */`    |
+| HTML, Vue, XML, Markdown | `<!-- prettier-ignore -->` |
+| YAML                     | `# prettier-ignore`        |
+| GraphQL                  | `# prettier-ignore`        |
+| JSX                      | `{/* prettier-ignore */}`  |
 
 ```css
 /* prettier-ignore */
@@ -47,7 +47,22 @@ The array keeps its shape. The line after it is formatted as usual.
 
 ## What it covers
 
-The directive applies to the next node, not the next line. In JavaScript that is the next statement or expression; in CSS the next rule; in HTML the next element with everything inside it; in YAML the next node, which for a top-level comment is usually the whole document.
+The directive applies to the next node, not the next line. In JavaScript that is the next statement or expression; in CSS the next rule; in HTML and XML the next element with everything inside it; in YAML the next node, which for a top-level comment is usually the whole document.
+
+## Ranges and whole files in XML
+
+XML also takes a range, as `@prettier/plugin-xml` does. The two comments must be children of the same element:
+
+```xml
+<config>
+  <!-- prettier-ignore-start -->
+  <keep   a="1"/>
+  <keep   b="2"/>
+  <!-- prettier-ignore-end -->
+</config>
+```
+
+To keep a whole XML or SVG file, such as a generated icon sprite, put `<!-- prettier-ignore -->` before its root element. The plugin formats the node after this directive, so this is a [deviation](/docs/deviations/).
 
 ## Ranges and whole files in Markdown
 

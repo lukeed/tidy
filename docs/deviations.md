@@ -65,6 +65,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
 | [xml-ignore-trims-xml-whitespace](#xml-ignore-trims-xml-whitespace)                       | xml                          | approved 2026-11-23 |
 | [xml-doctype-internal-subset](#xml-doctype-internal-subset)                               | xml                          | approved 2026-11-30 |
+| [xml-ignore-next-node](#xml-ignore-next-node)                                             | xml                          | approved 2026-11-30 |
 | [html-borrowed-markers-once](#html-borrowed-markers-once)                                 | html                         | approved 2026-11-01 |
 | [html-svg-text-xml-space-preserve](#html-svg-text-xml-space-preserve)                     | html/vue                     | approved 2026-11-30 |
 | [toml-byte-order-mark](#toml-byte-order-mark)                                             | toml                         | approved 2026-11-01 |
@@ -821,6 +822,23 @@ In the corpus of `tests/oracle/xml.ts`, this changes 9 files. One is an SVG of V
 input:    "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect/></svg>\n"
 Prettier: "ERROR: SyntaxError: unexpected character: ->[<- at offset: 14, skipped 1 characters. (1:15)"
 tidy:     "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect /></svg>\n"
+```
+
+### xml-ignore-next-node
+
+- Status: approved 2026-11-30
+- Why: The plugin keeps only ranges as written (`prettier-ignore-start` and `-end` between the children of one element). It formats the node after `<!-- prettier-ignore -->`, so a generated file, such as an icon sprite or an exported diagram, cannot be kept as written. tidy keeps that node as written, as Prettier does in HTML. Before the root element, the directive keeps the whole element.
+- Where: crates/tidy/src/xml/print.rs:110-112 (`item`), print.rs:214 (`fragment`), print.rs:478-516 (`ignored_items`)
+- Parser: xml
+
+```
+input:    "<!-- prettier-ignore -->\n<svg><g><rect/><rect/></g></svg>\n"
+Prettier: "<!-- prettier-ignore -->\n<svg><g><rect /><rect /></g></svg>\n"
+tidy:     "<!-- prettier-ignore -->\n<svg><g><rect/><rect/></g></svg>\n"
+
+input:    "<a>\n  <!-- prettier-ignore -->\n  <b   c=\"d\"/>\n  <e   f=\"g\"/>\n</a>\n"
+Prettier: "<a>\n  <!-- prettier-ignore -->\n  <b c=\"d\" />\n  <e f=\"g\" />\n</a>\n"
+tidy:     "<a>\n  <!-- prettier-ignore -->\n  <b   c=\"d\"/>\n  <e f=\"g\" />\n</a>\n"
 ```
 
 ## TOML

@@ -2387,6 +2387,27 @@
     ]
   },
   {
+    "id": "xml-ignore-next-node",
+    "rows": [
+      {
+        "parsers": [
+          "xml"
+        ],
+        "input": "<!-- prettier-ignore -->\n<svg><g><rect/><rect/></g></svg>\n",
+        "prettier": "<!-- prettier-ignore -->\n<svg><g><rect /><rect /></g></svg>\n",
+        "tidy": "<!-- prettier-ignore -->\n<svg><g><rect/><rect/></g></svg>\n"
+      },
+      {
+        "parsers": [
+          "xml"
+        ],
+        "input": "<a>\n  <!-- prettier-ignore -->\n  <b   c=\"d\"/>\n  <e   f=\"g\"/>\n</a>\n",
+        "prettier": "<a>\n  <!-- prettier-ignore -->\n  <b c=\"d\" />\n  <e f=\"g\" />\n</a>\n",
+        "tidy": "<a>\n  <!-- prettier-ignore -->\n  <b   c=\"d\"/>\n  <e f=\"g\" />\n</a>\n"
+      }
+    ]
+  },
+  {
     "id": "toml-byte-order-mark",
     "rows": [
       {
