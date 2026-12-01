@@ -73,8 +73,12 @@ impl Parser<'_> {
         _ => return Err(self.error_at(Message::ExpectedExternalId, keyword.start)),
       });
     }
+    let subset = match self.kind() {
+      Some(Kind::Subset) => Some(self.expect(Kind::Subset, Message::UnexpectedToken)?),
+      _ => None,
+    };
     self.expect(Kind::Close, Message::ExpectedClose)?;
-    Ok(Doctype { name, external })
+    Ok(Doctype { name, external, subset })
   }
 
   fn element(&mut self) -> Result<u32, Abort> {

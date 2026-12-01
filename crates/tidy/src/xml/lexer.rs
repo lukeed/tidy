@@ -10,6 +10,8 @@ pub(crate) enum Kind {
   Comment,
   CData,
   DocType,
+  /// `[...]`: the internal subset of a DOCTYPE, kept as written.
+  Subset,
   EntityRef,
   CharRef,
   /// `SEA_WS`
@@ -160,6 +162,7 @@ fn inside(text: &[u8], at: usize) -> Option<(Option<Kind>, usize, Mode)> {
     b'/' if rest.starts_with(b"/>") => pop(Kind::SlashClose, 2),
     b'/' => token(Kind::Slash, 1),
     b'=' => token(Kind::Equals, 1),
+    b'[' => subset(text, at).map(|end| (Some(Kind::Subset), end, Mode::Stay)),
     quote @ (b'"' | b'\'') => {
       let len = memchr::memchr2(quote, b'<', &rest[1..])?;
       (rest[1 + len] == quote).then_some((Some(Kind::String), at + len + 2, Mode::Stay))
@@ -169,6 +172,36 @@ fn inside(text: &[u8], at: usize) -> Option<(Option<Kind>, usize, Mode)> {
       Some((None, at + len.unwrap_or(rest.len()), Mode::Stay))
     }
     _ => name(rest).map(|len| (Some(Kind::Name), at + len, Mode::Stay)),
+  }
+}
+
+/// The end of the internal subset at `at`: declarations, comments, processing instructions and parameter entity
+/// references, up to `]`. A quoted value in a declaration can hold `>` or `]`.
+fn subset(text: &[u8], at: usize) -> Option<usize> {
+  let mut at = at + 1;
+  loop {
+    let rest = text.get(at..)?;
+    at += match rest.first()? {
+      b' ' | b'\t' | b'\r' | b'\n' => 1,
+      b']' => return Some(at + 1),
+      b'%' => name(&rest[1..]).filter(|&len| rest.get(1 + len) == Some(&b';'))? + 2,
+      b'<' if rest.starts_with(b"<!--") => memchr::memmem::find(&rest[4..], b"-->")? + 7,
+      b'<' if rest.starts_with(b"<?") => memchr::memmem::find(&rest[2..], b"?>")? + 4,
+      b'<' if rest.starts_with(b"<!") => declaration(rest)?,
+      _ => return None,
+    };
+  }
+}
+
+/// The length of the markup declaration that `text` starts with, such as `<!ENTITY a "b">`.
+fn declaration(text: &[u8]) -> Option<usize> {
+  let mut at = 2;
+  loop {
+    match *text.get(at)? {
+      b'>' => return Some(at + 1),
+      quote @ (b'"' | b'\'') => at += memchr::memchr(quote, &text[at + 1..])? + 2,
+      _ => at += 1,
+    }
   }
 }
 

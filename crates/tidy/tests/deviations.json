@@ -2374,6 +2374,19 @@
     ]
   },
   {
+    "id": "xml-doctype-internal-subset",
+    "rows": [
+      {
+        "parsers": [
+          "xml"
+        ],
+        "input": "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect/></svg>\n",
+        "prettier": "ERROR: SyntaxError: unexpected character: ->[<- at offset: 14, skipped 1 characters. (1:15)",
+        "tidy": "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect /></svg>\n"
+      }
+    ]
+  },
+  {
     "id": "toml-byte-order-mark",
     "rows": [
       {

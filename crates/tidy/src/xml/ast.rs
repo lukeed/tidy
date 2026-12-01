@@ -82,6 +82,7 @@ pub(crate) struct Prolog {
 pub(crate) struct Doctype {
   pub(crate) name: Span,
   pub(crate) external: Option<External>,
+  pub(crate) subset: Option<Span>,
 }
 
 #[derive(Clone, Copy, Debug)]

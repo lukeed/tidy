@@ -66,7 +66,7 @@ impl<'a> Printer<'_, 'a> {
     self.docs.close(group);
   }
 
-  fn doctype(&mut self, Doctype { name, external }: Doctype) {
+  fn doctype(&mut self, Doctype { name, external, subset }: Doctype) {
     let group = self.docs.group();
     self.docs.text("<!DOCTYPE");
     self.docs.text(" ");
@@ -88,6 +88,10 @@ impl<'a> Printer<'_, 'a> {
         }
       }
       self.docs.close(group);
+    }
+    if let Some(subset) = subset {
+      self.docs.text(" ");
+      self.lines(subset.of(self.text));
     }
     self.docs.text(">");
     self.docs.close(group);

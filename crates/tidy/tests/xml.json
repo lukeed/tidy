@@ -42,10 +42,6 @@
   "output": "!error"
  },
  {
-  "input": "<!DOCTYPE x [ <!ENTITY a \"b\"> ]><x/>",
-  "output": "!error"
- },
- {
   "input": "<!ELEMENT a (b)>\n<a/>",
   "output": "<a />\n"
  },

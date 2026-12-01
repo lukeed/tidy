@@ -73,3 +73,25 @@ fn takes_another_ignore_directive() {
     "<a>\n  <!-- tidy-ignore-start -->\n  <b   c=\"d\"   />\n  <!-- tidy-ignore-end -->\n  <!-- prettier-ignore-start -->\n  <e f=\"g\" />\n  <!-- prettier-ignore-end -->\n</a>\n"
   );
 }
+
+#[test]
+fn keeps_the_internal_subset_of_a_doctype() {
+  let cases = [
+    (
+      "<?xml version=\"1.0\"?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\" [\n\t<!ENTITY ns_flows \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns_flows;\"><rect/></svg>\n",
+      "<?xml version=\"1.0\" ?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\"\n  \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\" [\n\t<!ENTITY ns_flows \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns_flows;\"><rect /></svg>\n",
+    ),
+    (
+      "<!DOCTYPE a [<!ENTITY b \"x]>y\"><!-- ] > --><?pi ]?>%c;]><a>&b;</a>\n",
+      "<!DOCTYPE a [<!ENTITY b \"x]>y\"><!-- ] > --><?pi ]?>%c;]>\n<a>&b;</a>\n",
+    ),
+    ("<!DOCTYPE a SYSTEM \"a.dtd\"  [ ]  ><a/>\n", "<!DOCTYPE a SYSTEM \"a.dtd\" [ ]>\n<a />\n"),
+  ];
+  for (input, expected) in cases {
+    assert_eq!(format(input, &Options::default(), &mut Verbatim).unwrap(), expected, "{input}");
+  }
+  for input in ["<!DOCTYPE a [<!ENTITY b \"x\">\n<a/>\n", "<!DOCTYPE a [ x ]><a/>\n", "<a [b]/>\n"]
+  {
+    assert!(format(input, &Options::default(), &mut Verbatim).is_err(), "{input}");
+  }
+}

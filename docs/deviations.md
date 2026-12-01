@@ -64,6 +64,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
 | [xml-ignore-trims-xml-whitespace](#xml-ignore-trims-xml-whitespace)                       | xml                          | approved 2026-11-23 |
+| [xml-doctype-internal-subset](#xml-doctype-internal-subset)                               | xml                          | approved 2026-11-30 |
 | [html-borrowed-markers-once](#html-borrowed-markers-once)                                 | html                         | approved 2026-11-01 |
 | [html-svg-text-xml-space-preserve](#html-svg-text-xml-space-preserve)                     | html/vue                     | approved 2026-11-30 |
 | [toml-byte-order-mark](#toml-byte-order-mark)                                             | toml                         | approved 2026-11-01 |
@@ -808,6 +809,19 @@ tidy:     "<a>\n  <b>\u00a0</b>\n  <c>\u00a0x\u00a0</c>\n</a>\n"
 ```
 
 In the corpus of `tests/oracle/xml.ts`, this changes 9 files. One is an SVG of Vite's documentation, where `<tspan>` elements that hold a no-break space put the spaces between "Vite", "Dev" and "Server", and the plugin removes them.
+
+### xml-doctype-internal-subset
+
+- Status: approved 2026-11-30
+- Why: A DOCTYPE can declare entities in an internal subset (`[ <!ENTITY ...> ]`), as SVG exporters such as Illustrator write. The plugin's parser has no rule for it and rejects the file. tidy keeps the subset as written.
+- Where: crates/tidy/src/xml/lexer.rs:165, lexer.rs:178-207 (`subset`, `declaration`), parser.rs:76-79, print.rs:94-97
+- Parser: xml
+
+```
+input:    "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect/></svg>\n"
+Prettier: "ERROR: SyntaxError: unexpected character: ->[<- at offset: 14, skipped 1 characters. (1:15)"
+tidy:     "<!DOCTYPE svg [\n  <!ENTITY ns \"http://ns.adobe.com/Flows/1.0/\">\n]>\n<svg xmlns:x=\"&ns;\"><rect /></svg>\n"
+```
 
 ## TOML
 
