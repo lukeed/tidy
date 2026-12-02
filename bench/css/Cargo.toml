@@ -18,3 +18,5 @@ opt-level = 3
 # oxc-css-parser takes oxc_allocator from crates.io, and oxc_formatter_css from git: one copy, as oxc's workspace does.
 [patch.crates-io]
 oxc_allocator = { git = "https://github.com/oxc-project/oxc", rev = "d14dbd1e137de15a95d1d66417fbeea5cd2dd14e" }
+
+[workspace]

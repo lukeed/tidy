@@ -17,3 +17,5 @@ tidy = { path = "../../crates/tidy", features = ["walk"] }
 codegen-units = 1
 lto = "fat"
 opt-level = 3
+
+[workspace]

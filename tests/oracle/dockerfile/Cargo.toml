@@ -8,3 +8,5 @@ publish = false
 dprint-core = { version = "=0.70.0", default-features = false }
 dprint-plugin-dockerfile = "=0.7.0"
 tidy = { path = "../../../crates/tidy" }
+
+[workspace]

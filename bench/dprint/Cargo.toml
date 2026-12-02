@@ -18,3 +18,5 @@ pretty_graphql = "=0.2.3"
 codegen-units = 1
 lto = "fat"
 opt-level = 3
+
+[workspace]
