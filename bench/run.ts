@@ -10,14 +10,15 @@
 // The incumbents, where they format a language:
 // - Prettier 3.9.9, with @prettier/plugin-xml for XML and prettier-plugin-astro for Astro;
 // - bun fmt (not XML);
-// - dprint's plugins: markup_fmt for HTML, Vue and XML, malva for style sheets, dprint-plugin-json, and
+// - dprint's plugins: markup_fmt for HTML, Vue, Astro and XML, malva for style sheets, dprint-plugin-json, and
 //   pretty_graphql (dprint-plugin-graphql), and dprint-plugin-markdown;
 // - oxc's CSS formatter and lightningcss (CSS only, which reprints rather than formats) for style sheets;
 // - Biome 2.6.4 for JSON and GraphQL, with spaces, as Prettier indents;
 // - for TOML, which Prettier doesn't format: taplo 0.10.0, tidy's reference, tombi 1.9.8, and dprint-plugin-toml;
 // - Google's yamlfmt 0.21.0 for YAML;
 // - oxfmt, oxc's formatter, for every corpus but XML, Dockerfiles and INI, with a width of 80, as Prettier's. It
-//   formats HTML, Vue, Handlebars and Astro (with `astro: true`) with the Prettier plugins that it bundles, in Node;
+//   formats HTML and Vue itself, and Handlebars and Astro (with `astro: true`) with the Prettier plugins that it
+//   bundles, in Node;
 // - for Dockerfiles, which Prettier only formats with a plugin: prettier-plugin-sh 0.20.2, whose formatter is
 //   dockerfmt, and dprint-plugin-dockerfile, tidy's reference;
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
