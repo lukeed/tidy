@@ -100,6 +100,8 @@ pub(crate) struct Tree<'t, 'a> {
   /// Sorted by start.
   pub(crate) notes: &'t [Note],
   pub(crate) svg: FxHashMap<u32, Svg>,
+  /// `canRenderEmpty` of each container that was asked, by where it starts.
+  pub(crate) empty: std::cell::RefCell<FxHashMap<u32, bool>>,
 }
 
 pub(crate) fn is_component(name: Option<&str>) -> bool {
@@ -108,7 +110,7 @@ pub(crate) fn is_component(name: Option<&str>) -> bool {
 
 impl<'t, 'a> Tree<'t, 'a> {
   pub(crate) fn new(print: &'a str, notes: &'t [Note]) -> Self {
-    Self { print, notes, svg: FxHashMap::default() }
+    Self { print, notes, svg: FxHashMap::default(), empty: Default::default() }
   }
 
   pub(crate) fn text(&self, start: u32, end: u32) -> &'a str {

@@ -238,14 +238,13 @@ fn separator(separator: Separator) -> Option<FormatElement> {
   }
 }
 
-/// The child of `jsx` whose braces or tags start at `start`.
-fn child_at<'a>(jsx: Jsx<'a>, start: u32) -> Option<Expr<'a>> {
-  jsx.children_with_whitespace().find_map(|child| match child {
-    JsxChild::Expr(e) if e.jsx_container_span().unwrap_or_else(|| e.span()).start == start => {
-      Some(e)
-    }
-    _ => None,
-  })
+/// The children of `jsx` that aren't text, by where their braces or tags start.
+fn nodes_of<'a>(jsx: Jsx<'a>) -> rustc_hash::FxHashMap<u32, Expr<'a>> {
+  let nodes = jsx.children_with_whitespace().filter_map(|child| match child {
+    JsxChild::Expr(e) => Some((e.jsx_container_span().unwrap_or_else(|| e.span()).start, e)),
+    JsxChild::Whitespace(_) => None,
+  });
+  nodes.collect()
 }
 
 /// Writes the children of `jsx` as the plugin's `printChildren` does, with `suffix` after the last.
@@ -268,6 +267,7 @@ fn write_children<'a>(
     claimed.lenders.get(position + 1).copied().unwrap_or(false)
       || (mode == Mode::FillLending && position == last)
   };
+  let nodes = nodes_of(jsx);
   let body = format_with(|f| {
     f.write_element(FormatElement::Tag(Tag::StartFill));
     f.write_element(FormatElement::Tag(Tag::StartEntry));
@@ -302,7 +302,7 @@ fn write_children<'a>(
           }
         }
         Item::Node(start) => {
-          let Some(child) = child_at(jsx, start) else { continue };
+          let Some(&child) = nodes.get(&start) else { continue };
           match lends(position) {
             true => write_lending(child, facts, f),
             false => write!(f, super::FormatJsxChild(child)),

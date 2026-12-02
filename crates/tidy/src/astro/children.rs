@@ -260,10 +260,9 @@ impl<'a> Children<'_, '_, 'a> {
         let prev = position.checked_sub(1).and_then(node);
         let next = node(position);
         let edge = position == 0 || position == items.len();
-        let own = |kid: Option<Kid<'_, 'a>>| {
-          let index = kid.and_then(|kid| kids.iter().position(|(it, _)| it.start() == kid.start()));
-          self.sits_on_its_own_line(&kids, index)
-        };
+        let own = |index: Option<usize>| self.sits_on_its_own_line(&kids, index);
+        let own =
+          (own(position.checked_sub(1).map(|at| indexes[at])), own(indexes.get(position).copied()));
         self.separator(&runs[position], container, (prev, next), is_root, edge, own)
       })
       .collect();
@@ -315,7 +314,7 @@ impl<'a> Children<'_, '_, 'a> {
     (prev, next): (Option<Kid<'_, 'a>>, Option<Kid<'_, 'a>>),
     is_root: bool,
     edge: bool,
-    own_line: impl Fn(Option<Kid<'_, 'a>>) -> bool,
+    (prev_own_line, next_own_line): (bool, bool),
   ) -> Separator {
     let mut sides = Vec::new();
     if edge {
@@ -346,7 +345,7 @@ impl<'a> Children<'_, '_, 'a> {
     if self.settings.sensitivity == Whitespace::Ignore {
       return Separator::Break;
     }
-    if has_newline(run) && (own_line(prev) || own_line(next)) {
+    if has_newline(run) && (prev_own_line || next_own_line) {
       return Separator::Break;
     }
     if !run.is_empty()

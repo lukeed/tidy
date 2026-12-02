@@ -181,6 +181,15 @@ impl<'t, 'a> Tree<'t, 'a> {
     if tag.is_none() || is_component(tag) {
       return false;
     }
+    if let Some(&empty) = self.empty.borrow().get(&container.start()) {
+      return empty;
+    }
+    let empty = self.renders_empty(container);
+    self.empty.borrow_mut().insert(container.start(), empty);
+    empty
+  }
+
+  fn renders_empty(&self, container: Container<'_, 'a>) -> bool {
     let kids = self.kids(container);
     let content =
       kids.iter().filter(|kid| !self.is_whitespace_only(**kid) && !matches!(kid, Kid::Comment(_)));

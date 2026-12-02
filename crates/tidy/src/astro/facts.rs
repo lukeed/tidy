@@ -12,7 +12,6 @@ use crate::embed::{Embed, Hole, Request};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::SmallVec;
 use std::borrow::Cow;
 
 /// How an element's content prints, in place of its children.
@@ -329,10 +328,20 @@ impl<'a> Walker<'_, '_, 'a> {
         self.ignored.insert(target.start());
       }
     }
+    let mut next = 0;
     for child in container.children() {
-      let JSXChild::Text(text) = child else { continue };
-      let pieces: SmallVec<[Kid<'_, 'a>; 2]> =
-        kids.iter().copied().filter(|kid| matches!(kid, Kid::Text { start, end } if *start >= text.span.start && *end <= text.span.end)).collect();
+      let JSXChild::Text(text) = child else {
+        next += 1;
+        continue;
+      };
+      let first = next;
+      while kids
+        .get(next)
+        .is_some_and(|kid| matches!(kid, Kid::Text { end, .. } if *end <= text.span.end))
+      {
+        next += 1;
+      }
+      let pieces = &kids[first..next];
       let changed =
         pieces.len() > 1 || pieces.iter().any(|kid| self.changes.contains_key(&kid.start()));
       if changed {
