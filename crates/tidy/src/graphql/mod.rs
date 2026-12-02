@@ -62,12 +62,13 @@ pub struct Formatter {
 impl Formatter {
   /// Formats `text`.
   pub fn format(&mut self, text: &str, options: &Options) -> Result<&str, Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
     let text = String::from_utf8_lossy(&crate::strings::lf(text.as_bytes())).into_owned();
     self.output.clear();
     // Prettier's core prints nothing for a text of white space only.
     if !crate::strings::trim_js_whitespace(text.as_bytes()).is_empty() {
-      self.print(&text, options)?;
+      self.print(&text, options).map_err(|error| crate::located(error, given, true))?;
     }
     Ok(crate::with_bom(bom, &mut self.output))
   }

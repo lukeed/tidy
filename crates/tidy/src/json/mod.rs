@@ -260,6 +260,7 @@ pub struct Formatter {
 impl Formatter {
   /// Formats `text`.
   pub fn format(&mut self, text: &str, options: &Options) -> Result<&str, Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
     let text = match crate::strings::lf(text.as_bytes()) {
       std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Borrowed(text),
@@ -267,7 +268,7 @@ impl Formatter {
         std::borrow::Cow::Owned(String::from_utf8_lossy(&bytes).into_owned())
       }
     };
-    self.format_text(&text, options, 0)?;
+    self.format_text(&text, options, 0).map_err(|error| crate::located(error, given, true))?;
     Ok(crate::with_bom(bom, &mut self.output))
   }
 

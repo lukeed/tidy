@@ -103,6 +103,16 @@ impl Formatter {
     options: &Options,
     embed: &mut dyn Embed,
   ) -> Result<&str, Error> {
+    let given = text;
+    self.components(text, options, embed).map_err(|error| crate::located(error, given, true))
+  }
+
+  fn components(
+    &mut self,
+    text: &str,
+    options: &Options,
+    embed: &mut dyn Embed,
+  ) -> Result<&str, Error> {
     let (bom, text) = crate::without_bom(text);
     let text = crate::strings::lf(text.as_bytes());
     let text = std::str::from_utf8(&text)

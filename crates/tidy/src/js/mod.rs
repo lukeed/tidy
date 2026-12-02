@@ -337,11 +337,13 @@ impl Formatter {
     path: &str,
     options: &Options,
   ) -> Result<&str, crate::Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
     self.output.clear();
     // Prettier's core prints nothing for a text of white space only.
     if !crate::strings::trim_js_whitespace(text.as_bytes()).is_empty() {
-      let mut unsettled = self.print(text, path, options)?;
+      let mut unsettled =
+        self.print(text, path, options).map_err(|error| crate::located(error, given, false))?;
       // The output would format differently again, so `check` would fail after `up`. That next output stays.
       for _ in 0..2 {
         if !unsettled {

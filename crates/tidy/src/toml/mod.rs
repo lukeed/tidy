@@ -180,8 +180,10 @@ pub struct Formatter {
 impl Formatter {
   /// Formats `text`.
   pub fn format(&mut self, text: &str, options: &Options) -> Result<&str, Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
-    parse_into(text, &mut self.tree, &mut self.pending, &mut self.open)?;
+    parse_into(text, &mut self.tree, &mut self.pending, &mut self.open)
+      .map_err(|error| crate::located(error, given, false))?;
     let indent = match options.tabs {
       true => "\t".to_owned(),
       false => " ".repeat(options.tab_width),

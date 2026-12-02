@@ -133,9 +133,10 @@ impl Formatter {
     options: &Options,
     embed: &mut dyn crate::embed::Embed,
   ) -> Result<&str, Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
     let embed = if options.format_embedded { embed } else { &mut crate::embed::Verbatim };
-    self.format_text(text, options, embed)?;
+    self.format_text(text, options, embed).map_err(|error| crate::located(error, given, true))?;
     Ok(crate::with_bom(bom, &mut self.output))
   }
 

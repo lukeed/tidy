@@ -181,6 +181,7 @@ pub struct Formatter {
 impl Formatter {
   /// Formats `text`.
   pub fn format(&mut self, text: &str, options: &Options) -> Result<&str, Error> {
+    let given = text;
     let (bom, text) = crate::without_bom(text);
     let text = String::from_utf8_lossy(&crate::strings::lf(text.as_bytes())).into_owned();
     // Prettier's core prints nothing for a text of white space only.
@@ -192,7 +193,7 @@ impl Formatter {
       self.output = json;
       return Ok(crate::with_bom(bom, &mut self.output));
     }
-    self.format_text(&text, options, 0)?;
+    self.format_text(&text, options, 0).map_err(|error| crate::located(error, given, true))?;
     Ok(crate::with_bom(bom, &mut self.output))
   }
 

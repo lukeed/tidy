@@ -93,7 +93,8 @@ fn describe(error: &Error, source: &str, name: &str) -> String {
     Error::Syntax { message, at } => {
       let before = &source[..(*at).min(source.len())];
       let line = before.matches('\n').count() + 1;
-      let column = before.rsplit('\n').next().unwrap_or_default().chars().count() + 1;
+      let last = before.rsplit('\n').next().unwrap_or_default();
+      let column = last.strip_prefix('\u{FEFF}').unwrap_or(last).chars().count() + 1;
       format!("{name}:{line}:{column}: {message}")
     }
     _ => format!("{name}: {error}"),

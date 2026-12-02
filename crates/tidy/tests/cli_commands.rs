@@ -133,6 +133,38 @@ fn reports_a_broken_config_once() {
 }
 
 #[test]
+fn reports_errors_where_they_are_whatever_the_line_breaks() {
+  let cases = [
+    ("astro", "<a>\n<b>\n<c>\n</e>\n", "4:1"),
+    ("yaml", "a: 1\nb: 2\nc: [\n", "4:1"),
+    ("graphql", "query {\n  a\n  b(\n}\n", "4:1"),
+    ("json", "{\n  \"a\": 1,\n  \"b\": ]\n}\n", "3:8"),
+    ("css", "a {\n  color: red;\n}\n}\n", "4:1"),
+    ("html", "<div>\n<p>\n</span </div>\n", "3:8"),
+    ("xml", "<a>\n<b>\n</c>\n", "4:1"),
+    ("toml", "a = 1\nb = 2\nc = = 3\n", "3:5"),
+    ("hbs", "<p>\n{{#if a}}\nx\n{{/each}}\n", "4:1"),
+    ("ts", "let a = ;\n", "1:9"),
+  ];
+  let mut files = Vec::new();
+  for (extension, text, _) in cases {
+    files.push((format!("lf.{extension}"), text.to_owned()));
+    files.push((format!("crlf.{extension}"), text.replace('\n', "\r\n")));
+    files.push((format!("bom.{extension}"), format!("\u{FEFF}{text}")));
+  }
+  let files: Vec<(&str, &str)> =
+    files.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+  let folder = Folder::new("error-places", &files);
+  let said = stderr(&tidy(&["check"], &folder.0));
+  for (extension, _, place) in cases {
+    for kind in ["lf", "crlf", "bom"] {
+      let line = format!("tidy: {kind}.{extension}:{place}:");
+      assert!(said.lines().any(|it| it.starts_with(&line)), "{line} in\n{said}");
+    }
+  }
+}
+
+#[test]
 fn every_language_in_the_help_works() {
   let folder = Folder::new("languages", &[]);
   for language in LANGUAGES {
