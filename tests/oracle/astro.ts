@@ -1,5 +1,5 @@
 // Formats Astro files with Prettier and prettier-plugin-astro, and with tidy, and compares the outputs. Both rejecting
-// a file counts as the same. `bun tests/oracle/astro.ts [dir...] [--show=n] [--only=fixtures|corpus]`
+// a file counts as the same. `bun tests/oracle/astro.ts [dir...] [--show=n] [--only=fixtures|corpus] [--options=json]`
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";

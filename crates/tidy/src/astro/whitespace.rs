@@ -250,6 +250,35 @@ impl<'t, 'a> Tree<'t, 'a> {
     }
   }
 
+  /// `isFree` for a run between `prev` and `next`, as the printer asks.
+  pub(crate) fn is_free_at(
+    &self,
+    container: Container<'_, 'a>,
+    settings: Settings,
+    is_root: bool,
+    (prev, next): (Option<Kid<'_, 'a>>, Option<Kid<'_, 'a>>),
+    lone_child: bool,
+  ) -> bool {
+    let context = Context { settings, is_root, in_raw: false };
+    let at = (prev.is_none(), next.is_none());
+    self.is_free(&boundary(container, context, (prev, next), &[], at, lone_child))
+  }
+
+  /// `mayAlterRenderedWhitespace` for `sides`, as the printer asks.
+  pub(crate) fn may_alter_at(
+    &self,
+    container: Container<'_, 'a>,
+    settings: Settings,
+    sides: &[Option<Kid<'_, 'a>>],
+  ) -> bool {
+    let context = Context { settings, is_root: false, in_raw: false };
+    self.may_alter(&boundary(container, context, (None, None), sides, (false, false), false))
+  }
+
+  pub(crate) fn can_render_empty_at(&self, container: Container<'_, 'a>) -> bool {
+    self.can_render_empty(container)
+  }
+
   /// `blankContentIsFree`: `<slot>` and custom elements get a slot iff they have content, so their blank content is
   /// content.
   pub(crate) fn blank_content_is_free(
@@ -313,6 +342,18 @@ fn visit<'a>(
   }
 }
 
+fn boundary<'c, 'a>(
+  container: Container<'c, 'a>,
+  context: Context,
+  (prev, next): (Option<Kid<'c, 'a>>, Option<Kid<'c, 'a>>),
+  sides: &[Option<Kid<'c, 'a>>],
+  (at_start, at_end): (bool, bool),
+  lone_child: bool,
+) -> Boundary<'c, 'a> {
+  let sides = SmallVec::from_slice(sides);
+  Boundary { container, context, prev, next, sides, at_start, at_end, lone_child }
+}
+
 /// `collapseRuns`
 fn collapse<'c, 'a>(
   tree: &Tree<'_, 'a>,
@@ -362,33 +403,43 @@ fn collapse<'c, 'a>(
   }
 }
 
-/// `resolveBlankContainers`, for `compressHTML` but `"jsx"`: the elements and fragments whose children are only
-/// whitespace, by where each starts, and whether a space stays as their content.
+/// `resolveBlankContainers`, for `compressHTML` but `"jsx"`: an element or fragment whose children are only
+/// whitespace keeps a space as its content if that whitespace isn't free, and nothing if it is. The changes are by
+/// where each text starts.
 pub(crate) fn blank_containers<'a>(
   tree: &Tree<'_, 'a>,
   root: &oxc_ast::ast::JSXFragment<'a>,
   settings: Settings,
-) -> FxHashMap<u32, bool> {
+) -> FxHashMap<u32, Change> {
   struct Blanks<'r, 't, 'a> {
     tree: &'r Tree<'t, 'a>,
     settings: Settings,
     root: u32,
-    found: FxHashMap<u32, bool>,
+    changes: FxHashMap<u32, Change>,
   }
   impl<'a> Blanks<'_, '_, 'a> {
     fn check(&mut self, container: Container<'_, 'a>) {
       let children = container.children();
-      let blank = !children.is_empty()
-        && children.iter().all(|child| match child {
-          oxc_ast::ast::JSXChild::Text(text) => {
-            is_blank(self.tree.text(text.span.start, text.span.end))
-          }
-          _ => false,
-        });
-      if blank {
-        let is_root = container.start() == self.root;
-        let free = self.tree.blank_content_is_free(container, is_root, self.settings);
-        self.found.insert(container.start(), !free);
+      let texts: Option<Vec<(u32, u32)>> = children
+        .iter()
+        .map(|child| match child {
+          oxc_ast::ast::JSXChild::Text(text) => Some((text.span.start, text.span.end)),
+          _ => None,
+        })
+        .collect();
+      let Some(texts) = texts.filter(|it| !it.is_empty()) else { return };
+      if !texts.iter().all(|&(start, end)| is_blank(self.tree.text(start, end))) {
+        return;
+      }
+      let is_root = container.start() == self.root;
+      let free = self.tree.blank_content_is_free(container, is_root, self.settings);
+      for (index, &(start, end)) in texts.iter().enumerate() {
+        let change = match index == 0 && !free {
+          true if self.tree.text(start, end) == " " => continue,
+          true => Change::Text(" ".into()),
+          false => Change::Drop,
+        };
+        self.changes.insert(start, change);
       }
     }
   }
@@ -404,7 +455,8 @@ pub(crate) fn blank_containers<'a>(
       oxc_ast_visit::walk::walk_jsx_fragment(self, it);
     }
   }
-  let mut blanks = Blanks { tree, settings, root: root.span.start, found: FxHashMap::default() };
+  let changes = FxHashMap::default();
+  let mut blanks = Blanks { tree, settings, root: root.span.start, changes };
   oxc_ast_visit::Visit::visit_jsx_fragment(&mut blanks, root);
-  blanks.found
+  blanks.changes
 }

@@ -8,6 +8,8 @@ mod angular;
 mod ast;
 mod data;
 mod embed;
+#[cfg(feature = "js")]
+pub(crate) use embed::srcset_entries;
 mod entities;
 mod error;
 mod lexer;

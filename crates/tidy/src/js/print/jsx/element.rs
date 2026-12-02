@@ -115,6 +115,13 @@ impl<'a> AnyJsxTagWithChildren<'a> {
   fn fmt_tags_and_children(&self, f: &mut Formatter<'a>) {
     let format_opening = format_with(|f| self.fmt_opening(f));
     let format_closing = format_with(|f| self.fmt_closing(f));
+    if self.jsx.is_fragment() && super::astro::facts(f).is_some() {
+      let format_children =
+        format_with(|f| _ = super::astro::write_fragment_children(self.expr, self.jsx, f));
+      if super::astro::facts(f).is_some_and(|it| it.claimed(self.span().start).is_some()) {
+        return write!(f, [format_opening, format_children, format_closing]);
+      }
+    }
 
     match self.layout() {
       ElementLayout::NoChildren => write!(f, [format_opening, format_closing]),
@@ -192,6 +199,9 @@ impl<'a> Format<'a> for AnyJsxTagWithChildren<'a> {
 /// The root fragment of an Astro template: its children without its tags and its indent, as prettier-plugin-astro's
 /// `unwrapFragmentIndent` leaves them.
 pub(super) fn write_astro_root<'a>(e: Expr<'a>, jsx: Jsx<'a>, f: &mut Formatter<'a>) {
+  if super::astro::write_fragment_children(e, jsx, f) {
+    return;
+  }
   match (AnyJsxTagWithChildren { expr: e, jsx }).layout() {
     ElementLayout::NoChildren => {}
     ElementLayout::Template(expression) => write!(f, FormatJsxChild(expression)),

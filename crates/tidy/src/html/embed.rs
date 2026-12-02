@@ -821,6 +821,25 @@ fn srcset(value: &[u8]) -> Option<Value<'_>> {
   Some(Value::Srcset { candidates, descriptors, unit })
 }
 
+/// `printSrcset` of prettier-plugin-astro: each URL, its descriptor with its unit, and the padding that aligns the
+/// descriptors when the value breaks. `None` where the plugin's parser throws.
+pub(crate) fn srcset_entries(value: &[u8]) -> Option<Vec<(String, String, usize)>> {
+  let Some(Value::Srcset { candidates, descriptors, unit }) = srcset(value) else { return None };
+  let left = |descriptor: &str| descriptor.find('.').unwrap_or(descriptor.len());
+  let widest_url =
+    candidates.iter().map(|it| strings::wtf8_len_utf16(it.url) as usize).max().unwrap_or(0);
+  let widest_left = descriptors.iter().map(|it| left(it)).max().unwrap_or(0);
+  let entries = candidates.iter().zip(&descriptors).map(|(candidate, descriptor)| {
+    let url = String::from_utf8_lossy(candidate.url).replace('"', "&quot;");
+    let width = strings::wtf8_len_utf16(candidate.url) as usize;
+    let padding = widest_url - width + 1 + widest_left - left(descriptor);
+    let descriptor =
+      if descriptor.is_empty() { String::new() } else { format!("{descriptor}{unit}") };
+    (url, descriptor, padding)
+  });
+  Some(entries.collect())
+}
+
 // ───────────────────────────── Vue ─────────────────────────────
 
 /// `embed/vue-attributes.js`: the value of a directive or binding of a Vue file.

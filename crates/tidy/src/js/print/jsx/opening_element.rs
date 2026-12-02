@@ -90,6 +90,9 @@ impl<'a> FormatOpeningElement<'a> {
 impl<'a> Format<'a> for FormatOpeningElement<'a> {
   fn fmt(&self, f: &mut Formatter<'a>) {
     let (e, jsx) = (self.expr, self.jsx);
+    if super::astro::write_breakable_opening(e, jsx, f) {
+      return;
+    }
     let is_self_closing = jsx.is_self_closing();
     let attributes = jsx.attrs();
 

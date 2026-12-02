@@ -2,10 +2,11 @@
 //! SVG, `prettier-ignore`, class names, whitespace, tag pairs, and the code of scripts and style sheets.
 
 use super::Template;
+use super::children::{Children, Claimed, Pair};
 use super::format::{Compress, Options};
 use super::scan::{Kind, Note};
-use super::tree::{Container, Kid, Tree, is_component};
-use super::whitespace::{self, Change, Settings, has_newline, is_blank};
+use super::tree::{Container, Kid, Tree};
+use super::whitespace::{self, Change, Settings, is_blank};
 use crate::Error;
 use crate::embed::{Embed, Hole, Request};
 use oxc_ast::ast::*;
@@ -26,6 +27,14 @@ pub(crate) enum Content<'a> {
   Text(String),
 }
 
+/// How an attribute's value prints, for `compressHTML` but `"jsx"`.
+pub(crate) enum Attribute {
+  /// A `srcset`, laid out as its candidates, or as written with `&quot;` if they don't parse.
+  Srcset(Option<Vec<(String, String, usize)>>, String),
+  /// A `style`'s declarations.
+  Style(crate::css::Document),
+}
+
 pub(crate) struct Facts<'a> {
   pub(crate) print: &'a str,
   pub(crate) settings: Settings,
@@ -41,6 +50,10 @@ pub(crate) struct Facts<'a> {
   strings: FxHashMap<u32, String>,
   /// What each doctype prints, by where it starts.
   doctypes: FxHashMap<u32, String>,
+  /// How the children of each element and fragment print, by where it starts, if the plugin prints them.
+  claimed: FxHashMap<u32, Claimed>,
+  /// The values of `srcset` and `style` attributes that the plugin formats, by where each attribute starts.
+  attributes: FxHashMap<u32, Attribute>,
 }
 
 /// `printDoctype`: `<!doctype html>`, whatever the case of `doctype` and of the name.
@@ -141,7 +154,7 @@ impl<'a> Facts<'a> {
     tree.mark_svg(root);
     let changes = match settings.mode {
       Compress::Jsx => whitespace::normalize(&tree, Container::Fragment(root), settings),
-      _ => FxHashMap::default(),
+      _ => whitespace::blank_containers(&tree, root, settings),
     };
     let mut walker = Walker {
       tree: &tree,
@@ -156,8 +169,7 @@ impl<'a> Facts<'a> {
       contents: FxHashMap::default(),
       ignored: FxHashSet::default(),
       strings: FxHashMap::default(),
-      self_close: FxHashSet::default(),
-      clear: FxHashSet::default(),
+      attributes: FxHashMap::default(),
     };
     walker.container(Container::Fragment(root));
     walker.visit_jsx_fragment_children(root);
@@ -168,7 +180,18 @@ impl<'a> Facts<'a> {
       Kid::Text { start, .. } => changes.get(start) != Some(&Change::Drop),
       _ => true,
     });
-    let Walker { texts, contents, ignored, strings, self_close, clear, .. } = walker;
+    let Walker { texts, contents, ignored, strings, attributes, .. } = walker;
+    let children = Children { tree: &tree, changes: &changes, ignored: &ignored, settings };
+    let mut claims = Claims {
+      children: &children,
+      root: root.span.start,
+      claim: settings.mode != Compress::Jsx,
+      self_close: FxHashSet::default(),
+      clear: FxHashSet::default(),
+      claimed: FxHashMap::default(),
+    };
+    claims.visit_jsx_fragment(root);
+    let Claims { self_close, clear, claimed, .. } = claims;
     let dropped: FxHashSet<u32> = changes
       .iter()
       .filter(|(_, change)| **change == Change::Drop)
@@ -183,6 +206,8 @@ impl<'a> Facts<'a> {
       .map(|it| (it.start, doctype(&print[it.start as usize + 2..it.end as usize - 1])))
       .collect();
     Ok(Facts {
+      attributes,
+      claimed,
       doctypes,
       print,
       settings,
@@ -224,6 +249,14 @@ impl<'a> Facts<'a> {
     self.strings.get(&start).map(String::as_str)
   }
 
+  pub(crate) fn attribute(&self, start: u32) -> Option<&Attribute> {
+    self.attributes.get(&start)
+  }
+
+  pub(crate) fn claimed(&self, start: u32) -> Option<&Claimed> {
+    self.claimed.get(&start)
+  }
+
   pub(crate) fn doctype(&self, start: u32) -> &str {
     self.doctypes.get(&start).map_or("", String::as_str)
   }
@@ -257,8 +290,12 @@ struct Walker<'w, 't, 'a> {
   contents: FxHashMap<u32, Content<'a>>,
   ignored: FxHashSet<u32>,
   strings: FxHashMap<u32, String>,
-  self_close: FxHashSet<u32>,
-  clear: FxHashSet<u32>,
+  attributes: FxHashMap<u32, Attribute>,
+}
+
+/// `decodeQuoteEntities`
+fn decode_quotes(text: &str) -> String {
+  text.replace("&apos;", "'").replace("&quot;", "\"")
 }
 
 impl<'a> Walker<'_, '_, 'a> {
@@ -305,62 +342,47 @@ impl<'a> Walker<'_, '_, 'a> {
     }
   }
 
-  /// `normalizeTagPairs` for `element`, whose children have already lost what whitespace drops.
-  fn pair(&mut self, element: &JSXElement<'a>) {
-    let Some(tag) = self.tree.tag(element) else { return };
-    let component = is_component(Some(tag));
-    let Some(closing) = &element.closing_element else { return };
-    if matches!(
-      tag,
-      "pre"
-        | "listing"
-        | "iframe"
-        | "noembed"
-        | "noframes"
-        | "math"
-        | "plaintext"
-        | "script"
-        | "style"
-        | "textarea"
-        | "title"
-        | "xmp"
-    ) && !component
-    {
-      let content = self.tree.text(element.opening_element.span.end, closing.span.start);
-      if is_blank(content) {
-        self.clear.insert(element.span.start);
-      }
-      return;
-    }
-    let self_closable =
-      component || is_void(tag) || tag == "slot" || self.tree.has_set_directive(element);
-    let kids = self.tree.kids(Container::Element(element));
-    let prints_nothing = kids.iter().all(|kid| match kid {
-      Kid::Text { .. } => {
-        self.kid_text(*kid).is_none_or(|text| is_blank(&text) && has_newline(&text))
-      }
-      _ => false,
-    });
-    if self_closable && prints_nothing {
-      self.self_close.insert(element.span.start);
-    }
-  }
-
-  /// `markAttribute` for `class`: its names, one space apart.
+  /// `markAttribute`: a `class`'s names one space apart, and for `compressHTML` but `"jsx"`, the values of `srcset` and
+  /// `style`.
   fn attributes(&mut self, element: &JSXElement<'a>) {
+    let tag = self.tree.tag(element);
+    let is_html = tag.is_some() && !super::tree::is_component(tag);
+    let formats = self.options.compress != Compress::Jsx && self.options.format_embedded;
     for item in &element.opening_element.attributes {
       let JSXAttributeItem::Attribute(attribute) = item else { continue };
-      if self.tree.attribute_name(attribute) != "class" {
-        continue;
-      }
       let (Some(value), Some(JSXAttributeValue::StringLiteral(literal))) =
         (self.tree.string(attribute), &attribute.value)
       else {
         continue;
       };
-      let names = class_names(value);
-      if names != value {
-        self.strings.insert(literal.span.start, format!("\"{}\"", names.replace('"', "&quot;")));
+      let name = self.tree.attribute_name(attribute);
+      if name == "class" {
+        let names = class_names(value);
+        if names != value {
+          self.strings.insert(literal.span.start, format!("\"{}\"", names.replace('"', "&quot;")));
+        }
+      }
+      if !formats || is_blank(value) {
+        continue;
+      }
+      let lower = name.to_ascii_lowercase();
+      if lower == "srcset" && matches!(tag, Some("img" | "source")) {
+        let decoded = decode_quotes(value);
+        let entries = crate::html::srcset_entries(decoded.as_bytes());
+        self
+          .attributes
+          .insert(attribute.span.start, Attribute::Srcset(entries, value.replace('"', "&quot;")));
+      } else if lower == "style" && is_html {
+        let options = crate::css::Options {
+          width: self.options.width,
+          tab_width: self.options.tab_width,
+          tabs: self.options.tabs,
+          ..crate::css::Options::default()
+        };
+        let code = decode_quotes(value);
+        if let Ok(document) = crate::css::document(&code, &options, true, false, &mut *self.embed) {
+          self.attributes.insert(attribute.span.start, Attribute::Style(document));
+        }
       }
     }
   }
@@ -486,36 +508,6 @@ fn syntax_error(source: &str, element: &JSXElement<'_>) -> Error {
   }
 }
 
-/// Prettier's HTML void elements, which `normalizeTagPairs` closes.
-fn is_void(tag: &str) -> bool {
-  matches!(
-    tag,
-    "area"
-      | "base"
-      | "basefont"
-      | "bgsound"
-      | "br"
-      | "col"
-      | "command"
-      | "embed"
-      | "frame"
-      | "hr"
-      | "image"
-      | "img"
-      | "input"
-      | "isindex"
-      | "keygen"
-      | "link"
-      | "menuitem"
-      | "meta"
-      | "nextid"
-      | "param"
-      | "source"
-      | "track"
-      | "wbr"
-  )
-}
-
 impl<'a> Visit<'a> for Walker<'_, '_, 'a> {
   fn visit_jsx_element(&mut self, it: &JSXElement<'a>) {
     if self.error.is_some() {
@@ -523,7 +515,6 @@ impl<'a> Visit<'a> for Walker<'_, '_, 'a> {
     }
     self.attributes(it);
     self.container(Container::Element(it));
-    self.pair(it);
     if let Err(error) = self.content(it) {
       self.error = Some(error);
       return;
@@ -544,6 +535,46 @@ impl<'a> Visit<'a> for Walker<'_, '_, 'a> {
     self.depth += 1;
     walk::walk_jsx_expression_container(self, it);
     self.depth -= 1;
+  }
+}
+
+/// The tag pairs, and the children that the plugin prints itself.
+struct Claims<'c, 'r, 't, 'a> {
+  children: &'c Children<'r, 't, 'a>,
+  root: u32,
+  claim: bool,
+  self_close: FxHashSet<u32>,
+  clear: FxHashSet<u32>,
+  claimed: FxHashMap<u32, Claimed>,
+}
+
+impl<'a> Visit<'a> for Claims<'_, '_, '_, 'a> {
+  fn visit_jsx_element(&mut self, it: &JSXElement<'a>) {
+    match self.children.pair(it) {
+      Pair::SelfClose => {
+        self.self_close.insert(it.span.start);
+      }
+      Pair::Clear => {
+        self.clear.insert(it.span.start);
+      }
+      Pair::Keep => {}
+    }
+    if self.claim
+      && let Some(claimed) = self.children.claim(Container::Element(it), false)
+    {
+      self.claimed.insert(it.span.start, claimed);
+    }
+    walk::walk_jsx_element(self, it);
+  }
+
+  fn visit_jsx_fragment(&mut self, it: &JSXFragment<'a>) {
+    let is_root = it.span.start == self.root;
+    if self.claim
+      && let Some(claimed) = self.children.claim(Container::Fragment(it), is_root)
+    {
+      self.claimed.insert(it.span.start, claimed);
+    }
+    walk::walk_jsx_fragment(self, it);
   }
 }
 
