@@ -2811,5 +2811,31 @@
         "tidy": "1 as /*\ncomment\n*/ const;\n"
       }
     ]
+  },
+  {
+    "id": "astro-sass-kept",
+    "rows": [
+      {
+        "parsers": [
+          "astro"
+        ],
+        "input": "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n",
+        "prettier": "<style lang=\"sass\">\n  $color: red\n  h1\n    color: $color\n</style>\n",
+        "tidy": "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
+      }
+    ]
+  },
+  {
+    "id": "astro-unclosed-comment",
+    "rows": [
+      {
+        "parsers": [
+          "astro"
+        ],
+        "input": "<!-- note\n<p>a</p>\n",
+        "prettier": "\n",
+        "tidy": "!error Unterminated comment"
+      }
+    ]
   }
 ]

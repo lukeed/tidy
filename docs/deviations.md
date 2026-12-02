@@ -1,6 +1,6 @@
 # Deviations from Prettier
 
-tidy prints what Prettier 3.9.9 prints, XML what `@prettier/plugin-xml` 3.4.2 prints, TOML, which Prettier doesn't format, what taplo 0.14.0 prints by default, Dockerfiles what dprint-plugin-dockerfile 0.7.0 prints on its first pass, and INI files what prettier-plugin-ini 1.3.0 prints, except where this file says otherwise. Markdown follows Prettier 3.9.10, and its deviations are in [`markdown-divergences.md`](markdown-divergences.md), which is generated from its cases. Each entry below says what tidy prints instead, why, where the rule is, and whether Luke has signed it off. `crates/tidy/tests/deviations.json` holds every input that was checked against both tools, and `cargo test --test deviations` fails if tidy stops printing what an entry says.
+tidy prints what Prettier 3.9.9 prints, Astro what prettier-plugin-astro 1.1.2 prints, XML what `@prettier/plugin-xml` 3.4.2 prints, TOML, which Prettier doesn't format, what taplo 0.14.0 prints by default, Dockerfiles what dprint-plugin-dockerfile 0.7.0 prints on its first pass, and INI files what prettier-plugin-ini 1.3.0 prints, except where this file says otherwise. Markdown follows Prettier 3.9.10, and its deviations are in [`markdown-divergences.md`](markdown-divergences.md), which is generated from its cases. Each entry below says what tidy prints instead, why, where the rule is, and whether Luke has signed it off. `crates/tidy/tests/deviations.json` holds every input that was checked against both tools, and `cargo test --test deviations` fails if tidy stops printing what an entry says.
 
 ## Process
 
@@ -61,6 +61,8 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [html-ignored-void-without-slash](#html-ignored-void-without-slash)                       | html                         | approved 2026-11-01 |
 | [html-text-after-nul](#html-text-after-nul)                                               | html/vue                     | approved 2026-11-01 |
 | [vue-v-pre-interpolation](#vue-v-pre-interpolation)                                       | vue                          | approved 2026-11-01 |
+| [astro-sass-kept](#astro-sass-kept)                                                       | astro                        | proposed            |
+| [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | proposed            |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
 | [xml-ignore-trims-xml-whitespace](#xml-ignore-trims-xml-whitespace)                       | xml                          | approved 2026-11-23 |
@@ -755,6 +757,34 @@ tidy:     "<template>\n  <p v-pre>Use {{msg}} and {{a+b}} here</p>\n</template>\
 ```
 
 Only visible when the embed hook formats JavaScript, so `tests/deviations.json` doesn't hold it. It was checked through the napi binding with a hook backed by Prettier, as `tests/oracle/conformance.ts` does.
+
+## Astro
+
+### astro-sass-kept
+
+- Status: proposed
+- Why: tidy has no formatter for Sass's indented syntax, so the content of `<style lang="sass">` stays as it is written. The plugin formats it with `sass-formatter`. The other style languages are formatted.
+- Where: crates/tidy/src/astro/facts.rs:479
+- Parser: astro
+
+```
+input:    "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
+Prettier: "<style lang=\"sass\">\n  $color: red\n  h1\n    color: $color\n</style>\n"
+tidy:     "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
+```
+
+### astro-unclosed-comment
+
+- Status: proposed
+- Why: `@astrojs/compiler-rs` reads a `<!--` with no `-->` at the top of the template as trivia up to the next `>`, and the rest of the template after it, so Prettier deletes the text. tidy reports a syntax error instead.
+- Where: crates/tidy/src/astro/scan.rs:367
+- Parser: astro
+
+```
+input:    "<!-- note\n<p>a</p>\n"
+Prettier: "\n"
+tidy:     "!error Unterminated comment"
+```
 
 ## XML
 

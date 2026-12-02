@@ -1,4 +1,4 @@
-//! Every known deviation from Prettier 3.9.9, from taplo for TOML, from dprint-plugin-dockerfile for Dockerfiles and
+//! Every known deviation from Prettier 3.9.9 and prettier-plugin-astro 1.1.2, from taplo for TOML, from dprint-plugin-dockerfile for Dockerfiles and
 //! from prettier-plugin-ini for INI, listed in `docs/deviations.md`. Each row holds an
 //! input, what the reference prints and what tidy prints. A row fails if tidy prints something else, or if the
 //! reference's output is now the same.
@@ -68,6 +68,9 @@ fn format(parser: &str, input: &str, option: Option<&str>) -> String {
       xml::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
     #[cfg(feature = "js")]
+    "astro" => tidy::astro::format(input, &tidy::astro::Options::default(), &mut Verbatim)
+      .map_err(|error| error.to_string()),
+    #[cfg(feature = "js")]
     "babel" | "typescript" => {
       let (dialect, path) =
         if parser == "babel" { (js::Dialect::Js, "a.js") } else { (js::Dialect::Ts, "a.ts") };
@@ -90,7 +93,7 @@ fn every_deviation_holds() {
       let whitespace = row.get("whitespace").and_then(Value::as_str);
       for parser in row["parsers"].as_array().unwrap() {
         let parser = parser.as_str().unwrap();
-        if !cfg!(feature = "js") && matches!(parser, "babel" | "typescript") {
+        if !cfg!(feature = "js") && matches!(parser, "babel" | "typescript" | "astro") {
           continue;
         }
         let printed = format(parser, input, whitespace);
