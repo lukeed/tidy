@@ -136,6 +136,14 @@ description = "Compare GraphQL with Prettier: mise run oracle:graphql -- [dir...
 run = "bun tests/oracle/graphql.ts"
 depends = ["build:napi"]
 
+[tasks."oracle:astro"]
+description = "Compare Astro with prettier-plugin-astro 1.1.2: mise run oracle:astro -- [dir...] [--show=n] [--only=fixtures|corpus] [--options=json] [--stable]"
+run = "bun tests/oracle/astro.ts"
+
+[tasks."oracle:astro:parse"]
+description = "Compare the nodes of Astro templates with @astrojs/compiler-rs: mise run oracle:astro:parse -- [dir...] [--show=n]"
+run = "bun tests/oracle/astro-parse.ts"
+
 [tasks."corpus:graphql"]
 description = "Build target/corpus/graphql: GitLab's GraphQL files and five public schemas, after removing it"
 run = """
