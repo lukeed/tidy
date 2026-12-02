@@ -89,6 +89,7 @@ export function language(name: string) {
     dockerfile: "Dockerfiles",
     graphql: "GraphQL",
     vue: "Vue",
+    astro: "Astro",
     pages: "HTML pages",
     all: "all corpora",
     "all-but-xml": "all corpora but XML",

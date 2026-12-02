@@ -100,6 +100,8 @@ for (let line of output.split("\n").filter(Boolean)) {
     "tidy at the commit above",
     ...(await crates("bench/parse/Cargo.lock", names)),
   ];
+  if (language === "astro")
+    versions.push("@astrojs/compiler-rs: its parser, withastro/oxc at e5e100a");
   await record(
     `parse/${language}.md`,
     `Parsers: ${named(language)}`,

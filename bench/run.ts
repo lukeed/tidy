@@ -5,10 +5,10 @@
 // only has the files that taplo parses, the Dockerfile corpus the ones that prettier-plugin-sh parses, and the INI
 // corpus the ones that prettier-plugin-ini parses, with the hidden files that hold INI, such as `.editorconfig`. The
 // GraphQL corpus is target/corpus/graphql, which `mise run corpus:graphql` builds: GitLab's queries and five public
-// schemas.
+// schemas. The Astro corpus only has the files that Prettier parses with prettier-plugin-astro.
 //
 // The incumbents, where they format a language:
-// - Prettier 3.9.9, with @prettier/plugin-xml for XML;
+// - Prettier 3.9.9, with @prettier/plugin-xml for XML and prettier-plugin-astro for Astro;
 // - bun fmt (not XML);
 // - dprint's plugins: markup_fmt for HTML, Vue and XML, malva for style sheets, dprint-plugin-json, and
 //   pretty_graphql (dprint-plugin-graphql), and dprint-plugin-markdown;
@@ -23,7 +23,8 @@
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
 // - a naive formatter on @lukeed/html, as a floor for HTML in JavaScript.
 //
-// "all" is every corpus in one tree, and "all-but-xml" leaves out XML, which bun fmt doesn't format. Prettier skips
+// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, and "all-but-xml" also
+// leaves out XML, which bun fmt doesn't format. Prettier skips
 // the TOML files in both, and there is no Prettier row for TOML.
 //
 // Each corpus's results go to bench/results/format/<corpus>.md.
@@ -121,6 +122,10 @@ let sources: Record<
   }[]
 > = {
   html: ["vite", "storybook"].map((repo) => ({ repo, extensions: ["html"] })),
+  astro: ["astro", "starlight"].map((repo) => ({
+    repo,
+    extensions: ["astro"],
+  })),
   vue: ["vite", "storybook", "npmx.dev"].map((repo) => ({
     repo,
     extensions: ["vue"],
@@ -247,6 +252,7 @@ async function parses(file: string, source: string, path: string) {
 let parsers: Record<string, Record<string, unknown>> = {
   ".html": { parser: "html" },
   ".vue": { parser: "vue" },
+  ".astro": { parser: "astro", plugins: ["prettier-plugin-astro"] },
   ".hbs": { parser: "glimmer" },
   ".css": { parser: "css" },
   ".scss": { parser: "scss" },
@@ -298,7 +304,8 @@ for (let file of readdirSync(graphql)) {
   mkdirSync(join(corpus, "graphql"), { recursive: true });
   cpSync(join(graphql, file), join(corpus, "graphql", file));
 }
-for (let name of [...Object.keys(sources), "pages", "graphql"]) {
+let corpora = Object.keys(sources).filter((name) => name !== "astro");
+for (let name of [...corpora, "pages", "graphql"]) {
   cpSync(join(corpus, name), join(corpus, "all", name), { recursive: true });
   if (name !== "xml")
     cpSync(join(corpus, name), join(corpus, "all-but-xml", name), {
@@ -337,6 +344,12 @@ await Bun.write(
 );
 let plugins =
   "--plugin @prettier/plugin-xml --plugin prettier-plugin-sh --plugin prettier-plugin-ini";
+/**
+ * Prettier's plugins for the corpus in `dir`: the Astro corpus's only loads
+ * prettier-plugin-astro.
+ */
+let pluginsFor = (dir: string) =>
+  dir.endsWith("/astro") ? "--plugin prettier-plugin-astro" : plugins;
 let commands = (dir: string): Record<string, string> => ({
   tidy: `${target}/release/tidy check ${dir} --no-config --no-embedded`,
   "tidy (1 thread)": `${target}/release/tidy check ${dir} --no-config --no-embedded --threads 1`,
@@ -350,7 +363,7 @@ let commands = (dir: string): Record<string, string> => ({
   taplo: `${taplo} fmt --check ${dir}/**/*.toml`,
   tombi: `${root}/node_modules/@tombi-toml/cli-darwin-arm64/tombi format --check ${dir}`,
   yamlfmt: `${yamlfmt} -lint ${dir}`,
-  prettier: `${prettier} --check ${dir} ${off} --log-level silent ${plugins}`,
+  prettier: `${prettier} --check ${dir} ${off} --log-level silent ${pluginsFor(dir)}`,
 });
 
 /** The commands of the tools that can also format embedded code, formatting it. */
@@ -359,7 +372,7 @@ let embedding = (dir: string): Record<string, string> => ({
   "tidy (1 thread)": `${target}/release/tidy check ${dir} --no-config --threads 1`,
   bun: `bun fmt --cwd=${dir} --check --no-editorconfig --no-script --no-config`,
   oxfmt: `${root}/node_modules/.bin/oxfmt --check -c ${oxfmtEmbedded} --disable-nested-config ${dir}`,
-  prettier: `${prettier} --check ${dir} --no-config --log-level silent ${plugins}`,
+  prettier: `${prettier} --check ${dir} --no-config --log-level silent ${pluginsFor(dir)}`,
 });
 
 /** The corpora with code of other languages in their files. */
@@ -368,6 +381,7 @@ let embeds = [
   "all-but-xml",
   "html",
   "vue",
+  "astro",
   "pages",
   "handlebars",
   "markdown",
@@ -406,6 +420,7 @@ let formats: Record<string, string[]> = {
   ],
   dprint: [
     ...markup,
+    "astro",
     ...sheets,
     "json",
     "yaml",
@@ -420,6 +435,7 @@ let formats: Record<string, string[]> = {
   yamlfmt: ["yaml"],
   oxfmt: [
     ...markup,
+    "astro",
     "handlebars",
     ...sheets,
     "json",
@@ -461,6 +477,7 @@ let names = [
   "all-but-xml",
   "html",
   "vue",
+  "astro",
   "pages",
   "handlebars",
   "css",
