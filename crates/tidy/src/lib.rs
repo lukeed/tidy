@@ -14,6 +14,8 @@ macro_rules! bench_pub {
   };
 }
 
+#[cfg(feature = "js")]
+mod astro;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod css;
@@ -141,6 +143,11 @@ pub(crate) fn with_bom(had: bool, output: &mut String) -> &str {
 /// The parsers that aren't public, for `bench/parse` only: built with `--cfg tidy_bench`, never as a feature.
 #[cfg(tidy_bench)]
 pub mod bench {
+  #[cfg(feature = "js")]
+  pub use crate::astro::{
+    bench_dump as astro_dump, bench_parse as astro, bench_scan as astro_scan,
+    bench_tsx as astro_tsx,
+  };
   pub use crate::css::bench_parse as css;
   pub use crate::dockerfile::bench_parse as dockerfile;
   pub use crate::graphql::bench_parse as graphql;
