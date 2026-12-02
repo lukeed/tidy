@@ -2,15 +2,17 @@
 
 #![cfg(feature = "config")]
 
+#[cfg(all(feature = "js", feature = "astro"))]
 use std::collections::BTreeSet;
 
 use tidy::config::Config;
-use tidy::schema::{SECTIONS, schema, section, shared};
+use tidy::schema::{schema, section, sections, shared};
 
 /// Every `"key" =>` whose nearest enclosing `match` is on a config key.
 ///
 /// The parser also matches on values, such as `"lf"`, in blocks nested inside
 /// those arms; tracking which kind of block an arm sits in keeps those out.
+#[cfg(all(feature = "js", feature = "astro"))]
 fn parsed_keys() -> BTreeSet<String> {
   let source = include_str!("../src/config.rs");
   let mut keys = BTreeSet::new();
@@ -44,6 +46,7 @@ fn parsed_keys() -> BTreeSet<String> {
 }
 
 /// Every key the schema describes, at the top level or in a section, read from the schema itself.
+#[cfg(all(feature = "js", feature = "astro"))]
 fn schema_keys() -> BTreeSet<String> {
   let document: serde_json::Value = serde_json::from_str(&schema()).expect("the schema is JSON");
   let root = document["properties"].as_object().expect("the schema has properties");
@@ -70,7 +73,7 @@ fn the_parser_accepts_every_key_the_schema_describes() {
     let json = format!("{{ {:?}: {} }}", option.name, option.default);
     Config::json(&json).unwrap_or_else(|error| panic!("shared `{}`: {error}", option.name));
   }
-  for name in SECTIONS {
+  for name in sections() {
     for option in shared().into_iter().chain(section(name)) {
       let json = section_json(name, &option, &option.default.to_string());
       Config::json(&json).unwrap_or_else(|error| panic!("{name}.{}: {error}", option.name));
@@ -78,6 +81,8 @@ fn the_parser_accepts_every_key_the_schema_describes() {
   }
 }
 
+/// The parser's source has the keys of every feature, so this checks a build with all of them.
+#[cfg(all(feature = "js", feature = "astro"))]
 #[test]
 fn the_schema_describes_every_key_the_parser_accepts() {
   let missing: Vec<String> = parsed_keys().difference(&schema_keys()).cloned().collect();
@@ -86,7 +91,7 @@ fn the_schema_describes_every_key_the_parser_accepts() {
 
 #[test]
 fn every_choice_is_one_the_parser_takes() {
-  for name in SECTIONS {
+  for name in sections() {
     for option in shared().into_iter().chain(section(name)) {
       let tidy::schema::Kind::Choice(values) = option.kind else { continue };
       for value in values {
@@ -105,7 +110,9 @@ fn the_schema_is_json() {
   assert_eq!(value["title"], "tidy");
   assert_eq!(value["additionalProperties"], false);
   assert_eq!(value["properties"]["width"]["default"], 80);
-  assert_eq!(value["properties"]["js"]["properties"]["semi"]["default"], true);
+  if cfg!(feature = "js") {
+    assert_eq!(value["properties"]["js"]["properties"]["semi"]["default"], true);
+  }
   // A section takes the shared options as well as its own.
   assert_eq!(value["properties"]["markdown"]["properties"]["width"]["default"], 80);
 }

@@ -74,7 +74,7 @@ impl Draft {
     for (name, entries) in &mut self.sections {
       entries.sort_by_key(|it| rank(Some(name), &it.0));
     }
-    let order = |name: &str| tidy::schema::SECTIONS.iter().position(|it| *it == name);
+    let order = |name: &str| tidy::schema::sections().position(|it| it == name);
     self.sections.sort_by_key(|it| order(&it.0));
   }
 

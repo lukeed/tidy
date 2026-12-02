@@ -118,6 +118,7 @@ pub fn config(text: &str) -> Result<Value, Problem> {
 mod tests {
   use super::*;
 
+  #[cfg(feature = "js")]
   #[test]
   fn reads_the_language_as_lang_does() {
     assert_eq!(language(Some("ts"), Some("a.css")).unwrap().0, Language::file("a.ts").unwrap());
@@ -127,6 +128,7 @@ mod tests {
     assert!(language(None, None).is_err());
   }
 
+  #[cfg(feature = "js")]
   #[test]
   fn reads_a_config_of_either_format() {
     let json = config("// a comment\n{ \"width\": 100, \"js\": { \"semi\": false } }").unwrap();

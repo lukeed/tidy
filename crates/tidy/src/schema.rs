@@ -384,7 +384,7 @@ pub fn section(name: &str) -> Vec<Opt> {
 }
 
 /// Every language section, in the order the docs list them.
-pub const SECTIONS: &[&str] = &[
+const ALL: &[&str] = &[
   "html",
   "vue",
   "astro",
@@ -400,6 +400,14 @@ pub const SECTIONS: &[&str] = &[
   "graphql",
   "js",
 ];
+
+/// The language sections that this build reads, in the order the docs list them.
+pub fn sections() -> impl Iterator<Item = &'static str> {
+  let built = |name: &&str| {
+    (*name != "js" || cfg!(feature = "js")) && (*name != "astro" || cfg!(feature = "astro"))
+  };
+  ALL.iter().copied().filter(built)
+}
 
 /// What a section formats, as its description names it.
 fn title(section: &str) -> &str {
@@ -483,7 +491,7 @@ pub fn of(language: crate::Language) -> &'static str {
     Language::Graphql => "graphql",
     #[cfg(feature = "js")]
     Language::Js(_) => "js",
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     Language::Astro => "astro",
   }
 }
@@ -508,12 +516,12 @@ pub fn schema() -> String {
     json!({ "type": "string", "description": "The JSON Schema of this file, for editors." }),
   );
 
-  for name in SECTIONS {
+  for name in sections() {
     // A section takes the shared options too, with its own on top.
     let mut inner = properties(&shared());
     inner.extend(properties(&section(name)));
     root.insert(
-      (*name).to_owned(),
+      name.to_owned(),
       json!({
         "type": "object",
         "description": format!("Options for {} only.", title(name)),
