@@ -4,15 +4,15 @@
 
 | Tool            | Embedded off | Against tidy | Embedded on | Against tidy |
 | --------------- | -----------: | -----------: | ----------: | -----------: |
-| tidy            |      37.7 ms |        1.00x |     37.7 ms |        1.00x |
-| dprint          |     107.0 ms |        2.84x |             |              |
-| tidy (1 thread) |     112.7 ms |        2.99x |    122.0 ms |        3.24x |
-| oxfmt           |     669.3 ms |       17.77x |    920.9 ms |       24.43x |
-| prettier        |    1601.5 ms |       42.53x |   2494.9 ms |       66.19x |
+| tidy            |      36.7 ms |        1.00x |     37.4 ms |        1.00x |
+| dprint          |     108.1 ms |        2.95x |             |              |
+| tidy (1 thread) |     113.7 ms |        3.10x |    119.9 ms |        3.21x |
+| oxfmt           |     666.9 ms |       18.17x |    949.2 ms |       25.41x |
+| prettier        |    1737.6 ms |       47.35x |   2480.1 ms |       66.39x |
 
 ## Setup
 
 - Date: 2026-12-02
-- Commit: 2da7d9e
+- Commit: 525bd75
 - Machine: Apple M1 Max, 10 cores, macOS 15.7.9
-- Tools: tidy at the commit above, dprint plugins: markup_fmt 0.25.0, malva 0.16.0, dprint-plugin-json 0.25.2, pretty_yaml 0.6.0, dprint-plugin-toml 0.9.0, dprint-plugin-dockerfile 0.7.0, dprint-plugin-markdown 0.28.2, pretty_graphql 0.2.3, oxfmt 0.75.0, Prettier 3.9.9, @prettier/plugin-xml 3.4.2, prettier-plugin-sh 0.20.2, prettier-plugin-ini 1.3.0, prettier-plugin-astro 1.1.2
+- Tools: tidy at the commit above, dprint plugins: markup_fmt 0.25.0, malva 0.16.0, dprint-plugin-json 0.25.2, pretty_yaml 0.6.0, dprint-plugin-toml 0.9.0, dprint-plugin-dockerfile 0.7.0, dprint-plugin-markdown 0.28.2, pretty_graphql 0.2.3, oxfmt 0.81.0, Prettier 3.9.9, @prettier/plugin-xml 3.4.2, prettier-plugin-sh 0.20.2, prettier-plugin-ini 1.3.0, prettier-plugin-astro 1.1.2
