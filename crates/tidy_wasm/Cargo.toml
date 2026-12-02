@@ -13,7 +13,7 @@ homepage.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-tidy = { workspace = true, features = ["js", "config"] }
+tidy = { workspace = true, features = ["js", "astro", "config"] }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
 serde_json = "1"

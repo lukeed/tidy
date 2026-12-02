@@ -574,11 +574,13 @@ fn write_binding<'b>(
 }
 
 /// A program that prints inside another document, as Prettier's `textToDoc` gives one to the plugin that embeds it.
+#[cfg(feature = "astro")]
 pub(crate) struct Embedded<'a> {
   file: File<'a>,
   options: FormatOptions,
 }
 
+#[cfg(feature = "astro")]
 impl<'a> Embedded<'a> {
   /// Parses `request`'s code, a program, for its parser. `None` if Prettier doesn't parse it with `language-js`, or
   /// it doesn't parse.

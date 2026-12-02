@@ -1,5 +1,5 @@
 //! Astro components, against Prettier 3.9.9 with prettier-plugin-astro 1.1.2 on the same input and options.
-#![cfg(feature = "js")]
+#![cfg(feature = "astro")]
 
 use tidy::astro::{Compress, Options, format};
 use tidy::embed::{Kind, Request, Verbatim};

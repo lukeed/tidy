@@ -821,7 +821,7 @@ fn srcset(value: &[u8]) -> Option<Value<'_>> {
   Some(Value::Srcset { candidates, descriptors, unit })
 }
 
-#[cfg(feature = "js")]
+#[cfg(feature = "astro")]
 /// `printSrcset` of prettier-plugin-astro: each URL, its descriptor with its unit, and the padding that aligns the
 /// descriptors when the value breaks. `None` where the plugin's parser throws.
 pub(crate) fn srcset_entries(value: &[u8]) -> Option<Vec<(String, String, usize)>> {

@@ -14,7 +14,7 @@ macro_rules! bench_pub {
   };
 }
 
-#[cfg(feature = "js")]
+#[cfg(feature = "astro")]
 pub mod astro;
 #[cfg(feature = "config")]
 pub mod config;
@@ -162,7 +162,7 @@ pub(crate) fn with_bom(had: bool, output: &mut String) -> &str {
 /// The parsers that aren't public, for `bench/parse` only: built with `--cfg tidy_bench`, never as a feature.
 #[cfg(tidy_bench)]
 pub mod bench {
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   pub use crate::astro::{
     bench_dump as astro_dump, bench_parse as astro, bench_scan as astro_scan,
     bench_tsx as astro_tsx,

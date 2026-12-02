@@ -45,12 +45,12 @@ pub struct Config {
   pub graphql: Shared,
   #[cfg(feature = "js")]
   pub js: Js,
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   pub astro: Astro,
 }
 
 /// prettier-plugin-astro's options.
-#[cfg(feature = "js")]
+#[cfg(feature = "astro")]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Astro {
   pub shared: Shared,
@@ -234,7 +234,7 @@ impl Config {
         "graphql" => config.graphql = shared_only(section("graphql")?, "graphql")?,
         #[cfg(feature = "js")]
         "js" => config.js = js(section("js")?)?,
-        #[cfg(feature = "js")]
+        #[cfg(feature = "astro")]
         "astro" => config.astro = astro(section("astro")?)?,
         "yaml" => config.yaml = yaml(section("yaml")?)?,
         "xml" => config.xml = xml(section("xml")?)?,
@@ -276,7 +276,7 @@ impl Config {
     self.graphql.graphql(&mut options.graphql);
     #[cfg(feature = "js")]
     self.js.apply(&mut options.js);
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     {
       self.astro.shared.astro(&mut options.astro);
       options.astro.shorthand = self.astro.shorthand.or(options.astro.shorthand);
@@ -425,7 +425,7 @@ fn object_wrap(value: &Value, name: &str) -> Result<json::ObjectWrap, String> {
   })
 }
 
-#[cfg(feature = "js")]
+#[cfg(feature = "astro")]
 fn astro(map: &Map<String, Value>) -> Result<Astro, String> {
   use crate::astro::Compress;
   let mut astro = Astro::default();

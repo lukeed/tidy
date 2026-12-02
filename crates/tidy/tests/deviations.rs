@@ -67,7 +67,7 @@ fn format(parser: &str, input: &str, option: Option<&str>) -> String {
       let options = xml::Options { whitespace, ..xml::Options::default() };
       xml::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     "astro" => tidy::astro::format(input, &tidy::astro::Options::default(), &mut Verbatim)
       .map_err(|error| error.to_string()),
     #[cfg(feature = "js")]
@@ -93,7 +93,9 @@ fn every_deviation_holds() {
       let whitespace = row.get("whitespace").and_then(Value::as_str);
       for parser in row["parsers"].as_array().unwrap() {
         let parser = parser.as_str().unwrap();
-        if !cfg!(feature = "js") && matches!(parser, "babel" | "typescript" | "astro") {
+        let skipped = (!cfg!(feature = "js") && matches!(parser, "babel" | "typescript"))
+          || (!cfg!(feature = "astro") && parser == "astro");
+        if skipped {
           continue;
         }
         let printed = format(parser, input, whitespace);

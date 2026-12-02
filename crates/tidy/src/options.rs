@@ -1,13 +1,15 @@
 //! The options of every language, and a formatter that takes any of them. Each language can also be formatted on its
 //! own, with its own options: `tidy::css::format(text, &options.css, embed)`.
 
+#[cfg(feature = "astro")]
+use crate::astro;
 use crate::embed::Embed;
+#[cfg(feature = "js")]
+use crate::js;
 use crate::{
   Error, Whitespace, css, doc, dockerfile, graphql, handlebars, html, ini, json, markdown, toml,
   xml, yaml,
 };
-#[cfg(feature = "js")]
-use crate::{astro, js};
 
 /// A language that tidy formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +32,7 @@ pub enum Language {
   #[cfg(feature = "js")]
   Js(js::Dialect),
   /// Astro components, as prettier-plugin-astro formats them.
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   Astro,
 }
 
@@ -45,7 +47,7 @@ impl Language {
   /// assert_eq!(Language::hint("cobol"), None);
   /// ```
   pub fn hint(name: &str) -> Option<Language> {
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     if name == "astro" {
       return Some(Language::Astro);
     }
@@ -114,7 +116,7 @@ impl Language {
     }
     let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
     match extension.as_str() {
-      #[cfg(feature = "js")]
+      #[cfg(feature = "astro")]
       "astro" => Some(Language::Astro),
       "html" | "htm" | "xht" | "xhtml" => Some(Language::Html),
       "vue" => Some(Language::Vue),
@@ -148,7 +150,7 @@ pub struct Options {
   #[cfg(feature = "js")]
   pub js: js::Options,
   /// For Astro components. Their scripts and expressions take `js`, with Astro's width and indent.
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   pub astro: astro::Options,
 }
 
@@ -169,7 +171,7 @@ impl Default for Options {
       graphql: graphql::Options::default(),
       #[cfg(feature = "js")]
       js: js::Options::default(),
-      #[cfg(feature = "js")]
+      #[cfg(feature = "astro")]
       astro: astro::Options::default(),
     }
   }
@@ -202,7 +204,7 @@ impl Options {
     shared.graphql(&mut self.graphql);
     #[cfg(feature = "js")]
     shared.js(&mut self.js);
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     shared.astro(&mut self.astro);
   }
 }
@@ -362,7 +364,7 @@ impl Shared {
     }
   }
 
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   pub fn astro(&self, options: &mut astro::Options) {
     set(&mut options.width, self.width);
     set(&mut options.tab_width, self.indent);
@@ -427,7 +429,7 @@ pub struct Formatter {
   graphql: graphql::Formatter,
   #[cfg(feature = "js")]
   js: js::Formatter,
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   astro: astro::Formatter,
   markdown: String,
 }
@@ -489,7 +491,7 @@ impl Formatter {
         let options = js::Options { dialect, wrap, whitespace, ..options.js.clone() };
         self.js.format(text, path.unwrap_or_default(), &options)
       }
-      #[cfg(feature = "js")]
+      #[cfg(feature = "astro")]
       Language::Astro => {
         let options = astro::Options { js: options.js.clone(), ..options.astro.clone() };
         self.astro.format(text, &options, embed)

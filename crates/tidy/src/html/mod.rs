@@ -8,7 +8,7 @@ mod angular;
 mod ast;
 mod data;
 mod embed;
-#[cfg(feature = "js")]
+#[cfg(feature = "astro")]
 pub(crate) use embed::srcset_entries;
 mod entities;
 mod error;

@@ -47,7 +47,7 @@ workspace = true
 serde_json = "1"
 
 [features]
-default = ["js"]
+default = ["js", "astro"]
 # Formats JavaScript and TypeScript, and the scripts in markup and Markdown, with oxc's parser. Without it, they go to
 # the embed hook.
 js = [
@@ -63,13 +63,15 @@ js = [
   "dep:regress",
   "dep:serde_json",
 ]
+# Formats Astro components, as prettier-plugin-astro does, with the JavaScript and TypeScript formatter of `js`.
+astro = ["js"]
 # Reads tidy.json, tidy.jsonc, tidy.toml and .editorconfig files, and adds json::value and toml::value.
 config = ["dep:serde_json", "dep:ec4rs"]
 # tidy::walk: a parallel walk that reads, works on and writes the files under the paths it is given.
 walk = ["dep:ignore"]
 # The tidy command line. `cargo binstall tidy` installs its release build; `cargo install tidy --features cli` builds
 # it.
-cli = ["js", "walk", "config", "dep:pico-args"]
+cli = ["js", "astro", "walk", "config", "dep:pico-args"]
 
 # `cargo binstall tidy` downloads the command line from the GitHub release.
 [package.metadata.binstall]

@@ -2,4 +2,6 @@
 
 mod js;
 
-pub(crate) use js::{Embedded, format, format_for, formats, sorted_script};
+#[cfg(feature = "astro")]
+pub(crate) use js::Embedded;
+pub(crate) use js::{format, format_for, formats, sorted_script};

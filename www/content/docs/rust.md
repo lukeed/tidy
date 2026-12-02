@@ -91,7 +91,7 @@ Each language is its own module, with its own `Options` and `format`:
 let output = tidy::css::format(source, &tidy::css::Options::default(), &mut Verbatim)?;
 ```
 
-The modules are `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
+The modules are `astro`, `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
 
 ## Embedded code
 
@@ -127,12 +127,13 @@ pub enum Error {
 
 ## Features
 
-| Feature  | Default | What it adds                                                                                          |
-| -------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `js`     | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.        |
-| `config` | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                 |
-| `walk`   | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back. |
-| `cli`    | off     | The `tidy` binary. It turns on `js`, `config` and `walk`. `cargo binstall tidy` installs its build.   |
+| Feature  | Default | What it adds                                                                                                 |
+| -------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `js`     | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.               |
+| `astro`  | on      | `tidy::astro`: Astro components. It turns on `js`.                                                           |
+| `config` | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                        |
+| `walk`   | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back.        |
+| `cli`    | off     | The `tidy` binary. It turns on `js`, `astro`, `config` and `walk`. `cargo binstall tidy` installs its build. |
 
 Markup, style sheets, data formats and Markdown are always built in. Turning `js` off makes the crate smaller and much faster to build:
 

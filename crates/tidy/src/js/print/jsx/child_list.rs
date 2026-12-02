@@ -249,27 +249,28 @@ impl<'a> Children<'a> {
       JsxChild::Expr(e) if is_whitespace_jsx_expression(e, comments) => Child::Text(b" "),
       JsxChild::Expr(e) => Child::Node(e),
     };
-    match super::astro::facts(f) {
-      None => children.push_all(jsx.children_with_whitespace().map(child), |_| true),
-      Some(facts) => {
-        let mut list: SmallVec<[Child<'a>; 16]> = SmallVec::new();
-        for item in jsx.children_with_whitespace() {
-          let start = match item {
-            JsxChild::Whitespace(span) => span.start,
-            JsxChild::Expr(e) if e.is_jsx_text() => e.span().start,
-            _ => u32::MAX,
-          };
-          match facts.texts(start) {
-            Some(texts) => list.extend(texts.iter().map(|it| Child::Text(it.as_bytes()))),
-            None => list.push(child(item)),
-          }
-        }
-        let is_expression = |node: Expr<'a>| {
-          node.jsx_container_span().is_none_or(|span| !super::astro::is_not_expression(span, facts))
+    #[cfg(feature = "astro")]
+    if let Some(facts) = super::astro::facts(f) {
+      let mut list: SmallVec<[Child<'a>; 16]> = SmallVec::new();
+      for item in jsx.children_with_whitespace() {
+        let start = match item {
+          JsxChild::Whitespace(span) => span.start,
+          JsxChild::Expr(e) if e.is_jsx_text() => e.span().start,
+          _ => u32::MAX,
         };
-        children.push_all(list.into_iter(), is_expression);
+        match facts.texts(start) {
+          Some(texts) => list.extend(texts.iter().map(|it| Child::Text(it.as_bytes()))),
+          None => list.push(child(item)),
+        }
       }
+      let is_expression = |node: Expr<'a>| {
+        node.jsx_container_span().is_none_or(|span| !super::astro::is_not_expression(span, facts))
+      };
+      children.push_all(list.into_iter(), is_expression);
+      children.remove_redundant_separators();
+      return children;
     }
+    children.push_all(jsx.children_with_whitespace().map(child), |_| true);
     children.remove_redundant_separators();
     children
   }
@@ -615,6 +616,7 @@ pub(super) struct FormatSingleChild<'a> {
   forced_break: bool,
 }
 
+#[cfg(feature = "astro")]
 impl<'a> FormatSingleChild<'a> {
   /// The child alone, as the root of an Astro template prints it.
   pub(super) fn fmt_unindented(&self, f: &mut Formatter<'a>) {

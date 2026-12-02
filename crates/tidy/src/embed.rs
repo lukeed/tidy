@@ -225,7 +225,7 @@ pub(crate) fn code_block(
   embed: &mut dyn Embed,
 ) -> Option<String> {
   let language = match code.lang {
-    #[cfg(feature = "js")]
+    #[cfg(feature = "astro")]
     "astro" => "astro",
     lang => crate::languages::parser(lang).or(own(lang))?,
   };
@@ -360,7 +360,7 @@ pub(crate) fn builtin_in(
   {
     return markup_block(request, markup, tab_width, tabs, scripts);
   }
-  #[cfg(feature = "js")]
+  #[cfg(feature = "astro")]
   if parser == "astro" && request.indent == 0 {
     let options = crate::astro::Options {
       width: request.width,
