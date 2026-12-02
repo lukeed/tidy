@@ -92,11 +92,11 @@ let rows: Row[] = [
   {
     corpus: "Astro",
     files: 1772,
-    tidy: 38,
+    tidy: 37,
     bun: null,
-    oxfmt: 669,
-    dprint: 107,
-    prettier: 1602,
+    oxfmt: 667,
+    dprint: 108,
+    prettier: 1738,
   },
   {
     corpus: "Handlebars",

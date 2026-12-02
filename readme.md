@@ -116,7 +116,7 @@ Every tool checks every file of each corpus, using all cores, on an M1 Max. Time
 | Less            |    396 | **9.7 ms** |   37 ms |    48 ms |    58 ms |  1,491 ms |
 | HTML            |    151 | **6.4 ms** |   34 ms |   237 ms |    14 ms |    327 ms |
 | Vue             |    230 | **7.3 ms** |   34 ms |   435 ms |   205 ms |    684 ms |
-| Astro           |  1,772 |  **38 ms** |         |   669 ms |   107 ms |  1,602 ms |
+| Astro           |  1,772 |  **37 ms** |         |   667 ms |   108 ms |  1,738 ms |
 | Handlebars      |     57 | **3.7 ms** |   30 ms |   201 ms |          |    279 ms |
 | Markdown        |  2,834 |  **37 ms** |   71 ms |    80 ms |   188 ms |  6,618 ms |
 | YAML            |    435 |  **24 ms** |   35 ms |    46 ms |   104 ms |  1,271 ms |
