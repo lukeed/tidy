@@ -224,7 +224,11 @@ pub(crate) fn code_block(
   scripts: &Scripts,
   embed: &mut dyn Embed,
 ) -> Option<String> {
-  let language = crate::languages::parser(code.lang).or(own(code.lang))?;
+  let language = match code.lang {
+    #[cfg(feature = "js")]
+    "astro" => "astro",
+    lang => crate::languages::parser(lang).or(own(lang))?,
+  };
   let request = Request { width: code.width, ..Request::new(code.text, language, Hole::Block) };
   embed
     .format(request)
@@ -355,6 +359,18 @@ pub(crate) fn builtin_in(
     && let Some(markup) = markup(parser)
   {
     return markup_block(request, markup, tab_width, tabs, scripts);
+  }
+  #[cfg(feature = "js")]
+  if parser == "astro" && request.indent == 0 {
+    let options = crate::astro::Options {
+      width: request.width,
+      tab_width,
+      tabs,
+      js: scripts.clone(),
+      ..crate::astro::Options::default()
+    };
+    let formatted = crate::astro::format(request.code, &options, &mut Verbatim).ok()?;
+    return Some(formatted.trim_end().to_owned());
   }
   if parser == "markdown" && request.indent == 0 {
     return Some(markdown(request, tab_width, tabs, scripts).trim_end().to_owned());

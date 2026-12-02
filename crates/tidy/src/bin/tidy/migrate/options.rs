@@ -87,7 +87,13 @@ impl Migration {
       "endOfLine" => ("eol", None),
       "htmlWhitespaceSensitivity" if value == "css" => return,
       "htmlWhitespaceSensitivity" => {
-        return self.each(section, &["html", "vue", "handlebars"], "whitespace", value, key);
+        return self.each(
+          section,
+          &["html", "vue", "astro", "handlebars"],
+          "whitespace",
+          value,
+          key,
+        );
       }
       "embeddedLanguageFormatting" => {
         return self.set(section, None, "embedded", Value::Bool(value != "off"), key);
@@ -106,6 +112,24 @@ impl Migration {
       "objectWrap" => return self.each(section, &["js", "json"], "objectWrap", value, key),
       "proseWrap" => return self.each(section, &["markdown", "yaml"], "wrap", value, key),
       "vueIndentScriptAndStyle" => ("indentBlocks", Some("vue")),
+      "astroAllowShorthand" => ("shorthand", Some("astro")),
+      "astroSkipFrontmatter" => {
+        return self.set(
+          section,
+          Some("astro"),
+          "frontMatter",
+          Value::Bool(value != &Value::Bool(true)),
+          key,
+        );
+      }
+      "astroCompressHTML" => {
+        let compress = match value {
+          Value::Bool(true) => Value::from("html"),
+          Value::Bool(false) => Value::from("none"),
+          other => other.clone(),
+        };
+        return self.set(section, Some("astro"), "compress", compress, key);
+      }
       "overrides" => return self.overrides(value, tool, sorter),
       "sortImports" if tool == Tool::Oxfmt && value == &Value::Bool(false) => return,
       "sortImports" if tool == Tool::Oxfmt => {

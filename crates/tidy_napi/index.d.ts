@@ -7,6 +7,7 @@ export type Lang =
   | "less"
   | "html"
   | "vue"
+  | "astro"
   | "mjml"
   | "hbs"
   | "tempura"
@@ -134,8 +135,8 @@ export namespace Options {
     trailingComma?: boolean;
 
     /**
-     * Whitespace sensitivity in HTML, Vue, Handlebars and XML. `strict` for
-     * XML.
+     * Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict`
+     * for XML.
      *
      * @default "auto"
      */
@@ -151,6 +152,30 @@ export namespace Options {
 
   /** The options of one language, over the common ones. */
   export type Languages = {
+    /** Options for Astro only. */
+    astro?: Common & {
+      /**
+       * Which whitespace Astro's compiler collapses: the project's
+       * `compressHTML`.
+       *
+       * @default "jsx"
+       */
+      compress?: "jsx" | "html" | "none";
+
+      /**
+       * Format the front matter. False keeps it as it is written.
+       *
+       * @default true
+       */
+      frontMatter?: boolean;
+
+      /**
+       * Write `name={name}` as `{name}`, or the reverse with false. Unset, each
+       * attribute keeps its form.
+       */
+      shorthand?: boolean;
+    };
+
     /** Options for CSS, SCSS and Less only. */
     css?: Common;
 
@@ -781,7 +806,7 @@ export namespace Embed {
      * The framework whose rules the code follows, where they differ from the
      * language's own.
      */
-    host?: "vue" | "ng";
+    host?: "vue" | "ng" | "astro";
     /** The code is an attribute's value, as in `style="..."` or `@click="..."`. */
     attribute: boolean;
     /**

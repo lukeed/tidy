@@ -151,6 +151,9 @@ whitespace = \"ignore\"
 [vue]
 whitespace = \"ignore\"
 
+[astro]
+whitespace = \"ignore\"
+
 [handlebars]
 whitespace = \"ignore\"
 

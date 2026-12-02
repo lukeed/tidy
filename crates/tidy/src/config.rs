@@ -45,6 +45,21 @@ pub struct Config {
   pub graphql: Shared,
   #[cfg(feature = "js")]
   pub js: Js,
+  #[cfg(feature = "js")]
+  pub astro: Astro,
+}
+
+/// prettier-plugin-astro's options.
+#[cfg(feature = "js")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Astro {
+  pub shared: Shared,
+  /// `shorthand`: the plugin's `astroAllowShorthand`.
+  pub shorthand: Option<bool>,
+  /// `frontMatter`: false is the plugin's `astroSkipFrontmatter`.
+  pub front_matter: Option<bool>,
+  /// `compress`: the plugin's `astroCompressHTML`.
+  pub compress: Option<crate::astro::Compress>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -214,6 +229,8 @@ impl Config {
         "graphql" => config.graphql = shared_only(section("graphql")?, "graphql")?,
         #[cfg(feature = "js")]
         "js" => config.js = js(section("js")?)?,
+        #[cfg(feature = "js")]
+        "astro" => config.astro = astro(section("astro")?)?,
         "yaml" => config.yaml = yaml(section("yaml")?)?,
         "xml" => config.xml = xml(section("xml")?)?,
         "markdown" => config.markdown = markdown(section("markdown")?)?,
@@ -254,6 +271,13 @@ impl Config {
     self.graphql.graphql(&mut options.graphql);
     #[cfg(feature = "js")]
     self.js.apply(&mut options.js);
+    #[cfg(feature = "js")]
+    {
+      self.astro.shared.astro(&mut options.astro);
+      options.astro.shorthand = self.astro.shorthand.or(options.astro.shorthand);
+      set(&mut options.astro.front_matter, self.astro.front_matter);
+      set(&mut options.astro.compress, self.astro.compress);
+    }
     self.yaml.shared.yaml(&mut options.yaml);
     set(&mut options.yaml.wrap, self.yaml.wrap);
     self.xml.shared.xml(&mut options.xml);
@@ -394,6 +418,31 @@ fn object_wrap(value: &Value, name: &str) -> Result<json::ObjectWrap, String> {
     "collapse" => json::ObjectWrap::Collapse,
     _ => return Err(format!("`{name}` must be \"preserve\" or \"collapse\"")),
   })
+}
+
+#[cfg(feature = "js")]
+fn astro(map: &Map<String, Value>) -> Result<Astro, String> {
+  use crate::astro::Compress;
+  let mut astro = Astro::default();
+  for (key, value) in map {
+    let name = format!("astro.{key}");
+    match key.as_str() {
+      "shorthand" if value.is_null() => astro.shorthand = None,
+      "shorthand" => astro.shorthand = Some(flag(value, &name)?),
+      "frontMatter" => astro.front_matter = Some(flag(value, &name)?),
+      "compress" => {
+        astro.compress = Some(match text(value, &name)? {
+          "jsx" => Compress::Jsx,
+          "html" => Compress::Html,
+          "none" => Compress::None,
+          _ => return Err(format!("`{name}` must be \"jsx\", \"html\" or \"none\"")),
+        })
+      }
+      _ if shared(&mut astro.shared, key, value, "astro")? => {}
+      _ => return Err(format!("unknown option `{name}`")),
+    }
+  }
+  Ok(astro)
 }
 
 #[cfg(feature = "js")]

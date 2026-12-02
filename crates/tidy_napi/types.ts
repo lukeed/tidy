@@ -27,6 +27,7 @@ let langs = [
   "less",
   "html",
   "vue",
+  "astro",
   "mjml",
   "hbs",
   "tempura",
@@ -247,7 +248,7 @@ export namespace Embed {
     /** What the code is. */
     kind: Kind;
     /** The framework whose rules the code follows, where they differ from the language's own. */
-    host?: "vue" | "ng";
+    host?: "vue" | "ng" | "astro";
     /** The code is an attribute's value, as in \`style="..."\` or \`@click="..."\`. */
     attribute: boolean;
     /** How many indents the code starts at. Indent the lines after the first by this much. */

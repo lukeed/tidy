@@ -145,7 +145,7 @@ pub fn shared() -> Vec<Opt> {
       "whitespace",
       &["strict", "auto", "ignore"],
       "auto",
-      "Whitespace sensitivity in HTML, Vue, Handlebars and XML. `strict` for XML.",
+      "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
     ),
     choice(
       "quote",
@@ -289,6 +289,21 @@ pub fn section(name: &str) -> Vec<Opt> {
       vec![choice("wrap", &["preserve", "always", "never"], "preserve", "How to wrap prose.")]
     }
     "vue" => vec![flag("indentBlocks", false, "Indent the contents of `<script>` and `<style>`.")],
+    "astro" => vec![
+      opt(
+        "shorthand",
+        Kind::Flag,
+        Value::Null,
+        "Write `name={name}` as `{name}`, or the reverse with false. Unset, each attribute keeps its form.",
+      ),
+      flag("frontMatter", true, "Format the front matter. False keeps it as it is written."),
+      choice(
+        "compress",
+        &["jsx", "html", "none"],
+        "jsx",
+        "Which whitespace Astro's compiler collapses: the project's `compressHTML`.",
+      ),
+    ],
     "handlebars" => vec![choice(
       "dialect",
       &["auto", "handlebars", "tempura"],
@@ -372,6 +387,7 @@ pub fn section(name: &str) -> Vec<Opt> {
 pub const SECTIONS: &[&str] = &[
   "html",
   "vue",
+  "astro",
   "handlebars",
   "css",
   "json",
@@ -390,6 +406,7 @@ fn title(section: &str) -> &str {
   match section {
     "html" => "HTML",
     "vue" => "Vue",
+    "astro" => "Astro",
     "handlebars" => "Handlebars",
     "css" => "CSS, SCSS and Less",
     "json" => "JSON",
@@ -466,6 +483,8 @@ pub fn of(language: crate::Language) -> &'static str {
     Language::Graphql => "graphql",
     #[cfg(feature = "js")]
     Language::Js(_) => "js",
+    #[cfg(feature = "js")]
+    Language::Astro => "astro",
   }
 }
 
