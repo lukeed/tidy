@@ -125,35 +125,25 @@ fn write_content<'a>(
         Content::Text(text) => write_lines(text, f),
         Content::Verbatim { .. } => {}
       });
-      write!(
-        f,
-        [
-          opening,
-          indent(&format_args!(hard_line_break(), body)),
-          hard_line_break(),
-          format_closing
-        ]
-      );
+      match facts.is_flush(e.span().start) {
+        true => write!(f, [opening, hard_line_break(), body, hard_line_break(), format_closing]),
+        false => write!(
+          f,
+          [
+            opening,
+            indent(&format_args!(hard_line_break(), body)),
+            hard_line_break(),
+            format_closing
+          ]
+        ),
+      }
     }
   }
 }
 
-/// Writes the lines of `text`, which another formatter printed, each at the indent.
+/// Writes `text`, which another formatter or the hook printed with the indent on each line after the first.
 fn write_lines<'a>(text: &'a str, f: &mut Formatter<'a>) {
-  let mut lines = text.split('\n').peekable();
-  let mut blank = false;
-  while let Some(line) = lines.next() {
-    if !line.is_empty() {
-      if blank {
-        write!(f, empty_line());
-      }
-      write_text(line, f);
-    }
-    blank = line.is_empty() && lines.peek().is_some();
-    if !line.is_empty() && lines.peek().is_some_and(|next| !next.is_empty()) {
-      write!(f, hard_line_break());
-    }
-  }
+  write_text(text, f);
 }
 
 /// The texts of a style sheet, as they are.

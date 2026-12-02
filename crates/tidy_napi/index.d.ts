@@ -170,6 +170,13 @@ export namespace Options {
       frontMatter?: boolean;
 
       /**
+       * Indent the contents of top-level `<script>` and `<style>`.
+       *
+       * @default true
+       */
+      indentBlocks?: boolean;
+
+      /**
        * Write `name={name}` as `{name}`, or the reverse with false. Unset, each
        * attribute keeps its form.
        */

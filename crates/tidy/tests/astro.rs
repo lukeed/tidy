@@ -143,6 +143,14 @@ fn closes_empty_components() {
 }
 
 #[test]
+fn leaves_top_level_blocks_at_the_margin_without_indent_blocks() {
+  let text = "<script>\nlet a={b:1}\n</script>\n<style>\n.a{color:red}\n</style>\n<div><script>let c=2</script></div>\n";
+  let options = Options { indent_blocks: false, ..Options::default() };
+  let expected = "<script>\nlet a = { b: 1 };\n</script>\n<style>\n.a {\n  color: red;\n}\n</style>\n<div>\n  <script>\n    let c = 2;\n  </script>\n</div>\n";
+  assert_eq!(astro(text, options), expected);
+}
+
+#[test]
 fn rejects_a_template_that_doesnt_parse() {
   let error = format("<div><p></div>\n", &Options::default(), &mut Verbatim).unwrap_err();
   assert!(error.to_string().contains("closing tag"), "{error}");
@@ -182,7 +190,7 @@ fn asks_the_hook_for_typescript_as_babel_parses_it() {
     seen,
     [
       ("ts".into(), Kind::FrontMatter, Some("astro"), 0),
-      ("ts".into(), Kind::Block, Some("astro"), 1)
+      ("ts".into(), Kind::Block, Some("astro"), 2)
     ]
   );
 }
@@ -190,15 +198,13 @@ fn asks_the_hook_for_typescript_as_babel_parses_it() {
 #[cfg(feature = "config")]
 #[test]
 fn takes_its_options_from_a_config() {
-  let config = tidy::config::Config::json(
-    r#"{ "width": 20, "astro": { "compress": "none", "shorthand": true } }"#,
-  );
+  let config =
+    r#"{ "width": 20, "astro": { "compress": "none", "shorthand": true, "indentBlocks": false } }"#;
   let mut options = All::default();
-  config.unwrap().apply(&mut options);
-  assert_eq!(
-    (options.astro.width, options.astro.compress, options.astro.shorthand),
-    (20, Compress::None, Some(true))
-  );
+  tidy::config::Config::json(config).unwrap().apply(&mut options);
+  let astro = &options.astro;
+  let read = (astro.width, astro.compress, astro.shorthand, astro.indent_blocks);
+  assert_eq!(read, (20, Compress::None, Some(true), false));
   let error = tidy::config::Config::json(r#"{ "astro": { "compress": "yes" } }"#).unwrap_err();
   assert_eq!(error, "`astro.compress` must be \"jsx\", \"html\" or \"none\"");
 }

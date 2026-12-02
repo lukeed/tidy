@@ -60,6 +60,8 @@ pub struct Astro {
   pub front_matter: Option<bool>,
   /// `compress`: the plugin's `astroCompressHTML`.
   pub compress: Option<crate::astro::Compress>,
+  /// `indentBlocks`: whether the content of a top-level `<script>` and `<style>` is indented, as in Vue.
+  pub indent_blocks: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -282,6 +284,7 @@ impl Config {
       options.astro.shorthand = self.astro.shorthand.or(options.astro.shorthand);
       set(&mut options.astro.front_matter, self.astro.front_matter);
       set(&mut options.astro.compress, self.astro.compress);
+      set(&mut options.astro.indent_blocks, self.astro.indent_blocks);
     }
     self.yaml.shared.yaml(&mut options.yaml);
     set(&mut options.yaml.wrap, self.yaml.wrap);
@@ -435,6 +438,7 @@ fn astro(map: &Map<String, Value>) -> Result<Astro, String> {
       "shorthand" if value.is_null() => astro.shorthand = None,
       "shorthand" => astro.shorthand = Some(flag(value, &name)?),
       "frontMatter" => astro.front_matter = Some(flag(value, &name)?),
+      "indentBlocks" => astro.indent_blocks = Some(flag(value, &name)?),
       "compress" => {
         astro.compress = Some(match text(value, &name)? {
           "jsx" => Compress::Jsx,

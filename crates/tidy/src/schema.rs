@@ -297,6 +297,7 @@ pub fn section(name: &str) -> Vec<Opt> {
         "Write `name={name}` as `{name}`, or the reverse with false. Unset, each attribute keeps its form.",
       ),
       flag("frontMatter", true, "Format the front matter. False keeps it as it is written."),
+      flag("indentBlocks", true, "Indent the contents of top-level `<script>` and `<style>`."),
       choice(
         "compress",
         &["jsx", "html", "none"],

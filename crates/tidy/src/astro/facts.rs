@@ -49,6 +49,8 @@ pub(crate) struct Facts<'a> {
   strings: FxHashMap<u32, String>,
   /// What each doctype prints, by where it starts.
   doctypes: FxHashMap<u32, String>,
+  /// The top-level elements whose content prints at the margin, without `indentBlocks`, by where each starts.
+  flush: FxHashSet<u32>,
   /// How the children of each element and fragment print, by where it starts, if the plugin prints them.
   claimed: FxHashMap<u32, Claimed>,
   /// The values of `srcset` and `style` attributes that the plugin formats, by where each attribute starts.
@@ -163,6 +165,8 @@ impl<'a> Facts<'a> {
       embed,
       changes: &changes,
       depth: 0,
+      indent: 1,
+      flush: FxHashSet::default(),
       error: None,
       texts: FxHashMap::default(),
       contents: FxHashMap::default(),
@@ -179,7 +183,7 @@ impl<'a> Facts<'a> {
       Kid::Text { start, .. } => changes.get(start) != Some(&Change::Drop),
       _ => true,
     });
-    let Walker { texts, contents, ignored, strings, attributes, .. } = walker;
+    let Walker { texts, contents, ignored, strings, attributes, flush, .. } = walker;
     let children = Children { tree: &tree, changes: &changes, ignored: &ignored, settings };
     let mut claims = Claims {
       children: &children,
@@ -205,6 +209,7 @@ impl<'a> Facts<'a> {
       .map(|it| (it.start, doctype(&print[it.start as usize + 2..it.end as usize - 1])))
       .collect();
     Ok(Facts {
+      flush,
       attributes,
       claimed,
       doctypes,
@@ -252,6 +257,11 @@ impl<'a> Facts<'a> {
     self.attributes.get(&start)
   }
 
+  /// Whether the content of the element at `start` prints at the margin.
+  pub(crate) fn is_flush(&self, start: u32) -> bool {
+    self.flush.contains(&start)
+  }
+
   pub(crate) fn claimed(&self, start: u32) -> Option<&Claimed> {
     self.claimed.get(&start)
   }
@@ -284,6 +294,9 @@ struct Walker<'w, 't, 'a> {
   changes: &'w FxHashMap<u32, Change>,
   /// The indents around what is visited: the elements and braces it's in.
   depth: usize,
+  /// The indent that the content of the element being visited starts at.
+  indent: usize,
+  flush: FxHashSet<u32>,
   error: Option<Error>,
   texts: FxHashMap<u32, Vec<Cow<'a, str>>>,
   contents: FxHashMap<u32, Content<'a>>,
@@ -412,6 +425,8 @@ impl<'a> Walker<'_, '_, 'a> {
       }
       return Ok(());
     }
+    let flush = !self.options.indent_blocks && self.depth == 0;
+    self.indent = if flush { 0 } else { self.depth + 1 };
     let content = match tag {
       "script" | "style" if is_blank(source) => return Ok(()),
       "script" => self.script(element, source)?,
@@ -419,6 +434,9 @@ impl<'a> Walker<'_, '_, 'a> {
       _ if raw => Content::Verbatim { group: false },
       _ => return Ok(()),
     };
+    if flush && !matches!(content, Content::Verbatim { .. }) {
+      self.flush.insert(element.span.start);
+    }
     self.contents.insert(element.span.start, content);
     Ok(())
   }
@@ -433,7 +451,7 @@ impl<'a> Walker<'_, '_, 'a> {
       lang,
       host,
       width: self.options.width,
-      indent: self.depth,
+      indent: self.indent,
       ..Request::new(code, parser, Hole::Block)
     }
   }
@@ -453,7 +471,7 @@ impl<'a> Walker<'_, '_, 'a> {
     let text = match parser {
       "html" => {
         let options = crate::html::Options {
-          width: self.options.width.saturating_sub(self.depth * tab_width),
+          width: self.options.width.saturating_sub(self.indent * tab_width),
           tab_width,
           tabs,
           js: self.scripts.clone(),
@@ -465,7 +483,7 @@ impl<'a> Walker<'_, '_, 'a> {
       }
       "glimmer" => {
         let options = crate::handlebars::Options {
-          width: self.options.width.saturating_sub(self.depth * tab_width),
+          width: self.options.width.saturating_sub(self.indent * tab_width),
           tab_width,
           tabs,
           ..crate::handlebars::Options::default()

@@ -38,6 +38,9 @@ pub struct Options {
   pub shorthand: Option<bool>,
   /// Formats the front matter. Off is the plugin's `astroSkipFrontmatter`.
   pub front_matter: bool,
+  /// Indents the content of a top-level `<script>` and `<style>`, as the plugin does. Off, it starts at the margin,
+  /// as Vue's `indentBlocks` leaves it.
+  pub indent_blocks: bool,
   pub compress: Compress,
   /// How the front matter, scripts and the template's expressions are formatted, in the width and indent above.
   pub js: crate::js::Options,
@@ -57,6 +60,7 @@ impl Default for Options {
       format_embedded: true,
       shorthand: None,
       front_matter: true,
+      indent_blocks: true,
       compress: Compress::Jsx,
       js: crate::js::Options::default(),
     }
