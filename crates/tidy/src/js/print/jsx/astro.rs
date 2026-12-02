@@ -293,7 +293,7 @@ fn write_children<'a>(
       match *item {
         Item::Words(start, end) => {
           let text = facts.text(start, end);
-          let words = text.split(|it: char| matches!(it, '\t' | '\n' | '\x0C' | '\r' | ' '));
+          let words = text.split(['\t', '\n', '\x0C', '\r', ' ']);
           for (index, word) in words.filter(|it| !it.is_empty()).enumerate() {
             if index > 0 {
               separate(Some(FormatElement::Line(LineMode::SoftOrSpace)), f);

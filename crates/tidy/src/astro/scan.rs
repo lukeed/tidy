@@ -380,7 +380,7 @@ impl Scanner<'_> {
   }
 
   fn fragment(&mut self) -> Result<(), Error> {
-    self.pos = self.pos + 2;
+    self.pos += 2;
     self.children(Context::Fragment, false)?;
     let close = self.skip_space(self.pos + 2);
     if self.at(close) != Some(b'>') {
@@ -410,11 +410,11 @@ impl Scanner<'_> {
       }
       Some(b'>') if VOID.contains(&name) => {
         self.insert("/");
-        self.pos = self.pos + 1;
+        self.pos += 1;
         Ok(())
       }
       Some(b'>') => {
-        self.pos = self.pos + 1;
+        self.pos += 1;
         match raw {
           true => self.raw(name)?,
           false => {
@@ -466,7 +466,7 @@ impl Scanner<'_> {
       self.pos = close + 1;
       return Ok(());
     }
-    self.pos = self.pos + 1;
+    self.pos += 1;
     let start = self.pos;
     let end = memchr::memmem::find(&self.bytes[start..], b"</script")
       .map(|it| start + it)
@@ -541,7 +541,7 @@ impl Scanner<'_> {
           return Err(error("Empty attribute expression", start));
         }
         self.js()?;
-        self.pos = self.pos + 1;
+        self.pos += 1;
       }
       Some(b'`') => {
         self.pos = start;
@@ -585,7 +585,7 @@ impl Scanner<'_> {
     if self.bytes[inner..].starts_with(b"...") {
       self.pos = start + 1;
       self.js()?;
-      self.pos = self.pos + 1;
+      self.pos += 1;
       return Ok(());
     }
     self.insert("a=");
@@ -601,7 +601,7 @@ impl Scanner<'_> {
     } else {
       self.pos = start + 1;
       self.js()?;
-      self.pos = self.pos + 1;
+      self.pos += 1;
     }
     self.note(Kind::Shorthand, start, self.pos);
     Ok(())
@@ -614,7 +614,7 @@ impl Scanner<'_> {
     if self.at(inner) != Some(b'<') {
       self.pos = start + 1;
       self.js()?;
-      self.pos = self.pos + 1;
+      self.pos += 1;
       return Ok(());
     }
     self.pos = inner;
@@ -624,7 +624,7 @@ impl Scanner<'_> {
       self.edits.insert_at(run.end.unwrap_or(first), "</>");
       self.edits.insert_at(first, "<>");
     }
-    self.pos = self.pos + 1;
+    self.pos += 1;
     Ok(())
   }
 

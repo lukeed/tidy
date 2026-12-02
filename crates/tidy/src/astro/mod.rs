@@ -29,6 +29,7 @@ pub(crate) struct Template<'a> {
   pub(crate) print: &'a str,
   /// What the TSX can't say, at the offsets of `print`.
   pub(crate) notes: Vec<Note>,
+  #[cfg(tidy_bench)]
   pub(crate) map: map::Map,
 }
 
@@ -38,7 +39,7 @@ fn options() -> ParseOptions {
 
 fn rejected(parsed: &ParserReturn<'_>, at: impl Fn(u32) -> u32) -> Option<crate::Error> {
   let error = crate::js::rejection(parsed)?;
-  let offset = error.labels.as_ref().first().map_or(0, |it| it.offset() as u32);
+  let offset = error.labels.as_ref().first().map_or(0, |it| it.offset());
   Some(crate::Error::Syntax { message: error.message.to_string(), at: at(offset) as usize })
 }
 
@@ -55,5 +56,11 @@ pub(crate) fn parse_template<'a>(
     return Err(error);
   }
   let print = allocator.alloc_str(&texts.print);
-  Ok(Template { program: parsed.program, print, notes, map: texts.map })
+  Ok(Template {
+    program: parsed.program,
+    print,
+    notes,
+    #[cfg(tidy_bench)]
+    map: texts.map,
+  })
 }

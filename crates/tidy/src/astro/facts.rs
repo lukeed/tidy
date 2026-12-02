@@ -467,7 +467,7 @@ impl<'a> Walker<'_, '_, 'a> {
       }
       _ => crate::embed::builtin(&request, tab_width, tabs, self.scripts),
     };
-    text.map(Content::Text).ok_or_else(|| syntax_error(source, element))
+    text.map(Content::Text).ok_or_else(|| syntax_error(element))
   }
 
   fn style(&mut self, element: &JSXElement<'a>, source: &'a str) -> Result<Content<'a>, Error> {
@@ -496,12 +496,11 @@ impl<'a> Walker<'_, '_, 'a> {
     };
     crate::css::document(&code, &options, false, false, &mut *self.embed)
       .map(Content::Sheet)
-      .map_err(|_| syntax_error(source, element))
+      .map_err(|_| syntax_error(element))
   }
 }
 
-fn syntax_error(source: &str, element: &JSXElement<'_>) -> Error {
-  let _ = source;
+fn syntax_error(element: &JSXElement<'_>) -> Error {
   Error::Syntax {
     message: "the code of the element doesn't parse".into(),
     at: element.span.start as usize,

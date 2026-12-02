@@ -148,12 +148,6 @@ impl<'t, 'a> Tree<'t, 'a> {
     }
   }
 
-  /// `jsxNameOf`: the name of an element, with dots.
-  pub(crate) fn name(&self, element: &JSXElement<'a>) -> &'a str {
-    let span = element.opening_element.name.span();
-    self.text(span.start, span.end)
-  }
-
   pub(crate) fn attribute_name(&self, attribute: &JSXAttribute<'a>) -> &'a str {
     let span = attribute.name.span();
     self.text(span.start, span.end)

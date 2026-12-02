@@ -194,6 +194,7 @@ impl Map {
   }
 
   /// Where the node that ends at `out` ends in the Astro file.
+  #[cfg(any(test, tidy_bench))]
   pub(crate) fn end(&self, out: u32) -> u32 {
     self.at(self.segments.partition_point(|it| it.out < out), out)
   }
