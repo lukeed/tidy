@@ -467,7 +467,7 @@ impl<'a> Walker<'_, '_, 'a> {
       }
       _ => crate::embed::builtin(&request, tab_width, tabs, self.scripts),
     };
-    text.map(Content::Text).ok_or_else(|| syntax_error(element))
+    text.map(Content::Text).ok_or_else(|| script_error(element, source, parser))
   }
 
   fn style(&mut self, element: &JSXElement<'a>, source: &'a str) -> Result<Content<'a>, Error> {
@@ -496,15 +496,43 @@ impl<'a> Walker<'_, '_, 'a> {
     };
     crate::css::document(&code, &options, false, false, &mut *self.embed)
       .map(Content::Sheet)
-      .map_err(|_| syntax_error(element))
+      .map_err(|error| sheet_error(element, source, &code, error))
   }
 }
 
-fn syntax_error(element: &JSXElement<'_>) -> Error {
-  Error::Syntax {
-    message: "the code of the element doesn't parse".into(),
-    at: element.span.start as usize,
-  }
+/// The syntax error of a script that doesn't format, at its offset in the template's text.
+fn script_error(element: &JSXElement<'_>, source: &str, parser: &str) -> Error {
+  let start = element.opening_element.span.end;
+  let source_type = match parser {
+    "babel" => oxc_span::SourceType::jsx(),
+    "babel-ts" => oxc_span::SourceType::tsx(),
+    _ => {
+      let message = format!("the {parser} of a <script> doesn't parse");
+      return Error::Syntax { message, at: start as usize };
+    }
+  };
+  let allocator = oxc_allocator::Allocator::default();
+  let parsed =
+    oxc_parser::Parser::new(&allocator, source, source_type).with_options(super::options()).parse();
+  super::rejected(&parsed, |it| it + start).unwrap_or_else(|| Error::Syntax {
+    message: "the script doesn't format".into(),
+    at: start as usize,
+  })
+}
+
+/// The syntax error of a style sheet, from its offset in `code`, which is `source` without its common indent, to its
+/// offset in the template's text.
+fn sheet_error(element: &JSXElement<'_>, source: &str, code: &str, error: Error) -> Error {
+  let Error::Syntax { message, at } = error else { return error };
+  let line = code[..at.min(code.len())].matches('\n').count();
+  let column = at - code[..at.min(code.len())].rfind('\n').map_or(0, |it| it + 1);
+  let removed = source.split('\n').nth(line).map_or(0, |row| {
+    let kept = code.split('\n').nth(line).map_or(0, str::len);
+    row.len() - kept
+  });
+  let row_start: usize = source.split('\n').take(line).map(|row| row.len() + 1).sum();
+  let start = element.opening_element.span.end as usize;
+  Error::Syntax { message, at: start + row_start + removed + column }
 }
 
 impl<'a> Visit<'a> for Walker<'_, '_, 'a> {

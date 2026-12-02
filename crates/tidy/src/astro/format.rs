@@ -141,7 +141,13 @@ impl Formatter {
     let allocator = &self.allocator;
     let mut template = parse_template(allocator, text, body)?;
     let scripts = options.scripts();
-    let facts = Facts::build(&mut template, options, &scripts, allocator, embed)?;
+    let facts = match Facts::build(&mut template, options, &scripts, allocator, embed) {
+      Ok(facts) => facts,
+      Err(Error::Syntax { message, at }) => {
+        return Err(Error::Syntax { message, at: template.map.start(at as u32) as usize });
+      }
+      Err(error) => return Err(error),
+    };
     if !facts.has_template {
       return Ok(None);
     }
