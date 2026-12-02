@@ -117,6 +117,9 @@ impl Formatter {
     let text = crate::strings::lf(text.as_bytes());
     let text = std::str::from_utf8(&text)
       .map_err(|_| Error::Syntax { message: "the text isn't UTF-8".into(), at: 0 })?;
+    if u32::try_from(text.len()).is_err() {
+      return Err(Error::Syntax { message: "the text is longer than 4 GiB".into(), at: 0 });
+    }
     self.output.clear();
     // Prettier's core prints nothing for a text of white space only.
     if crate::strings::trim_js_whitespace(text.as_bytes()).is_empty() {

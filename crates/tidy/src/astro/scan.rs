@@ -316,7 +316,7 @@ impl Scanner<'_> {
       if i > start {
         self.note(Kind::Break, i, i);
         self.copy_text(start, i, foreign);
-        run.text(self.space(start, i), self.mark());
+        run.text(self.space(start, i), self.edits.mark(i));
         from = i;
       }
       i = self.stop(i + 1, foreign);

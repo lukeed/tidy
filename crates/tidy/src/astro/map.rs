@@ -114,10 +114,10 @@ impl Edits {
       cursor = cursor.max(at);
       match op.edit {
         Edit::Insert(insert) => out.insert(cursor, insert),
-        Edit::Skip(to) => cursor = to as usize,
+        Edit::Skip(to) => cursor = cursor.max(to as usize),
         Edit::Mask(to, mask) => {
           out.mask(cursor, to as usize, mask);
-          cursor = to as usize;
+          cursor = cursor.max(to as usize);
         }
       }
     }
@@ -226,9 +226,13 @@ impl Map {
 
   /// Where a range of the template that ends at `src` ends in the texts that the edits make.
   pub(crate) fn forward_end(&self, src: u32) -> u32 {
-    match src {
-      0 => self.forward(0),
-      _ => self.forward(src - 1) + 1,
+    let Some(last) = src.checked_sub(1) else { return self.forward(0) };
+    let i = self.segments.partition_point(|it| it.src <= last);
+    match i.checked_sub(1).map(|i| (i, self.segments[i])) {
+      Some((i, segment)) if !segment.inserted && last - segment.src < self.length(i) => {
+        segment.out + (last - segment.src) + 1
+      }
+      _ => self.forward(src),
     }
   }
 }
@@ -252,6 +256,7 @@ mod tests {
     assert_eq!(map.start(15), 15);
     assert_eq!((map.forward(4), map.forward_end(4)), (5, 5));
     assert_eq!((map.forward(14), map.forward(15)), (15, 15));
+    assert_eq!(map.forward_end(15), 15);
   }
 
   #[test]

@@ -459,9 +459,9 @@ impl<'a> Walker<'_, '_, 'a> {
           js: self.scripts.clone(),
           ..crate::html::Options::default()
         };
-        crate::html::format(source, &options, &mut *self.embed)
-          .ok()
-          .map(|it| it.trim_end().to_owned())
+        let formatted = crate::html::format(source, &options, &mut *self.embed);
+        let formatted = formatted.map_err(|error| inside(element, error))?;
+        Some(formatted.trim_end().to_owned())
       }
       "glimmer" => {
         let options = crate::handlebars::Options {
@@ -470,9 +470,9 @@ impl<'a> Walker<'_, '_, 'a> {
           tabs,
           ..crate::handlebars::Options::default()
         };
-        crate::handlebars::format(source, &options, &mut *self.embed)
-          .ok()
-          .map(|it| it.trim_end().to_owned())
+        let formatted = crate::handlebars::format(source, &options, &mut *self.embed);
+        let formatted = formatted.map_err(|error| inside(element, error))?;
+        Some(formatted.trim_end().to_owned())
       }
       _ => crate::embed::builtin(&request, tab_width, tabs, self.scripts),
     };
@@ -506,6 +506,16 @@ impl<'a> Walker<'_, '_, 'a> {
     crate::css::document(&code, &options, false, false, &mut *self.embed)
       .map(Content::Sheet)
       .map_err(|error| sheet_error(element, source, &code, error))
+  }
+}
+
+/// `error` of the content of `element`, at its offset in the template's text.
+fn inside(element: &JSXElement<'_>, error: Error) -> Error {
+  match error {
+    Error::Syntax { message, at } => {
+      Error::Syntax { message, at: element.opening_element.span.end as usize + at }
+    }
+    error => error,
   }
 }
 
