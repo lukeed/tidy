@@ -190,14 +190,19 @@ pub struct Xml {
 impl Config {
   /// Reads the config file at `path`, TOML if its name ends with `.toml`, and JSON otherwise.
   pub fn read(path: &Path) -> Result<Config, String> {
+    Config::read_as(path, path)
+  }
+
+  /// Reads the config file at `path`, which its errors call `name`.
+  fn read_as(path: &Path, name: &Path) -> Result<Config, String> {
     let text =
-      std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+      std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", name.display()))?;
     let toml = path.extension().is_some_and(|extension| extension == "toml");
     let value = value(&text, toml).map_err(|error| {
       let separator = if matches!(error, crate::Error::Syntax { .. }) { ":" } else { ": " };
-      format!("{}{separator}{}", path.display(), describe(&text, error))
+      format!("{}{separator}{}", name.display(), describe(&text, error))
     })?;
-    Config::from_value(&value).map_err(|error| format!("{}: {error}", path.display()))
+    Config::from_value(&value).map_err(|error| format!("{}: {error}", name.display()))
   }
 
   /// Reads a config from the text of a JSON file, which may have comments and trailing commas.
@@ -796,6 +801,11 @@ impl Resolver {
     options
   }
 
+  /// `path` from the folder that relative paths are in, as errors name it.
+  fn shown(&self, path: &Path) -> PathBuf {
+    path.strip_prefix(&self.cwd).map_or_else(|_| path.to_owned(), Path::to_owned)
+  }
+
   /// `path` from the root, without `.` and `..`, as Node's `path.resolve` gives it.
   fn absolute(&self, path: &Path) -> PathBuf {
     let mut absolute = PathBuf::new();
@@ -826,7 +836,7 @@ impl Resolver {
     let listing = listing.unwrap_or_else(|| look(dir));
     let mut folder = Folder { editors: Vec::new(), config: parent.config.clone() };
     let editor = match listing.editorconfig {
-      true => editor(&dir.join(".editorconfig"))?,
+      true => editor(&dir.join(".editorconfig"), &self.shown(&dir.join(".editorconfig")))?,
       false => None,
     };
     match editor {
@@ -842,10 +852,11 @@ impl Resolver {
       if let Some((_, other)) = names.next() {
         return Err(format!(
           "{}: more than one config in this folder, with {other}",
-          dir.join(name).display()
+          self.shown(&dir.join(name)).display()
         ));
       }
-      folder.config = Some(Arc::new(Config::read(&dir.join(name))?));
+      let path = dir.join(name);
+      folder.config = Some(Arc::new(Config::read_as(&path, &self.shown(&path))?));
     }
     let folder = Arc::new(folder);
     self
@@ -868,16 +879,16 @@ fn look(dir: &Path) -> Listing {
   listing
 }
 
-fn editor(path: &Path) -> Result<Option<Arc<Editor>>, String> {
+fn editor(path: &Path, name: &Path) -> Result<Option<Arc<Editor>>, String> {
   match ec4rs::ConfigFile::open(path) {
     Err(ec4rs::ParseError::Io(_)) => Ok(None),
-    Err(error) => Err(format!("{}: {error}", path.display())),
+    Err(error) => Err(format!("{}: {error}", name.display())),
     Ok(mut file) => {
       let is_root = file.reader.is_root;
       let sections = file
         .by_ref()
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+        .map_err(|error| format!("{}: {error}", name.display()))?;
       Ok(Some(Arc::new(Editor { is_root, sections })))
     }
   }

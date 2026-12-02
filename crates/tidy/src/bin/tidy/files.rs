@@ -244,14 +244,21 @@ fn print(
   named: impl Fn(&Path) -> PathBuf,
 ) -> Result<bool, String> {
   let (mut listed, mut errors) = (String::new(), String::new());
+  // A broken config is the error of every file under it, so each error prints once.
+  let mut seen = std::collections::HashSet::new();
+  let mut error = |line: String| {
+    if seen.insert(line.clone()) {
+      errors.push_str(&line);
+    }
+  };
   for (path, outcome) in &report.results {
     match outcome {
       Ok(()) => listed.push_str(&format!("{}\n", shown(&named(path)))),
-      Err(error) => errors.push_str(&format!("tidy: {error}\n")),
+      Err(message) => error(format!("tidy: {message}\n")),
     }
   }
-  for (path, error) in &report.errors {
-    errors.push_str(&format!("tidy: {}: {error}\n", shown(&named(path))));
+  for (path, message) in &report.errors {
+    error(format!("tidy: {}: {message}\n", shown(&named(path))));
   }
   std::io::stdout().write_all(listed.as_bytes()).map_err(|error| error.to_string())?;
   std::io::stderr().write_all(errors.as_bytes()).map_err(|error| error.to_string())?;

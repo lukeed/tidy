@@ -42,12 +42,13 @@ fn stderr(output: &Output) -> String {
 }
 
 /// The names the help lists for `--lang`: those of code fences, and extensions.
-const LANGUAGES: [&str; 23] = [
+const LANGUAGES: [&str; 24] = [
   "css",
   "scss",
   "less",
   "html",
   "vue",
+  "astro",
   "mjml",
   "hbs",
   "tempura",
@@ -119,6 +120,16 @@ fn up_and_check_list_everything_they_take() {
     assert!(help.contains(&format!("tidy {command} --stdin --lang ts")), "{help}");
     assert!(help.lines().all(|line| line.len() <= 100), "no long lines: {help}");
   }
+}
+
+#[test]
+fn reports_a_broken_config_once() {
+  let config = r#"{ "vue": { "indentBlocks": 3 } }"#;
+  let files = [("tidy.json", config), ("a.vue", "<p>a</p>\n"), ("b.astro", "<p>b</p>\n")];
+  let folder = Folder::new("broken-config", &files);
+  let output = tidy(&["check", "."], &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+  assert_eq!(stderr(&output), "tidy: tidy.json: `vue.indentBlocks` must be true or false\n");
 }
 
 #[test]

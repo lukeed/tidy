@@ -56,7 +56,7 @@ impl Sources {
     let Some(language) = self.language(Some(&name))? else {
       return Ok(None);
     };
-    let options = self.options(Some(path)).map_err(|error| format!("{name}: {error}"))?;
+    let options = self.options(Some(path))?;
     formatter
       .format(source, language, &options, Some(&name), &mut Verbatim)
       .map(Some)
@@ -73,10 +73,7 @@ impl Sources {
     let output = match self.language(name.as_deref())? {
       None => source.as_str(),
       Some(language) => {
-        let options = match &name {
-          Some(name) => self.options(path).map_err(|error| format!("{name}: {error}"))?,
-          None => self.options(None)?,
-        };
+        let options = self.options(path)?;
         formatter
           .format(&source, language, &options, name.as_deref(), &mut Verbatim)
           .map_err(|error| describe(&error, &source, name.as_deref().unwrap_or("stdin")))?
