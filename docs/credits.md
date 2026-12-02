@@ -11,6 +11,8 @@ tidy ports code from these projects, all under the MIT license:
 - [@prettier/plugin-xml](https://github.com/prettier/plugin-xml) 3.4.2: the XML printer. Copyright (c) 2019-present Kevin Newton.
 - [dprint-plugin-dockerfile](https://github.com/dprint/dprint-plugin-dockerfile) 0.7.0: the Dockerfile parser and generator, with the parts of [dprint-core](https://github.com/dprint/dprint)'s printer that they use. Copyright (c) 2021 David Sherret.
 - [graphql-js](https://github.com/graphql/graphql-js) 17: the GraphQL lexer and parser, through bun's port. Copyright (c) GraphQL Contributors.
+- [prettier-plugin-astro](https://github.com/withastro/prettier-plugin-astro) 1.1.2: the printer of Astro components, its whitespace rules and its children printer. Copyright (c) 2021 Nate Moore.
+- [Astro's compiler](https://github.com/withastro/compiler-rs) and its fork of oxc's parser: the grammar of Astro templates, and how the front matter's fences are found. Copyright (c) 2026 Astro contributors.
 - [prettier-plugin-ini](https://github.com/kddnewton/prettier-plugin-ini) 1.3.0: the INI parser and printer. Copyright (c) 2020-present Kevin Newton.
 - [oxc](https://github.com/oxc-project/oxc)'s `oxc_formatter`: the JavaScript and TypeScript printer, its JSDoc formatting and oxfmt's import sorting, through bun's port. Copyright (c) 2024-present VoidZero Inc. & Contributors.
 - [Biome](https://github.com/biomejs/biome): the formatter that `oxc_formatter` ports, and its intermediate representation and printer. Copyright (c) 2023-present Biome Developers and Contributors, and Copyright (c) 2020-2023 Rome Tools, Inc. and its affiliates.

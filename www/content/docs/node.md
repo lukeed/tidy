@@ -100,18 +100,18 @@ format(source, {
 
 The request, an `Embed.Request`, tells what the code is and where it sits:
 
-| Field       | What it is                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `code`      | The source to format.                                                                                       |
-| `lang`      | The language, by the name `lang` takes: `js`, `ts`, `css`, `scss`, `json`, `yaml`, `md`, …                  |
-| `kind`      | `block`, `expression`, `event`, `bindings`, `for`, `generic`, `directive` or `frontmatter`.                 |
-| `host`      | `vue` or `ng` where the code follows that framework's rules, such as a Vue filter. Otherwise absent.        |
-| `attribute` | Whether the code is an attribute value, such as `style="…"` or `@click="…"`.                                |
-| `indent`    | How many indents the code starts at. Indent every line after the first by this much.                        |
-| `prefix`    | The width before the code on its first line, after the indents, such as `name="` before an attribute value. |
-| `suffix`    | The width after the code on its last line, such as the `"` that closes it.                                  |
-| `width`     | The configured line width.                                                                                  |
-| `module`    | Whether JavaScript here is a module rather than a classic script.                                           |
+| Field       | What it is                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `code`      | The source to format.                                                                                         |
+| `lang`      | The language, by the name `lang` takes: `js`, `ts`, `css`, `scss`, `json`, `yaml`, `md`, …                    |
+| `kind`      | `block`, `expression`, `event`, `bindings`, `for`, `generic`, `directive` or `frontmatter`.                   |
+| `host`      | `vue`, `ng` or `astro` where the code follows that framework's rules, such as a Vue filter. Otherwise absent. |
+| `attribute` | Whether the code is an attribute value, such as `style="…"` or `@click="…"`.                                  |
+| `indent`    | How many indents the code starts at. Indent every line after the first by this much.                          |
+| `prefix`    | The width before the code on its first line, after the indents, such as `name="` before an attribute value.   |
+| `suffix`    | The width after the code on its last line, such as the `"` that closes it.                                    |
+| `width`     | The configured line width.                                                                                    |
+| `module`    | Whether JavaScript here is a module rather than a classic script.                                             |
 
 Return `undefined` to decline. tidy then formats the piece itself if it knows the language, and leaves it as written if not.
 

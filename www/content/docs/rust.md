@@ -112,7 +112,7 @@ let mut embed = |request: tidy::embed::Request<'_>| {
 let output = tidy::format(source, language, &options, None, &mut embed)?;
 ```
 
-tidy asks the hook first. `Request` has the code, its `lang` (`js`, `ts`, `css`, …), its `kind`, its `host` (`vue` or `ng`, if any), whether it is an `attribute` value, and where it sits. Returning `None` declines: tidy then formats the piece itself if it knows the language and `format_embedded` is on, and leaves it as written if not.
+tidy asks the hook first. `Request` has the code, its `lang` (`js`, `ts`, `css`, …), its `kind`, its `host` (`vue`, `ng` or `astro`, if any), whether it is an `attribute` value, and where it sits. Returning `None` declines: tidy then formats the piece itself if it knows the language and `format_embedded` is on, and leaves it as written if not.
 
 ## Errors
 

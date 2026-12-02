@@ -19,6 +19,7 @@ Five other formatters cover much of the same ground: Prettier, Biome, oxfmt, dpr
 | JS, TS, JSX     | yes      | yes        | yes     | yes               | plugin  |
 | CSS, SCSS, Less | yes      | yes        | yes     | yes               | plugin  |
 | HTML, Vue       | yes      | yes        | partial | partial           | plugin  |
+| Astro           | yes      | plugin     | partial | plugin            | plugin  |
 | Markdown        | yes      | yes        | yes     | yes               | plugin  |
 | YAML            | yes      | yes        | partial | yes               | plugin  |
 | JSON, JSONC     | yes      | yes        | yes     | yes               | plugin  |
@@ -42,9 +43,9 @@ If you have no formatting to keep, any of these will do. If you do, compare this
 
 ## On languages
 
-tidy puts in one binary what Prettier needs four plugins for: XML, TOML, Dockerfiles and INI. Biome and oxfmt cover the JavaScript and style sheet core well, and little beyond it.
+tidy puts in one binary what Prettier needs five plugins for: Astro, XML, TOML, Dockerfiles and INI. Biome and oxfmt cover the JavaScript and style sheet core well, and little beyond it.
 
-Prettier's plugins also reach Astro, Svelte, Java, PHP, Solidity and more. tidy has no plugin system and won't get one, so its languages are the ones in the binary.
+Prettier's plugins also reach Svelte, Java, PHP, Solidity and more. tidy has no plugin system and won't get one, so its languages are the ones in the binary.
 
 ## On linting
 

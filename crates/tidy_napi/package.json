@@ -1,7 +1,7 @@
 {
   "name": "tidyrs",
   "version": "2.1.2",
-  "description": "A fast formatter for JavaScript, TypeScript, HTML, Vue, Handlebars, CSS, JSON, YAML, TOML, XML, GraphQL, INI, Dockerfiles and Markdown, with Prettier's style by default",
+  "description": "A fast formatter for JavaScript, TypeScript, HTML, Vue, Astro, Handlebars, CSS, JSON, YAML, TOML, XML, GraphQL, INI, Dockerfiles and Markdown, with Prettier's style by default",
   "license": "MIT",
   "author": "Luke Edwards <luke.edwards05@gmail.com> (https://lukeed.com)",
   "homepage": "https://tidy.lukeed.com/",
@@ -24,6 +24,7 @@
     "typescript",
     "html",
     "vue",
+    "astro",
     "handlebars",
     "css",
     "xml",

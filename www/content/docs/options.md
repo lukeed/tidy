@@ -59,11 +59,11 @@ These are valid at the top level and inside any language section.
 
 `width`, `indent`, `tabs`, `eol`, `ignore` and `embedded` reach every language. `width` defaults to 120 for Dockerfiles, and `whitespace` to `"strict"` for XML. The rest reach only where the idea applies:
 
-- `whitespace`: HTML, Vue, Handlebars and XML.
+- `whitespace`: HTML, Vue, Handlebars, Astro and XML.
 - `quote`: Handlebars, style sheets, JSON5, YAML and JS.
 - `trailingComma`: SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.
 - `bracketSpacing`: JSON and JS objects, and YAML flow mappings.
-- `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, XML and JSX.
+- `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, Astro, XML and JSX.
 
 `ignore` names the [ignore directive](/docs/ignore/); `embedded` turns [embedded code](/docs/embedded/) on and off.
 
@@ -205,6 +205,16 @@ Covers JSON, JSONC, JSON5 and `package.json`.
 | Option         | Type    | Default | Prettier                  |
 | -------------- | ------- | ------- | ------------------------- |
 | `indentBlocks` | boolean | `false` | `vueIndentScriptAndStyle` |
+
+### `astro`
+
+| Option        | Type                        | Default | Prettier                              |
+| ------------- | --------------------------- | ------- | ------------------------------------- |
+| `shorthand`   | boolean                     | unset   | `astroAllowShorthand`                 |
+| `frontMatter` | boolean                     | `true`  | `astroSkipFrontmatter`, the other way |
+| `compress`    | `"jsx"`, `"html"`, `"none"` | `"jsx"` | `astroCompressHTML`                   |
+
+Unset, `shorthand` keeps each attribute as it is written: `true` writes `name={name}` as `{name}`, and `false` the other way. Set `compress` to your project's `compressHTML`, since it decides which whitespace Astro renders.
 
 ### `handlebars`
 

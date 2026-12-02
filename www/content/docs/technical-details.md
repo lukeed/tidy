@@ -23,6 +23,7 @@ Each language needs a tree shaped the way Prettier's printer expects, which usua
 | ---------------------- | ------------------------------------------------------------------------ |
 | JavaScript, TypeScript | oxc, through oxc's formatter and Bun's port                              |
 | HTML, Vue              | angular-html-parser                                                      |
+| Astro                  | its own scanner, which rewrites the template as TSX for oxc              |
 | Handlebars             | the Handlebars parser, simple-html-tokenizer and `@glimmer/syntax`       |
 | CSS, SCSS, Less        | PostCSS, postcss-scss, postcss-less and their value and selector parsers |
 | YAML                   | the `yaml` package's lexer and CST parser, plus yaml-unist-parser's tree |

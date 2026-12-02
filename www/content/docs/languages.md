@@ -11,6 +11,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | -------------------------------------------- | ------------------------ |
 | JavaScript, TypeScript, JSX, TSX             | Prettier                 |
 | HTML, Vue, Handlebars, MJML                  | Prettier                 |
+| Astro                                        | `prettier-plugin-astro`  |
 | CSS, SCSS, Less                              | Prettier                 |
 | JSON, JSONC, JSON5                           | Prettier                 |
 | YAML                                         | Prettier                 |
@@ -21,7 +22,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | Dockerfiles                                  | dprint-plugin-dockerfile |
 | INI, `.editorconfig`, `.npmrc`, `.gitconfig` | `prettier-plugin-ini`    |
 
-Four of those are separate plugins in Prettier: XML, TOML, Dockerfiles and INI.
+Five of those are separate plugins in Prettier: Astro, XML, TOML, Dockerfiles and INI.
 
 ## File names
 
@@ -32,6 +33,7 @@ Walking a folder, tidy picks up:
 | JavaScript, TypeScript | `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, and the rest Prettier formats                        |
 | HTML                   | `.html`, `.htm`                                                                                                    |
 | Vue                    | `.vue`                                                                                                             |
+| Astro                  | `.astro`                                                                                                           |
 | Handlebars             | `.hbs`, `.handlebars`                                                                                              |
 | Style sheets           | `.css`, `.scss`, `.less`                                                                                           |
 | JSON                   | `.json`, `.jsonc`, `.json5`, `package.json`, and the rest Prettier formats                                         |
@@ -57,7 +59,7 @@ $ cat config | tidy up --stdin --lang ini
 
 `--lang` takes the name you would put on a code fence, the same names tidy reads from the code blocks of Markdown:
 
-`css`, `scss`, `less`, `html`, `vue`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`.
+`css`, `scss`, `less`, `html`, `vue`, `astro`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`.
 
 Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars` and `markdown`. So does a file extension, such as `xml`, `svg` or `mts`: tidy takes the language a file with that extension would get.
 
@@ -75,7 +77,7 @@ Some languages have variants that change parsing but share a config section:
 
 ## Not formatted
 
-tidy has no plugin system, so this list is the list. Astro, Svelte, Java, PHP, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
+tidy has no plugin system, so this list is the list. Svelte, Java, PHP, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
 
 If that is what you need, Prettier remains the right tool for those files. The two can live in the same repository: point tidy at what it knows, and Prettier at the rest.
 

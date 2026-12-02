@@ -41,7 +41,7 @@ steps {
   ["tidy"] = new Step {
     glob = List(
       "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.mts", "*.cts",
-      "*.css", "*.scss", "*.less", "*.html", "*.vue", "*.hbs",
+      "*.css", "*.scss", "*.less", "*.html", "*.vue", "*.astro", "*.hbs",
       "*.json", "*.jsonc", "*.json5", "*.yaml", "*.yml", "*.toml",
       "*.md", "*.markdown", "*.graphql", "*.xml", "*.svg"
     )

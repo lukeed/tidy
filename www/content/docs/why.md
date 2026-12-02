@@ -29,7 +29,7 @@ What tidy gives up is scope. It has no plugin system, so the languages it format
 
 - You already use Prettier and want it to be fast.
 - You want one binary in CI instead of a `node_modules` install.
-- You format more than JavaScript: HTML, Vue, Markdown, YAML, TOML, XML and Dockerfiles are in the same binary.
+- You format more than JavaScript: HTML, Vue, Astro, Markdown, YAML, TOML, XML and Dockerfiles are in the same binary.
 - Your repository is large enough that formatting time is a line item.
 
 ## Use something else when
