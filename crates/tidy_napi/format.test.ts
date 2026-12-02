@@ -25,6 +25,11 @@ describe("format", () => {
       ["a.toml", "a=1\n[b]\nc  =  'x'", "a = 1\n[b]\nc = 'x'\n"],
       ["a.graphql", "query{a{b}}", "query {\n  a {\n    b\n  }\n}\n"],
       ["a.xml", "<a><b>c</b></a>", "<a><b>c</b></a>\n"],
+      [
+        "a.astro",
+        "---\nconst   a=1\n---\n<p  >{a}</p>",
+        "---\nconst a = 1;\n---\n\n<p>{a}</p>\n",
+      ],
       ["Dockerfile", "from node\nrun echo hi", "FROM node\nRUN echo hi\n"],
       ["a.ini", "[a]\nb=c", "[a]\nb = c\n"],
     ] as const;
@@ -162,6 +167,20 @@ describe("format", () => {
 });
 
 describe("embed", () => {
+  test("asks for the TypeScript of an Astro component as Babel parses it", () => {
+    let seen: [string, string, string | undefined][] = [];
+    let embed: Embed.Hook = (request) => {
+      seen.push([request.lang, request.kind, request.host]);
+      return undefined;
+    };
+    let source = "---\nconst a = 1\n---\n<script>let b = 2</script>";
+    format(source, { lang: "astro", embed });
+    expect(seen).toEqual([
+      ["ts", "frontmatter", "astro"],
+      ["ts", "block", "astro"],
+    ]);
+  });
+
   test("asks the hook for each piece of code in another language", () => {
     let requests: Embed.Request[] = [];
     let html =
