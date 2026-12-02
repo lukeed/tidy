@@ -1,5 +1,6 @@
 // Formats Astro files with Prettier and prettier-plugin-astro, and with tidy, and compares the outputs. Both rejecting
-// a file counts as the same. `bun tests/oracle/astro.ts [dir...] [--show=n] [--only=fixtures|corpus] [--options=json]`
+// a file counts as the same, and with `--stable`, tidy's outputs must read back the same.
+// `bun tests/oracle/astro.ts [dir...] [--show=n] [--only=fixtures|corpus] [--options=json] [--stable]`
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -64,8 +65,8 @@ let target = (
 let input = paths
   .map((path) => `${path}\t${JSON.stringify(options.get(path))}`)
   .join("\n");
-let output =
-  await $`${join(target, "release/astro-oracle")} format < ${new Response(input)}`.text();
+let oracle = join(target, "release/astro-oracle");
+let output = await $`${oracle} format < ${new Response(input)}`.text();
 let ours = new Map(
   output
     .split("\0")
@@ -135,3 +136,18 @@ for (let path of paths) {
   }
 }
 console.log(`\n${paths.length} files`, counts);
+
+// With `--stable`, each output of tidy must read back the same.
+if (Bun.argv.includes("--stable")) {
+  let again = await $`${oracle} twice < ${new Response(input)}`.text();
+  let unstable = again
+    .split("\0")
+    .slice(1)
+    .filter((chunk) => {
+      let newline = chunk.indexOf("\n");
+      return chunk.slice(newline + 1) !== ours.get(chunk.slice(0, newline));
+    });
+  for (let chunk of unstable.slice(0, show))
+    console.log(`unstable: ${chunk.slice(0, chunk.indexOf("\n"))}`);
+  console.log(`${unstable.length} unstable`);
+}

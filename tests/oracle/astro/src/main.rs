@@ -6,18 +6,27 @@ fn main() {
   let args: Vec<String> = std::env::args().skip(1).collect();
   match args.first().map(String::as_str) {
     Some("dump") => each(|text, _| tidy::bench::astro_dump(text)),
-    Some("format") => each(|text, options| {
-      let mut embed = tidy::embed::Verbatim;
-      match tidy::astro::format(text, &astro_options(options), &mut embed) {
-        Ok(formatted) => formatted,
-        Err(error) => format!("ERROR {error}\n"),
+    Some("format") => each(|text, options| format(text, options)),
+    Some("twice") => each(|text, options| {
+      let once = format(text, options);
+      match once.starts_with("ERROR") {
+        true => once,
+        false => format(&once, options),
       }
     }),
     Some("tsx") => match tidy::bench::astro_tsx(&read(&args[1])) {
       Ok(tsx) => println!("{tsx}"),
       Err(error) => println!("ERROR {error}"),
     },
-    _ => eprintln!("usage: dump < paths | format < paths | tsx <file>"),
+    _ => eprintln!("usage: dump < paths | format < paths | twice < paths | tsx <file>"),
+  }
+}
+
+fn format(text: &str, options: &serde_json::Value) -> String {
+  let mut embed = tidy::embed::Verbatim;
+  match tidy::astro::format(text, &astro_options(options), &mut embed) {
+    Ok(formatted) => formatted,
+    Err(error) => format!("ERROR {error}\n"),
   }
 }
 
