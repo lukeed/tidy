@@ -6,6 +6,10 @@ publish = false
 
 [dependencies]
 apollo-parser = "=0.8.7"
+# Astro's own parser: @astrojs/compiler-rs's fork of oxc.
+astro_oxc_allocator = { package = "oxc_allocator", git = "https://github.com/withastro/oxc", rev = "e5e100abf1afb9a79ae22f97de32befe4b925d5d" }
+astro_oxc_parser = { package = "oxc_parser", git = "https://github.com/withastro/oxc", rev = "e5e100abf1afb9a79ae22f97de32befe4b925d5d" }
+astro_oxc_span = { package = "oxc_span", git = "https://github.com/withastro/oxc", rev = "e5e100abf1afb9a79ae22f97de32befe4b925d5d" }
 async-graphql-parser = "=7.2.1"
 configparser = "=3.3.0"
 cynic-parser = "=0.11.2"

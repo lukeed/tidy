@@ -86,6 +86,19 @@ fn languages() -> Vec<(&'static str, Vec<Tool>)> {
       ],
     ),
     (
+      "astro",
+      vec![
+        tool("tidy", "TSX tree, scripts", tidy::bench::astro),
+        tool("tidy scan", "TSX text", tidy::bench::astro_scan),
+        tool("@astrojs/compiler-rs", "tree, scripts", |text| {
+          let allocator = astro_oxc_allocator::Allocator::default();
+          let source_type = astro_oxc_span::SourceType::astro();
+          let parsed = astro_oxc_parser::Parser::new(&allocator, text, source_type).parse_astro();
+          black_box(parsed.errors.is_empty() && !parsed.panicked)
+        }),
+      ],
+    ),
+    (
       "ini",
       vec![
         tool("tidy", "lines, comments", tidy::bench::ini),
