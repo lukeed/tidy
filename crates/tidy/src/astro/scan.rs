@@ -1,20 +1,22 @@
 //! Rewrites the template of an Astro file as TSX that oxc parses, with notes on what TSX can't say.
 
-use super::map::{Edits, Map, Mark, Mask};
+use super::map::{Edits, Mark, Mask, Texts};
 use crate::Error;
 
 const MAX_DEPTH: u32 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
-  /// `<!-- -->`, written as an empty expression container.
+  /// `<!-- -->`, an empty expression container in the TSX.
   Comment,
-  /// `<!doctype>`, written as an empty expression container.
+  /// `<!doctype>`, an empty expression container in the TSX.
   Doctype,
-  /// The content of `<style>` or an element with `is:raw`, left out.
+  /// The content of `<style>` or an element with `is:raw`, blank in the TSX.
   Raw,
-  /// The content of `<script>`, left out.
+  /// The content of `<script>`, blank in the TSX.
   Script,
+  /// A template literal as an attribute's value, in braces in the TSX.
+  Backtick,
   /// `{name}` or `{expression}` as an attribute, written as `a={…}`.
   Shorthand,
   /// A `<` that isn't a tag, where Astro's text node ends and the next begins.
@@ -28,9 +30,9 @@ pub(crate) struct Note {
   pub(crate) end: u32,
 }
 
+/// The texts of a template, and the notes, at their offsets in those texts.
 pub(crate) struct Tsx {
-  pub(crate) text: String,
-  pub(crate) map: Map,
+  pub(crate) texts: Texts,
   pub(crate) notes: Vec<Note>,
 }
 
@@ -47,8 +49,14 @@ pub(crate) fn rewrite(text: &str, body: usize) -> Result<Tsx, Error> {
   scanner.edits.insert(body, "<>");
   scanner.children(Context::Top, false)?;
   scanner.edits.insert(text.len(), "</>");
-  let (tsx, map) = scanner.edits.apply(text, body);
-  Ok(Tsx { text: tsx, map, notes: scanner.notes })
+  let texts = scanner.edits.apply(text, body);
+  let mut notes = scanner.notes;
+  for note in &mut notes {
+    let start = texts.map.forward(note.start);
+    note.end = texts.map.forward_end(note.end).max(start);
+    note.start = start;
+  }
+  Ok(Tsx { texts, notes })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -359,10 +367,8 @@ impl Scanner<'_> {
       None => return Err(error("Unterminated comment", start)),
     };
     self.note(kind, start, end);
-    self.pos = start;
-    self.insert("{");
-    self.skip(end);
-    self.insert("}");
+    self.edits.mask(start, end, Mask::Braces);
+    self.pos = end;
     Ok(())
   }
 
@@ -443,8 +449,9 @@ impl Scanner<'_> {
       .ok_or_else(|| error(&format!("Expected `</{name}>`"), start))?;
     if end > start {
       self.note(Kind::Raw, start, end);
+      self.edits.mask(start, end, Mask::Blank);
     }
-    self.skip(end);
+    self.pos = end;
     Ok(())
   }
 
@@ -466,8 +473,9 @@ impl Scanner<'_> {
       .ok_or_else(|| error("Expected `</script>`", start))?;
     if end > start {
       self.note(Kind::Script, start, end);
+      self.edits.mask(start, end, Mask::Blank);
     }
-    self.skip(end);
+    self.pos = end;
     let close = self.skip_space(end + 8);
     match self.at(close) {
       Some(b'>') => self.pos = close + 1,
@@ -539,6 +547,7 @@ impl Scanner<'_> {
         self.pos = start;
         self.insert("{");
         self.template()?;
+        self.note(Kind::Backtick, start, self.pos);
         self.insert("}");
       }
       Some(b'<') => {
