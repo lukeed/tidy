@@ -14,6 +14,7 @@ fn main() {
         false => format(&once, options),
       }
     }),
+    Some("fuzz") => fuzz(args.get(1).and_then(|it| it.parse().ok()).unwrap_or(20)),
     Some("tsx") => match tidy::bench::astro_tsx(&read(&args[1])) {
       Ok(tsx) => println!("{tsx}"),
       Err(error) => println!("ERROR {error}"),
@@ -95,4 +96,47 @@ fn astro_options(options: &serde_json::Value) -> tidy::astro::Options {
     js,
     ..tidy::astro::Options::default()
   }
+}
+
+/// Formats each file of stdin cut and changed at random places, and prints the inputs that panic.
+fn fuzz(count: usize) {
+  let pieces = [
+    "<", ">", "{", "}", "\"", "'", "`", "---", "<!--", "-->", "/", "=", "\n", "<script>", "</", "é",
+  ];
+  let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+  let mut random = move |below: usize| {
+    seed ^= seed << 13;
+    seed ^= seed >> 7;
+    seed ^= seed << 17;
+    (seed % below.max(1) as u64) as usize
+  };
+  std::panic::set_hook(Box::new(|_| {}));
+  let (mut runs, mut panics) = (0, 0);
+  for path in std::io::stdin().lock().lines().map_while(Result::ok) {
+    let text = read(&path);
+    for _ in 0..count {
+      let boundary = |at: usize| (0..=at).rev().find(|it| text.is_char_boundary(*it)).unwrap_or(0);
+      let (a, b) = (boundary(random(text.len() + 1)), boundary(random(text.len() + 1)));
+      let (a, b) = (a.min(b), a.max(b));
+      let input = match random(3) {
+        0 => text[..a].to_owned(),
+        1 => format!("{}{}{}", &text[..a], pieces[random(pieces.len())], &text[a..]),
+        _ => format!("{}{}", &text[..a], &text[b..]),
+      };
+      for compress in [tidy::astro::Compress::Jsx, tidy::astro::Compress::Html] {
+        runs += 1;
+        let options = tidy::astro::Options { compress, ..tidy::astro::Options::default() };
+        let result = std::panic::catch_unwind(|| {
+          tidy::astro::format(&input, &options, &mut tidy::embed::Verbatim)
+        });
+        if result.is_err() {
+          panics += 1;
+          if panics <= 5 {
+            println!("panic in {path}: {input:?}");
+          }
+        }
+      }
+    }
+  }
+  println!("{runs} runs, {panics} panics");
 }
