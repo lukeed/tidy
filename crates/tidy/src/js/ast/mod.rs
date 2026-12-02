@@ -68,6 +68,8 @@ pub(crate) struct File<'a> {
   pub(crate) chains: Vec<std::cell::Cell<u8>>,
   /// [`Expr::tag`] of each node once it's known.
   pub(crate) tags: Vec<std::cell::Cell<Option<ExprTag>>>,
+  /// What an Astro template's TSX doesn't say, for the template's printer.
+  pub(crate) astro: Option<&'a crate::astro::Facts<'a>>,
 }
 
 impl<'a> File<'a> {
@@ -119,6 +121,7 @@ impl<'a> File<'a> {
       extension: std::cell::OnceCell::new(),
       jsdoc_text: std::cell::OnceCell::new(),
       errors: false,
+      astro: None,
     };
     file.chains = vec![std::cell::Cell::new(0); file.kinds.len()];
     file.tags = vec![std::cell::Cell::new(None); file.kinds.len()];

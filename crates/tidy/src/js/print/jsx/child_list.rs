@@ -243,31 +243,59 @@ impl<'a> Children<'a> {
     children.parts.push(Part::Content { start: 0, end: 0 });
 
     let (comments, source) = (f.comments(), f.source_text());
+    let child = |child| match child {
+      JsxChild::Whitespace(span) => Child::Text(source.text_for(&span)),
+      JsxChild::Expr(e) if e.is_jsx_text() => Child::Text(e.text()),
+      JsxChild::Expr(e) if is_whitespace_jsx_expression(e, comments) => Child::Text(b" "),
+      JsxChild::Expr(e) => Child::Node(e),
+    };
+    match super::astro::facts(f) {
+      None => children.push_all(jsx.children_with_whitespace().map(child), |_| true),
+      Some(facts) => {
+        let mut list: SmallVec<[Child<'a>; 16]> = SmallVec::new();
+        for item in jsx.children_with_whitespace() {
+          let start = match item {
+            JsxChild::Whitespace(span) => span.start,
+            JsxChild::Expr(e) if e.is_jsx_text() => e.span().start,
+            _ => u32::MAX,
+          };
+          match facts.texts(start) {
+            Some(texts) => list.extend(texts.iter().map(|it| Child::Text(it.as_bytes()))),
+            None => list.push(child(item)),
+          }
+        }
+        let is_expression = |node: Expr<'a>| {
+          node.jsx_container_span().is_none_or(|span| !super::astro::is_not_expression(span, facts))
+        };
+        children.push_all(list.into_iter(), is_expression);
+      }
+    }
+    children.remove_redundant_separators();
+    children
+  }
+
+  /// Pushes each child. `is_expression` tells if braces count as an expression, as all do but in an Astro template.
+  fn push_all(
+    &mut self,
+    list: impl Iterator<Item = Child<'a>>,
+    is_expression: impl Fn(Expr<'a>) -> bool,
+  ) {
     let mut expression_count = 0;
-    let mut iter = jsx
-      .children_with_whitespace()
-      .map(|child| match child {
-        JsxChild::Whitespace(span) => Child::Text(source.text_for(&span)),
-        JsxChild::Expr(e) if e.is_jsx_text() => Child::Text(e.text()),
-        JsxChild::Expr(e) if is_whitespace_jsx_expression(e, comments) => Child::Text(b" "),
-        JsxChild::Expr(e) => Child::Node(e),
-      })
-      .peekable();
+    let mut iter = list.peekable();
     while let Some(child) = iter.next() {
       let next = iter.peek().copied();
       match child {
-        Child::Text(text) => children.push_text(text, next),
+        Child::Text(text) => self.push_text(text, next),
         Child::Node(node) => {
-          let is_expression_container =
-            node.jsx_container_span().is_some() && !matches!(node.kind(), ExprKind::Spread(_));
+          let is_expression_container = node.jsx_container_span().is_some()
+            && !matches!(node.kind(), ExprKind::Spread(_))
+            && is_expression(node);
           expression_count += usize::from(is_expression_container);
-          children.push_node(node, next);
+          self.push_node(node, next);
         }
       }
     }
-    children.meta.contains_multiple_expressions = expression_count > 1;
-    children.remove_redundant_separators();
-    children
+    self.meta.contains_multiple_expressions = expression_count > 1;
   }
 
   /// Merges consecutive separators with nothing between them into one, and removes leading and trailing ones.
@@ -585,6 +613,16 @@ impl<'a> Format<'a> for FormatFlatChildren {
 pub(super) struct FormatSingleChild<'a> {
   item: Item<'a>,
   forced_break: bool,
+}
+
+impl<'a> FormatSingleChild<'a> {
+  /// The child alone, as the root of an Astro template prints it.
+  pub(super) fn fmt_unindented(&self, f: &mut Formatter<'a>) {
+    match self.item {
+      Item::Word(word) => text_without_whitespace(word).fmt(f),
+      Item::Node(node) => FormatJsxChild(node).fmt(f),
+    }
+  }
 }
 
 impl<'a> Format<'a> for FormatSingleChild<'a> {

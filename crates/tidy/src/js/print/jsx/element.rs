@@ -174,6 +174,11 @@ impl<'a> AnyJsxTagWithChildren<'a> {
 impl<'a> Format<'a> for AnyJsxTagWithChildren<'a> {
   /// Prettier's `printJsxElement`: the element's comments go inside the parentheses.
   fn fmt(&self, f: &mut Formatter<'a>) {
+    if let Some(facts) = super::astro::facts(f)
+      && super::astro::write_element(self.expr, self.jsx, facts, f)
+    {
+      return;
+    }
     let node = self.expr.as_ast_nodes();
     if !f.is_quiet() && f.comments().is_ignored(node) {
       return self.fmt_in_parentheses(&format_with(|f| self.fmt_ignored(f)), f);
@@ -181,6 +186,23 @@ impl<'a> Format<'a> for AnyJsxTagWithChildren<'a> {
     let format_with_comments =
       format_with(|f| format_node(node, f, |f| self.fmt_tags_and_children(f)));
     self.fmt_in_parentheses(&format_with_comments, f);
+  }
+}
+
+/// The root fragment of an Astro template: its children without its tags and its indent, as prettier-plugin-astro's
+/// `unwrapFragmentIndent` leaves them.
+pub(super) fn write_astro_root<'a>(e: Expr<'a>, jsx: Jsx<'a>, f: &mut Formatter<'a>) {
+  match (AnyJsxTagWithChildren { expr: e, jsx }).layout() {
+    ElementLayout::NoChildren => {}
+    ElementLayout::Template(expression) => write!(f, FormatJsxChild(expression)),
+    ElementLayout::Default => match format_children(jsx, false, false, f) {
+      FormatChildrenResult::SingleChild(child) => child.fmt_unindented(f),
+      FormatChildrenResult::ForceMultiline(children) => children.fmt_content(f),
+      FormatChildrenResult::BestFitting { flat_children, expanded_children } => {
+        let expanded = format_with(|f| expanded_children.fmt_content(f));
+        write!(f, best_fitting![group(&flat_children), expanded]);
+      }
+    },
   }
 }
 

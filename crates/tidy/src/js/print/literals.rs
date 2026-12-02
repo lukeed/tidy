@@ -10,7 +10,13 @@ pub(crate) fn write_numeric_literal<'a>(e: Expr<'a>, f: &mut Formatter<'a>) {
 pub(crate) fn write_string_literal<'a>(e: Expr<'a>, f: &mut Formatter<'a>) {
   let is_jsx = matches!(e.parent(), Node::Prop(property) if property.is_jsx_attribute())
     && matches!(e.ast_parent(), AstNodes::JSXAttribute(_));
-  let source = f.source_text().text_for(&e);
+  let mut source = f.source_text().text_for(&e);
+  if is_jsx
+    && let Some(facts) = f.context().file().astro
+    && let Some(written) = facts.string(e.span().start)
+  {
+    source = written.as_bytes();
+  }
   write!(f, FormatLiteralStringToken::new(source, is_jsx, StringLiteralParentKind::Expression));
 }
 

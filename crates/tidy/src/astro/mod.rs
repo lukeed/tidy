@@ -2,9 +2,13 @@
 
 #[cfg(tidy_bench)]
 mod bench;
+mod facts;
 mod fence;
+mod format;
 mod map;
 mod scan;
+mod tree;
+mod whitespace;
 
 use oxc_allocator::Allocator;
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
@@ -12,6 +16,8 @@ use oxc_span::SourceType;
 
 #[cfg(tidy_bench)]
 pub use bench::{bench_dump, bench_parse, bench_scan, bench_tsx};
+pub(crate) use facts::{Content, Facts};
+pub use format::{Compress, Formatter, Options, format};
 pub(crate) use scan::{Kind, Note};
 
 /// A template, parsed from its TSX.

@@ -1,0 +1,592 @@
+//! What the template's printer needs that its TSX doesn't say, worked out as prettier-plugin-astro's `parser.ts` does:
+//! SVG, `prettier-ignore`, class names, whitespace, tag pairs, and the code of scripts and style sheets.
+
+use super::Template;
+use super::format::{Compress, Options};
+use super::scan::{Kind, Note};
+use super::tree::{Container, Kid, Tree, is_component};
+use super::whitespace::{self, Change, Settings, has_newline, is_blank};
+use crate::Error;
+use crate::embed::{Embed, Hole, Request};
+use oxc_ast::ast::*;
+use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
+use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
+use std::borrow::Cow;
+
+/// How an element's content prints, in place of its children.
+pub(crate) enum Content<'a> {
+  /// As it is written. `group` puts the tags and the text in a group.
+  Verbatim { group: bool },
+  /// A program of a script, printed in the document.
+  Script(Box<crate::js::template::Embedded<'a>>),
+  /// A style sheet's document.
+  Sheet(crate::css::Document),
+  /// Code that another formatter or the host formatted.
+  Text(String),
+}
+
+pub(crate) struct Facts<'a> {
+  pub(crate) print: &'a str,
+  pub(crate) settings: Settings,
+  pub(crate) shorthand: Option<bool>,
+  /// The template has children, so it prints.
+  pub(crate) has_template: bool,
+  notes: Vec<Note>,
+  /// The texts that print otherwise than they're written, by where oxc's text starts: Astro's texts in it.
+  texts: FxHashMap<u32, Vec<Cow<'a, str>>>,
+  contents: FxHashMap<u32, Content<'a>>,
+  ignored: FxHashSet<u32>,
+  /// The values of attributes that print otherwise than they're written, with their quotes, by where each starts.
+  strings: FxHashMap<u32, String>,
+  /// What each doctype prints, by where it starts.
+  doctypes: FxHashMap<u32, String>,
+}
+
+/// `printDoctype`: `<!doctype html>`, whatever the case of `doctype` and of the name.
+fn doctype(raw: &str) -> String {
+  let value = ["doctype", "DOCTYPE", "Doctype"]
+    .iter()
+    .find_map(|it| raw.strip_prefix(it))
+    .map_or(raw.trim(), str::trim);
+  let space = value.find(char::is_whitespace).unwrap_or(value.len());
+  format!("<!doctype {}{}>", value[..space].to_lowercase(), &value[space..])
+}
+
+/// The parsers that the plugin picks for a `<script>`: `inferScriptParser`.
+fn script_parser(tree: &Tree<'_, '_>, element: &JSXElement<'_>) -> &'static str {
+  let only_src = element.opening_element.attributes.iter().all(|item| match item {
+    JSXAttributeItem::Attribute(it) => tree.attribute_name(it) == "src",
+    JSXAttributeItem::SpreadAttribute(_) => false,
+  });
+  if only_src {
+    return "babel-ts";
+  }
+  match tree.string_attribute(element, "type") {
+    None | Some("module" | "text/javascript" | "text/babel" | "application/javascript") => "babel",
+    Some("application/x-typescript") => "babel-ts",
+    Some("text/markdown") => "markdown",
+    Some("text/html") => "html",
+    Some("text/x-handlebars-template") => "glimmer",
+    Some(kind)
+      if kind.ends_with("json") || kind.ends_with("importmap") || kind == "speculationrules" =>
+    {
+      "json"
+    }
+    Some(_) => "babel-ts",
+  }
+}
+
+/// `manualDedent`: the text without the indent that all its lines with text share.
+fn manual_dedent(input: &str) -> Cow<'_, str> {
+  let is_space = |it: char| {
+    crate::strings::trim_js_whitespace(it.encode_utf8(&mut [0; 4]).as_bytes()).is_empty()
+  };
+  let mut least = usize::MAX;
+  let mut fill = None;
+  for row in input.split('\n') {
+    let Some(first) = row.chars().next() else { continue };
+    if !is_space(first) {
+      least = 0;
+      break;
+    }
+    let indent = row.chars().take_while(|it| is_space(*it)).count();
+    if row.chars().nth(indent).is_none() {
+      continue;
+    }
+    fill.get_or_insert(first);
+    least = least.min(row.chars().take(indent).map(char::len_utf16).sum());
+  }
+  let (Some(fill), 1..=usize::MAX) = (fill, least) else { return Cow::Borrowed(input) };
+  if least == usize::MAX {
+    return Cow::Borrowed(input);
+  }
+  let prefix: String = std::iter::repeat_n(fill, least).collect();
+  let rows: Vec<&str> =
+    input.split('\n').map(|row| row.strip_prefix(prefix.as_str()).unwrap_or(row)).collect();
+  Cow::Owned(rows.join("\n"))
+}
+
+/// `printClassNames`: each line of a `class` with one space between its names.
+fn class_names(value: &str) -> String {
+  let is_space = |it: char| {
+    crate::strings::trim_js_whitespace(it.encode_utf8(&mut [0; 4]).as_bytes()).is_empty()
+  };
+  let trimmed = crate::strings::trim_js_whitespace(value.as_bytes());
+  let trimmed = std::str::from_utf8(trimmed).unwrap_or(value);
+  let rows = trimmed.split(['\r', '\n']).filter(|row| !row.is_empty());
+  let rows = rows.map(|row| {
+    let lead: String = row.chars().take_while(|it| is_space(*it)).collect();
+    let words: Vec<&str> = row.split(is_space).filter(|it| !it.is_empty()).collect();
+    format!("{lead}{}", words.join(" "))
+  });
+  rows.collect::<Vec<_>>().join("\n")
+}
+
+impl<'a> Facts<'a> {
+  pub(crate) fn build(
+    template: &mut Template<'a>,
+    options: &Options,
+    scripts: &crate::js::Options,
+    allocator: &'a oxc_allocator::Allocator,
+    embed: &mut dyn Embed,
+  ) -> Result<Facts<'a>, Error> {
+    template.notes.sort_by_key(|it| it.start);
+    let settings = Settings { mode: options.compress, sensitivity: options.whitespace };
+    let print = template.print;
+    let Some(root) = root_of(&template.program) else {
+      return Err(Error::Syntax { message: "the template isn't a fragment".into(), at: 0 });
+    };
+    let mut tree = Tree::new(print, &template.notes);
+    tree.mark_svg(root);
+    let changes = match settings.mode {
+      Compress::Jsx => whitespace::normalize(&tree, Container::Fragment(root), settings),
+      _ => FxHashMap::default(),
+    };
+    let mut walker = Walker {
+      tree: &tree,
+      options,
+      scripts,
+      allocator,
+      embed,
+      changes: &changes,
+      depth: 0,
+      error: None,
+      texts: FxHashMap::default(),
+      contents: FxHashMap::default(),
+      ignored: FxHashSet::default(),
+      strings: FxHashMap::default(),
+      self_close: FxHashSet::default(),
+      clear: FxHashSet::default(),
+    };
+    walker.container(Container::Fragment(root));
+    walker.visit_jsx_fragment_children(root);
+    if let Some(error) = walker.error {
+      return Err(error);
+    }
+    let has_template = tree.kids(Container::Fragment(root)).iter().any(|kid| match kid {
+      Kid::Text { start, .. } => changes.get(start) != Some(&Change::Drop),
+      _ => true,
+    });
+    let Walker { texts, contents, ignored, strings, self_close, clear, .. } = walker;
+    let dropped: FxHashSet<u32> = changes
+      .iter()
+      .filter(|(_, change)| **change == Change::Drop)
+      .map(|(start, _)| *start)
+      .collect();
+    drop(tree);
+    let mut pairs =
+      Pairs { self_close: &self_close, clear: &clear, dropped: &dropped, breaks: &template.notes };
+    pairs.visit_program(&mut template.program);
+    let doctypes = (template.notes.iter())
+      .filter(|it| it.kind == Kind::Doctype)
+      .map(|it| (it.start, doctype(&print[it.start as usize + 2..it.end as usize - 1])))
+      .collect();
+    Ok(Facts {
+      doctypes,
+      print,
+      settings,
+      shorthand: options.shorthand,
+      has_template,
+      notes: std::mem::take(&mut template.notes),
+      texts,
+      contents,
+      ignored,
+      strings,
+    })
+  }
+
+  /// The note that starts at `start`, of one of `kinds`.
+  pub(crate) fn note(&self, start: u32, kinds: &[Kind]) -> Option<Note> {
+    let first = self.notes.partition_point(|it| it.start < start);
+    self.notes[first..]
+      .iter()
+      .take_while(|it| it.start == start)
+      .find(|it| kinds.contains(&it.kind))
+      .copied()
+  }
+
+  /// Astro's texts in oxc's text at `start`, if they print otherwise than oxc's.
+  pub(crate) fn texts(&self, start: u32) -> Option<&[Cow<'a, str>]> {
+    self.texts.get(&start).map(|it| &it[..])
+  }
+
+  pub(crate) fn content(&self, start: u32) -> Option<&Content<'a>> {
+    self.contents.get(&start)
+  }
+
+  pub(crate) fn is_ignored(&self, start: u32) -> bool {
+    self.ignored.contains(&start)
+  }
+
+  /// The value with quotes that prints for the string at `start`, if it isn't the one written.
+  pub(crate) fn string(&self, start: u32) -> Option<&str> {
+    self.strings.get(&start).map(String::as_str)
+  }
+
+  pub(crate) fn doctype(&self, start: u32) -> &str {
+    self.doctypes.get(&start).map_or("", String::as_str)
+  }
+
+  pub(crate) fn text(&self, start: u32, end: u32) -> &'a str {
+    &self.print[start as usize..end as usize]
+  }
+}
+
+fn root_of<'p, 'a>(program: &'p Program<'a>) -> Option<&'p JSXFragment<'a>> {
+  match program.body.first()? {
+    Statement::ExpressionStatement(it) => match &it.expression {
+      Expression::JSXFragment(fragment) => Some(fragment),
+      _ => None,
+    },
+    _ => None,
+  }
+}
+
+struct Walker<'w, 't, 'a> {
+  tree: &'w Tree<'t, 'a>,
+  options: &'w Options,
+  scripts: &'w crate::js::Options,
+  allocator: &'a oxc_allocator::Allocator,
+  embed: &'w mut dyn Embed,
+  changes: &'w FxHashMap<u32, Change>,
+  /// The indents around what is visited: the elements and braces it's in.
+  depth: usize,
+  error: Option<Error>,
+  texts: FxHashMap<u32, Vec<Cow<'a, str>>>,
+  contents: FxHashMap<u32, Content<'a>>,
+  ignored: FxHashSet<u32>,
+  strings: FxHashMap<u32, String>,
+  self_close: FxHashSet<u32>,
+  clear: FxHashSet<u32>,
+}
+
+impl<'a> Walker<'_, '_, 'a> {
+  fn visit_jsx_fragment_children(&mut self, root: &JSXFragment<'a>) {
+    for child in &root.children {
+      self.visit_jsx_child(child);
+    }
+  }
+
+  /// The text that a child text prints, or `None` if it's dropped.
+  fn kid_text(&self, kid: Kid<'_, 'a>) -> Option<Cow<'a, str>> {
+    let Kid::Text { start, .. } = kid else { return None };
+    match self.changes.get(&start) {
+      Some(Change::Drop) => None,
+      Some(Change::Text(text)) => Some(Cow::Owned(text.clone())),
+      None => Some(Cow::Borrowed(self.tree.text_of(kid))),
+    }
+  }
+
+  /// `applyPrettierIgnore`, and the texts of the children, for one element or fragment.
+  fn container(&mut self, container: Container<'_, 'a>) {
+    let kids = self.tree.kids(container);
+    for (index, kid) in kids.iter().enumerate() {
+      let Kid::Comment(start) = *kid else { continue };
+      let Some(note) = self.tree.note(start, &[Kind::Comment]) else { continue };
+      let value = self.tree.text(note.start + 4, note.end - 3);
+      if crate::strings::trim_js_whitespace(value.as_bytes()) != self.options.ignore.as_bytes() {
+        continue;
+      }
+      if let Some(target) = kids[index + 1..].iter().find(|it| !it.is_text()) {
+        self.ignored.insert(target.start());
+      }
+    }
+    for child in container.children() {
+      let JSXChild::Text(text) = child else { continue };
+      let pieces: SmallVec<[Kid<'_, 'a>; 2]> =
+        kids.iter().copied().filter(|kid| matches!(kid, Kid::Text { start, end } if *start >= text.span.start && *end <= text.span.end)).collect();
+      let changed =
+        pieces.len() > 1 || pieces.iter().any(|kid| self.changes.contains_key(&kid.start()));
+      if changed {
+        let texts = pieces.iter().filter_map(|kid| self.kid_text(*kid)).collect();
+        self.texts.insert(text.span.start, texts);
+      }
+    }
+  }
+
+  /// `normalizeTagPairs` for `element`, whose children have already lost what whitespace drops.
+  fn pair(&mut self, element: &JSXElement<'a>) {
+    let Some(tag) = self.tree.tag(element) else { return };
+    let component = is_component(Some(tag));
+    let Some(closing) = &element.closing_element else { return };
+    if matches!(
+      tag,
+      "pre"
+        | "listing"
+        | "iframe"
+        | "noembed"
+        | "noframes"
+        | "math"
+        | "plaintext"
+        | "script"
+        | "style"
+        | "textarea"
+        | "title"
+        | "xmp"
+    ) && !component
+    {
+      let content = self.tree.text(element.opening_element.span.end, closing.span.start);
+      if is_blank(content) {
+        self.clear.insert(element.span.start);
+      }
+      return;
+    }
+    let self_closable =
+      component || is_void(tag) || tag == "slot" || self.tree.has_set_directive(element);
+    let kids = self.tree.kids(Container::Element(element));
+    let prints_nothing = kids.iter().all(|kid| match kid {
+      Kid::Text { .. } => {
+        self.kid_text(*kid).is_none_or(|text| is_blank(&text) && has_newline(&text))
+      }
+      _ => false,
+    });
+    if self_closable && prints_nothing {
+      self.self_close.insert(element.span.start);
+    }
+  }
+
+  /// `markAttribute` for `class`: its names, one space apart.
+  fn attributes(&mut self, element: &JSXElement<'a>) {
+    for item in &element.opening_element.attributes {
+      let JSXAttributeItem::Attribute(attribute) = item else { continue };
+      if self.tree.attribute_name(attribute) != "class" {
+        continue;
+      }
+      let (Some(value), Some(JSXAttributeValue::StringLiteral(literal))) =
+        (self.tree.string(attribute), &attribute.value)
+      else {
+        continue;
+      };
+      let names = class_names(value);
+      if names != value {
+        self.strings.insert(literal.span.start, format!("\"{}\"", names.replace('"', "&quot;")));
+      }
+    }
+  }
+
+  /// The plugin's `embed` for an element's content, and its printing of raw content without `embed`.
+  fn content(&mut self, element: &JSXElement<'a>) -> Result<(), Error> {
+    if self.tree.tag(element).is_none() || self.ignored.contains(&element.span.start) {
+      return Ok(());
+    }
+    let Some(closing) = &element.closing_element else { return Ok(()) };
+    let tag = self.tree.tag(element).unwrap_or_default();
+    let (start, end) = (element.opening_element.span.end, closing.span.start);
+    let source = self.tree.text(start, end);
+    let raw = self.tree.opens_raw_subtree(element);
+    if !self.options.format_embedded {
+      if raw && !element.children.is_empty() && !is_blank(source) {
+        self.contents.insert(element.span.start, Content::Verbatim { group: false });
+      }
+      return Ok(());
+    }
+    let content = match tag {
+      "script" | "style" if is_blank(source) => return Ok(()),
+      "script" => self.script(element, source)?,
+      "style" => self.style(element, source)?,
+      _ if raw => Content::Verbatim { group: false },
+      _ => return Ok(()),
+    };
+    self.contents.insert(element.span.start, content);
+    Ok(())
+  }
+
+  fn request<'c>(&self, code: &'c str, parser: &'c str) -> Request<'c> {
+    let (lang, host) = match parser {
+      "babel" => ("js", Some("astro")),
+      "babel-ts" => ("ts", Some("astro")),
+      _ => (Request::new(code, parser, Hole::Block).lang, None),
+    };
+    Request {
+      lang,
+      host,
+      width: self.options.width,
+      indent: self.depth,
+      ..Request::new(code, parser, Hole::Block)
+    }
+  }
+
+  fn script(&mut self, element: &JSXElement<'a>, source: &'a str) -> Result<Content<'a>, Error> {
+    let parser = script_parser(self.tree, element);
+    let request = self.request(source, parser);
+    if let Some(text) = self.embed.format(request) {
+      return Ok(Content::Text(text));
+    }
+    if let Some(program) =
+      crate::js::template::Embedded::parse(self.allocator, &request, self.scripts)
+    {
+      return Ok(Content::Script(Box::new(program)));
+    }
+    let (tab_width, tabs) = (self.options.tab_width, self.options.tabs);
+    let text = match parser {
+      "html" => {
+        let options = crate::html::Options {
+          width: self.options.width.saturating_sub(self.depth * tab_width),
+          tab_width,
+          tabs,
+          js: self.scripts.clone(),
+          ..crate::html::Options::default()
+        };
+        crate::html::format(source, &options, &mut *self.embed)
+          .ok()
+          .map(|it| it.trim_end().to_owned())
+      }
+      "glimmer" => {
+        let options = crate::handlebars::Options {
+          width: self.options.width.saturating_sub(self.depth * tab_width),
+          tab_width,
+          tabs,
+          ..crate::handlebars::Options::default()
+        };
+        crate::handlebars::format(source, &options, &mut *self.embed)
+          .ok()
+          .map(|it| it.trim_end().to_owned())
+      }
+      _ => crate::embed::builtin(&request, tab_width, tabs, self.scripts),
+    };
+    text.map(Content::Text).ok_or_else(|| syntax_error(source, element))
+  }
+
+  fn style(&mut self, element: &JSXElement<'a>, source: &'a str) -> Result<Content<'a>, Error> {
+    let lang = self.tree.string_attribute(element, "lang").map(str::to_ascii_lowercase);
+    let dialect = match lang.as_deref() {
+      None | Some("css") => crate::css::Dialect::Css,
+      Some("scss") => crate::css::Dialect::Scss,
+      Some("less") => crate::css::Dialect::Less,
+      _ => return Ok(Content::Verbatim { group: true }),
+    };
+    let code = manual_dedent(source);
+    let parser = match dialect {
+      crate::css::Dialect::Scss => "scss",
+      crate::css::Dialect::Less => "less",
+      _ => "css",
+    };
+    if let Some(text) = self.embed.format(self.request(&code, parser)) {
+      return Ok(Content::Text(text));
+    }
+    let options = crate::css::Options {
+      dialect,
+      width: self.options.width,
+      tab_width: self.options.tab_width,
+      tabs: self.options.tabs,
+      ..crate::css::Options::default()
+    };
+    crate::css::document(&code, &options, false, false, &mut *self.embed)
+      .map(Content::Sheet)
+      .map_err(|_| syntax_error(source, element))
+  }
+}
+
+fn syntax_error(source: &str, element: &JSXElement<'_>) -> Error {
+  let _ = source;
+  Error::Syntax {
+    message: "the code of the element doesn't parse".into(),
+    at: element.span.start as usize,
+  }
+}
+
+/// Prettier's HTML void elements, which `normalizeTagPairs` closes.
+fn is_void(tag: &str) -> bool {
+  matches!(
+    tag,
+    "area"
+      | "base"
+      | "basefont"
+      | "bgsound"
+      | "br"
+      | "col"
+      | "command"
+      | "embed"
+      | "frame"
+      | "hr"
+      | "image"
+      | "img"
+      | "input"
+      | "isindex"
+      | "keygen"
+      | "link"
+      | "menuitem"
+      | "meta"
+      | "nextid"
+      | "param"
+      | "source"
+      | "track"
+      | "wbr"
+  )
+}
+
+impl<'a> Visit<'a> for Walker<'_, '_, 'a> {
+  fn visit_jsx_element(&mut self, it: &JSXElement<'a>) {
+    if self.error.is_some() {
+      return;
+    }
+    self.attributes(it);
+    self.container(Container::Element(it));
+    self.pair(it);
+    if let Err(error) = self.content(it) {
+      self.error = Some(error);
+      return;
+    }
+    self.depth += 1;
+    walk::walk_jsx_element(self, it);
+    self.depth -= 1;
+  }
+
+  fn visit_jsx_fragment(&mut self, it: &JSXFragment<'a>) {
+    self.container(Container::Fragment(it));
+    self.depth += 1;
+    walk::walk_jsx_fragment(self, it);
+    self.depth -= 1;
+  }
+
+  fn visit_jsx_expression_container(&mut self, it: &JSXExpressionContainer<'a>) {
+    self.depth += 1;
+    walk::walk_jsx_expression_container(self, it);
+    self.depth -= 1;
+  }
+}
+
+/// Applies the tag pairs and drops the texts that whitespace drops.
+struct Pairs<'p> {
+  self_close: &'p FxHashSet<u32>,
+  clear: &'p FxHashSet<u32>,
+  dropped: &'p FxHashSet<u32>,
+  breaks: &'p [Note],
+}
+
+impl Pairs<'_> {
+  /// Whether all of Astro's texts in an oxc text are dropped.
+  fn drops(&self, text: &JSXText<'_>) -> bool {
+    let first = self.breaks.partition_point(|it| it.start <= text.span.start);
+    let inner = self.breaks[first..]
+      .iter()
+      .take_while(|it| it.start < text.span.end)
+      .filter(|it| it.kind == Kind::Break);
+    self.dropped.contains(&text.span.start)
+      && inner.clone().all(|it| self.dropped.contains(&it.start))
+  }
+
+  fn retain(&self, children: &mut oxc_allocator::Vec<'_, JSXChild<'_>>) {
+    children.retain(|child| !matches!(child, JSXChild::Text(text) if self.drops(text)));
+  }
+}
+
+impl<'a> VisitMut<'a> for Pairs<'_> {
+  fn visit_jsx_element(&mut self, it: &mut JSXElement<'a>) {
+    if self.self_close.contains(&it.span.start) {
+      it.closing_element = None;
+      it.children.clear();
+    } else if self.clear.contains(&it.span.start) {
+      it.children.clear();
+    } else {
+      self.retain(&mut it.children);
+    }
+    walk_mut::walk_jsx_element(self, it);
+  }
+
+  fn visit_jsx_fragment(&mut self, it: &mut JSXFragment<'a>) {
+    self.retain(&mut it.children);
+    walk_mut::walk_jsx_fragment(self, it);
+  }
+}

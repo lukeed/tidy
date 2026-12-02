@@ -55,7 +55,8 @@ pub struct Request<'a> {
   pub lang: &'a str,
   pub kind: Kind,
   /// The framework whose rules the code follows, where they differ from the language's own: `vue`, whose
-  /// expressions may hold filters, or `ng`, for Angular's directives.
+  /// expressions may hold filters, `ng`, for Angular's directives, or `astro`, whose scripts and front matter Babel
+  /// parses.
   pub host: Option<&'static str>,
   /// The code is the value of an attribute, as in `style="..."` or `@click="..."`, where a host may prefer single
   /// quotes.
@@ -118,6 +119,8 @@ impl<'a> Request<'a> {
   pub(crate) fn parser(&self) -> &'a str {
     let block = matches!(self.kind, Kind::Block | Kind::FrontMatter);
     match (self.lang, self.kind, self.host) {
+      ("js", _, Some("astro")) if block => "babel",
+      ("ts", _, Some("astro")) if block => "babel-ts",
       ("js", _, None) if block => "babel",
       ("ts", _, None) if block => "typescript",
       ("md", _, None) if block => "markdown",

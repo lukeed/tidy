@@ -15,7 +15,7 @@ macro_rules! bench_pub {
 }
 
 #[cfg(feature = "js")]
-mod astro;
+pub mod astro;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod css;

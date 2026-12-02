@@ -1,9 +1,11 @@
 //! JSX. Prettier's `print/jsx.js`.
 
+mod astro;
 mod child_list;
 mod element;
 mod opening_element;
 
+pub(crate) use self::astro::write_astro_template;
 use self::element::AnyJsxTagWithChildren;
 pub(crate) use self::element::ignored_jsx_gets_no_parentheses;
 use crate::js::base::*;
@@ -106,6 +108,11 @@ pub(crate) struct FormatJsxChild<'a>(pub(crate) Expr<'a>);
 impl<'a> Format<'a> for FormatJsxChild<'a> {
   fn fmt(&self, f: &mut Formatter<'a>) {
     let e = self.0;
+    if let Some(facts) = astro::facts(f)
+      && astro::write_child(e, self.span(), facts, f)
+    {
+      return;
+    }
     if e.jsx_container_span().is_none() {
       return e.fmt(f);
     }
@@ -229,6 +236,11 @@ fn should_inline_jsx_expression<'a>(
 
 /// `a="b"`, `a={b}`, `a`, `{...a}`
 pub(crate) fn write_jsx_attribute<'a>(attribute: Prop<'a>, f: &mut Formatter<'a>) {
+  if let Some(facts) = astro::facts(f)
+    && astro::write_attribute(attribute, facts, f)
+  {
+    return;
+  }
   if attribute.kind() == PropKind::Spread {
     if let Some(argument) = attribute.value() {
       write_jsx_spread(argument, f);
@@ -237,7 +249,10 @@ pub(crate) fn write_jsx_attribute<'a>(attribute: Prop<'a>, f: &mut Formatter<'a>
   }
   if let Some(key) = attribute.key() {
     let span = key.span(f.file());
-    write_jsx_identifier(span, f);
+    match astro::facts(f) {
+      Some(_) => format_name(span, f, |f| write!(f, source_text(span))),
+      None => write_jsx_identifier(span, f),
+    }
   }
   if let Some(value) = attribute.value() {
     write!(f, ["=", FormatJsxAttributeValue(value)]);

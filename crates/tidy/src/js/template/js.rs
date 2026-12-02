@@ -572,3 +572,31 @@ fn write_binding<'b>(
   }
   true
 }
+
+/// A program that prints inside another document, as Prettier's `textToDoc` gives one to the plugin that embeds it.
+pub(crate) struct Embedded<'a> {
+  file: File<'a>,
+  options: FormatOptions,
+}
+
+impl<'a> Embedded<'a> {
+  /// Parses `request`'s code, a program, for its parser. `None` if Prettier doesn't parse it with `language-js`, or
+  /// it doesn't parse.
+  pub(crate) fn parse(
+    allocator: &'a oxc_allocator::Allocator,
+    request: &Request<'_>,
+    options: &crate::js::Options,
+  ) -> Option<Embedded<'a>> {
+    let root = Root::of(request.parser())?;
+    let Root::Program(_) = root else { return None };
+    let options = options_for(request, options, Host::Markup, root);
+    let (file, _) = parse_root(allocator, request.code, root, request.module)?;
+    Some(Embedded { file, options })
+  }
+
+  /// Writes the program's statements into `f`'s document.
+  pub(crate) fn write(&self, f: &mut Formatter<'_>) {
+    let file = &self.file;
+    f.write_embedded(context_of(file, &self.options), file.text(), |f| write_statements(file, f));
+  }
+}
