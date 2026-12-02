@@ -61,8 +61,8 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [html-ignored-void-without-slash](#html-ignored-void-without-slash)                       | html                         | approved 2026-11-01 |
 | [html-text-after-nul](#html-text-after-nul)                                               | html/vue                     | approved 2026-11-01 |
 | [vue-v-pre-interpolation](#vue-v-pre-interpolation)                                       | vue                          | approved 2026-11-01 |
-| [astro-sass-kept](#astro-sass-kept)                                                       | astro                        | proposed            |
-| [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | proposed            |
+| [astro-sass-kept](#astro-sass-kept)                                                       | astro                        | approved 2026-12-02 |
+| [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
 | [xml-ignore-trims-xml-whitespace](#xml-ignore-trims-xml-whitespace)                       | xml                          | approved 2026-11-23 |
@@ -762,7 +762,7 @@ Only visible when the embed hook formats JavaScript, so `tests/deviations.json` 
 
 ### astro-sass-kept
 
-- Status: proposed
+- Status: approved 2026-12-02
 - Why: tidy has no formatter for Sass's indented syntax, so the content of `<style lang="sass">` stays as it is written. The plugin formats it with `sass-formatter`. The other style languages are formatted.
 - Where: crates/tidy/src/astro/facts.rs:479
 - Parser: astro
@@ -775,7 +775,7 @@ tidy:     "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n
 
 ### astro-unclosed-comment
 
-- Status: proposed
+- Status: approved 2026-12-02
 - Why: `@astrojs/compiler-rs` reads a `<!--` with no `-->` at the top of the template as trivia up to the next `>`, and the rest of the template after it, so Prettier deletes the text. tidy reports a syntax error instead.
 - Where: crates/tidy/src/astro/scan.rs:367
 - Parser: astro
