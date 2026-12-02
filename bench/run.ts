@@ -17,7 +17,7 @@
 // - for TOML, which Prettier doesn't format: taplo 0.10.0, tidy's reference, tombi 1.9.8, and dprint-plugin-toml;
 // - Google's yamlfmt 0.21.0 for YAML;
 // - oxfmt, oxc's formatter, for every corpus but XML, Dockerfiles and INI, with a width of 80, as Prettier's. It
-//   formats HTML, Vue and Handlebars with the Prettier plugins that it bundles, in Node;
+//   formats HTML, Vue, Handlebars and Astro (with `astro: true`) with the Prettier plugins that it bundles, in Node;
 // - for Dockerfiles, which Prettier only formats with a plugin: prettier-plugin-sh 0.20.2, whose formatter is
 //   dockerfmt, and dprint-plugin-dockerfile, tidy's reference;
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
@@ -335,12 +335,20 @@ let off = "--no-config --embedded-language-formatting off";
 let oxfmt = join(corpus, "oxfmtrc.json");
 await Bun.write(
   oxfmt,
-  JSON.stringify({ printWidth: 80, embeddedLanguageFormatting: "off" }),
+  JSON.stringify({
+    printWidth: 80,
+    embeddedLanguageFormatting: "off",
+    astro: true,
+  }),
 );
 let oxfmtEmbedded = join(corpus, "oxfmtrc-embedded.json");
 await Bun.write(
   oxfmtEmbedded,
-  JSON.stringify({ printWidth: 80, embeddedLanguageFormatting: "auto" }),
+  JSON.stringify({
+    printWidth: 80,
+    embeddedLanguageFormatting: "auto",
+    astro: true,
+  }),
 );
 let plugins =
   "--plugin @prettier/plugin-xml --plugin prettier-plugin-sh --plugin prettier-plugin-ini";
@@ -400,7 +408,7 @@ let versions: Record<string, string> = {
   taplo: `taplo ${await version([taplo, "--version"])}`,
   tombi: `tombi ${await version([join(root, "node_modules/@tombi-toml/cli-darwin-arm64/tombi"), "--version"])}`,
   yamlfmt: `yamlfmt ${await version([yamlfmt, "-version"])}`,
-  prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}`,
+  prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}, prettier-plugin-astro ${(await import("prettier-plugin-astro/package.json")).version}`,
 };
 
 /** The corpora that each tool formats; the others leave them out. */
