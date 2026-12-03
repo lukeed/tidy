@@ -1,6 +1,7 @@
-//! Svelte components, formatted as prettier-plugin-svelte 4.1.1 formats them: a port of bun's Svelte formatter,
-//! `src/format/svelte` at f7607a3d (MIT), which ports the plugin and the parser of Svelte 5.57. Scripts, style sheets
-//! and the markup's expressions go to the embed hook and to tidy's other formatters.
+//! Svelte components, formatted as prettier-plugin-svelte 4.2.0 formats them: a port of bun's Svelte formatter,
+//! `src/format/svelte` at f7607a3d (MIT), which ports plugin 4.1.1 and the parser of Svelte 5.57, updated to the
+//! plugin's 4.2.0 and Svelte's 5.60. Scripts, style sheets and the markup's expressions go to the embed hook and to
+//! tidy's other formatters.
 //!
 //! `writer.rs` and `embed.rs` are the parts of bun's `html/writer.rs` and `html/js.rs` that the printer writes through.
 //! `js.rs` answers the parser's questions about JavaScript with oxc's parser.

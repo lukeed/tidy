@@ -75,7 +75,7 @@
  {
   "name": "long attributes break",
   "input": "<div class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\" id=\"an-id\" data-something=\"a value\">x</div>\n<Component propertyNumberOne={valueNumberOne} propertyNumberTwo={valueNumberTwo} propertyNumberThree={3} />\n<button on:click={() => { count += 1; other(count) }} disabled={count > 10 && somethingElse || another}>x</button>\n<p class=\"a\n  b\n    c {d}  e \">x</p>\n",
-  "output": "<div\n  class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\n  id=\"an-id\"\n  data-something=\"a value\"\n>\n  x\n</div>\n<Component\n  propertyNumberOne={valueNumberOne}\n  propertyNumberTwo={valueNumberTwo}\n  propertyNumberThree={3}\n/>\n<button\n  on:click={() => {\n    count += 1;\n    other(count);\n  }}\n  disabled={(count > 10 && somethingElse) || another}>x</button\n>\n<p\n  class=\"a\n  b\n    c {d}  e\"\n>\n  x\n</p>\n"
+  "output": "<div\n  class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\n  id=\"an-id\"\n  data-something=\"a value\"\n>\n  x\n</div>\n<Component\n  propertyNumberOne={valueNumberOne}\n  propertyNumberTwo={valueNumberTwo}\n  propertyNumberThree={3}\n/>\n<button\n  on:click={() => {\n    count += 1;\n    other(count);\n  }}\n  disabled={(count > 10 && somethingElse) || another}\n>\n  x\n</button>\n<p\n  class=\"a\n  b\n    c {d}  e\"\n>\n  x\n</p>\n"
  },
  {
   "name": "comments between attributes",
@@ -105,7 +105,7 @@
  {
   "name": "nested scripts and style sheets",
   "input": "<div><script>let  x = 1</script><style>a{b:c}</style></div>\n<svelte:head><script src=\"x\"></script><style>a{b:c}</style></svelte:head>\n{@html `<script>a  =  1</script>`}\n",
-  "output": "<div>\n  <script>\n    let x = 1;\n  </script><style>\n    a {\n      b: c;\n    }\n  </style>\n</div>\n<svelte:head\n  ><script src=\"x\"></script><style>\n    a {\n      b: c;\n    }\n  </style></svelte:head\n>\n{@html `<script>a  =  1</script>`}\n"
+  "output": "<div>\n  <script>\n    let x = 1;\n  </script><style>\n    a {\n      b: c;\n    }\n  </style>\n</div>\n<svelte:head>\n  <script src=\"x\"></script><style>\n    a {\n      b: c;\n    }\n  </style>\n</svelte:head>\n{@html `<script>a  =  1</script>`}\n"
  },
  {
   "name": "other languages in script and style",
@@ -1225,7 +1225,7 @@
    "svelteSortOrder": "none"
   },
   "input": "<a b={b} c=\"{c}\" d={ d } bind:e={e} class:f={f} style:g={g} let:h={h} on:i={i} {j}>x</a>\n",
-  "output": "<a\n    {b}\n    {c}\n    {d}\n    bind:e\n    class:f\n    style:g\n    let:h\n    on:i={i}\n    {j}>x</a>\n"
+  "output": "<a\n    {b}\n    {c}\n    {d}\n    bind:e\n    class:f\n    style:g\n    let:h\n    on:i={i}\n    {j}>\n    x\n</a>\n"
  },
  {
   "name": "special elements",
@@ -1236,7 +1236,7 @@
    "svelteSortOrder": "none"
   },
   "input": "<svelte:head><title>a {b} c</title><meta name=\"x\" content=\"y\"></svelte:head>\n<svelte:window on:keydown={f} bind:scrollY={y} />\n<svelte:body on:click={f} />\n<svelte:document on:x={f} />\n<svelte:element this={tag} a=\"b\">x</svelte:element>\n<svelte:component this={C} a={1} />\n<svelte:self a={1} />\n<svelte:fragment slot=\"a\">x</svelte:fragment>\n<svelte:boundary onerror={f}>x{#snippet failed(e)}{e}{/snippet}</svelte:boundary>\n<slot name=\"a\" b={c}>fallback</slot>\n",
-  "output": "<svelte:head\n    ><title>a {b} c</title><meta\n        name=\"x\"\n        content=\"y\" /></svelte:head>\n<svelte:window\n    on:keydown={f}\n    bind:scrollY={y} />\n<svelte:body on:click={f} />\n<svelte:document on:x={f} />\n<svelte:element\n    this={tag}\n    a=\"b\">x</svelte:element>\n<svelte:component\n    this={C}\n    a={1} />\n<svelte:self a={1} />\n<svelte:fragment slot=\"a\">x</svelte:fragment>\n<svelte:boundary onerror={f}>\n    x{#snippet failed(e)}{e}{/snippet}\n</svelte:boundary>\n<slot\n    name=\"a\"\n    b={c}>fallback</slot>\n"
+  "output": "<svelte:head>\n    <title>a {b} c</title><meta\n        name=\"x\"\n        content=\"y\" />\n</svelte:head>\n<svelte:window\n    on:keydown={f}\n    bind:scrollY={y} />\n<svelte:body on:click={f} />\n<svelte:document on:x={f} />\n<svelte:element\n    this={tag}\n    a=\"b\">\n    x\n</svelte:element>\n<svelte:component\n    this={C}\n    a={1} />\n<svelte:self a={1} />\n<svelte:fragment slot=\"a\">x</svelte:fragment>\n<svelte:boundary onerror={f}>\n    x{#snippet failed(e)}{e}{/snippet}\n</svelte:boundary>\n<slot\n    name=\"a\"\n    b={c}>\n    fallback\n</slot>\n"
  },
  {
   "name": "white space between inline elements",
@@ -1282,7 +1282,7 @@
    "svelteSortOrder": "none"
   },
   "input": "<div class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\" id=\"an-id\" data-something=\"a value\">x</div>\n<Component propertyNumberOne={valueNumberOne} propertyNumberTwo={valueNumberTwo} propertyNumberThree={3} />\n<button on:click={() => { count += 1; other(count) }} disabled={count > 10 && somethingElse || another}>x</button>\n<p class=\"a\n  b\n    c {d}  e \">x</p>\n",
-  "output": "<div\n    class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\n    id=\"an-id\"\n    data-something=\"a value\">\n    x\n</div>\n<Component\n    propertyNumberOne={valueNumberOne}\n    propertyNumberTwo={valueNumberTwo}\n    propertyNumberThree={3} />\n<button\n    on:click={() => {\n        count += 1;\n        other(count);\n    }}\n    disabled={(count > 10 && somethingElse) || another}>x</button>\n<p\n    class=\"a\n  b\n    c {d}  e\">\n    x\n</p>\n"
+  "output": "<div\n    class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\n    id=\"an-id\"\n    data-something=\"a value\">\n    x\n</div>\n<Component\n    propertyNumberOne={valueNumberOne}\n    propertyNumberTwo={valueNumberTwo}\n    propertyNumberThree={3} />\n<button\n    on:click={() => {\n        count += 1;\n        other(count);\n    }}\n    disabled={(count > 10 && somethingElse) || another}>\n    x\n</button>\n<p\n    class=\"a\n  b\n    c {d}  e\">\n    x\n</p>\n"
  },
  {
   "name": "comments between attributes",
@@ -1337,7 +1337,7 @@
    "svelteSortOrder": "none"
   },
   "input": "<div><script>let  x = 1</script><style>a{b:c}</style></div>\n<svelte:head><script src=\"x\"></script><style>a{b:c}</style></svelte:head>\n{@html `<script>a  =  1</script>`}\n",
-  "output": "<div>\n    <script>\n        let x = 1;\n    </script><style>\n        a {\n            b: c;\n        }\n    </style>\n</div>\n<svelte:head\n    ><script src=\"x\"></script><style>\n        a {\n            b: c;\n        }\n    </style></svelte:head>\n{@html `<script>a  =  1</script>`}\n"
+  "output": "<div>\n    <script>\n        let x = 1;\n    </script><style>\n        a {\n            b: c;\n        }\n    </style>\n</div>\n<svelte:head>\n    <script src=\"x\"></script><style>\n        a {\n            b: c;\n        }\n    </style>\n</svelte:head>\n{@html `<script>a  =  1</script>`}\n"
  },
  {
   "name": "other languages in script and style",
@@ -1436,7 +1436,7 @@
    "svelteSortOrder": "none"
   },
   "input": "<a b='c' d=\"e\" f=\"g'h\" i={'j'} k={\"l\"} m=\"{'n'}\" o=\"p{'q'}r\">x</a>\n<script>let a = 'b', c = \"d\"</script>\n",
-  "output": "<a\n    b=\"c\"\n    d=\"e\"\n    f=\"g'h\"\n    i={\"j\"}\n    k={\"l\"}\n    m={\"n\"}\n    o=\"p{'q'}r\">x</a>\n<script>\n    let a = \"b\",\n        c = \"d\";\n</script>\n"
+  "output": "<a\n    b=\"c\"\n    d=\"e\"\n    f=\"g'h\"\n    i={\"j\"}\n    k={\"l\"}\n    m={\"n\"}\n    o=\"p{'q'}r\">\n    x\n</a>\n<script>\n    let a = \"b\",\n        c = \"d\";\n</script>\n"
  },
  {
   "name": "a pragma",
@@ -1640,7 +1640,7 @@
    "endOfLine": "crlf"
   },
   "input": "<div class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\" id=\"an-id\" data-something=\"a value\">x</div>\n<Component propertyNumberOne={valueNumberOne} propertyNumberTwo={valueNumberTwo} propertyNumberThree={3} />\n<button on:click={() => { count += 1; other(count) }} disabled={count > 10 && somethingElse || another}>x</button>\n<p class=\"a\n  b\n    c {d}  e \">x</p>\n",
-  "output": "<div\r\n  class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\r\n  id=\"an-id\"\r\n  data-something=\"a value\"\r\n>\r\n  x\r\n</div>\r\n<Component\r\n  propertyNumberOne={valueNumberOne}\r\n  propertyNumberTwo={valueNumberTwo}\r\n  propertyNumberThree={3}\r\n/>\r\n<button\r\n  on:click={() => {\r\n    count += 1;\r\n    other(count);\r\n  }}\r\n  disabled={(count > 10 && somethingElse) || another}>x</button\r\n>\r\n<p\r\n  class=\"a\r\n  b\r\n    c {d}  e\"\r\n>\r\n  x\r\n</p>\r\n"
+  "output": "<div\r\n  class=\"one two three four five six seven eight nine ten eleven twelve thirteen fourteen\"\r\n  id=\"an-id\"\r\n  data-something=\"a value\"\r\n>\r\n  x\r\n</div>\r\n<Component\r\n  propertyNumberOne={valueNumberOne}\r\n  propertyNumberTwo={valueNumberTwo}\r\n  propertyNumberThree={3}\r\n/>\r\n<button\r\n  on:click={() => {\r\n    count += 1;\r\n    other(count);\r\n  }}\r\n  disabled={(count > 10 && somethingElse) || another}\r\n>\r\n  x\r\n</button>\r\n<p\r\n  class=\"a\r\n  b\r\n    c {d}  e\"\r\n>\r\n  x\r\n</p>\r\n"
  },
  {
   "name": "comments between attributes",
@@ -1694,7 +1694,7 @@
    "endOfLine": "crlf"
   },
   "input": "<div><script>let  x = 1</script><style>a{b:c}</style></div>\n<svelte:head><script src=\"x\"></script><style>a{b:c}</style></svelte:head>\n{@html `<script>a  =  1</script>`}\n",
-  "output": "<div>\r\n  <script>\r\n    let x = 1;\r\n  </script><style>\r\n    a {\r\n      b: c;\r\n    }\r\n  </style>\r\n</div>\r\n<svelte:head\r\n  ><script src=\"x\"></script><style>\r\n    a {\r\n      b: c;\r\n    }\r\n  </style></svelte:head\r\n>\r\n{@html `<script>a  =  1</script>`}\r\n"
+  "output": "<div>\r\n  <script>\r\n    let x = 1;\r\n  </script><style>\r\n    a {\r\n      b: c;\r\n    }\r\n  </style>\r\n</div>\r\n<svelte:head>\r\n  <script src=\"x\"></script><style>\r\n    a {\r\n      b: c;\r\n    }\r\n  </style>\r\n</svelte:head>\r\n{@html `<script>a  =  1</script>`}\r\n"
  },
  {
   "name": "other languages in script and style",
@@ -1853,7 +1853,7 @@
  {
   "name": "generated gen 1469",
   "input": "\n\n\nx. \nx. \na \nand \nbb \n1 \nthere \na \né \na \nhere \n  \n  \nhere \nx. \nbb \nlonger-word \nx. \nthere \nsome \nlonger-word \né \nbb\n<pre>  a\n   b {c} <b> d </b>\n</pre>\t&amp; and \n <b>\n\n\nbb and words  {#if a ? b : c} {:else}\n  <h1\n>  there words x. words\n  </h1>\n\n{/if}</b> \n ",
-  "output": "x. x. a and bb 1 there a é a here     here x. bb longer-word x. there some\nlonger-word é bb\n<pre>  a\n   b {c} <b> d </b>\n</pre>\n&amp; and\n<b>\n  bb and words {#if a ? b : c}\n\n  {:else}\n    <h1>there words x. words</h1>\n  {/if}</b\n>\n"
+  "output": "x. x. a and bb 1 there a é a here     here x. bb longer-word x. there some\nlonger-word é bb\n<pre>  a\n   b {c} <b> d </b>\n</pre>\n&amp; and\n<b>\n  bb and words {#if a ? b : c}\n\n  {:else}\n    <h1>there words x. words</h1>\n  {/if}\n</b>\n"
  },
  {
   "name": "generated gen2 3481",
@@ -2003,7 +2003,7 @@
  {
   "name": "generated gen2 5537",
   "input": "\n  <svelte:self on:click|once|capture class=\"x  y \"\n>\n\n\nthere  some{#each [1, 2] as { a = 1 }}\n\n\n{/each}\n\n{#each items as { a: { b }, ...c }}{#each f()} <br/>\n  {/each}\n\nwords\n  {:else}<input let:item\n  in:fly={{ y: 1 }}>\n  bb é\t{/each}</svelte:self>\n<Comp.Sub\n  let:item bind:value={value}\n>\t</Comp.Sub>\n\n",
-  "output": "<svelte:self on:click|once|capture class=\"x  y \">\n  there some{#each [1, 2] as { a = 1 }}\n\n  {/each}\n\n  {#each items as { a: { b }, ...c }}{#each f()}\n      <br />\n    {/each}\n\n    words  \n  {:else}<input let:item in:fly={{ y: 1 }} />\n    bb é\n  {/each}</svelte:self\n>\n<Comp.Sub let:item bind:value></Comp.Sub>\n"
+  "output": "<svelte:self on:click|once|capture class=\"x  y \">\n  there some{#each [1, 2] as { a = 1 }}\n\n  {/each}\n\n  {#each items as { a: { b }, ...c }}{#each f()}\n      <br />\n    {/each}\n\n    words  \n  {:else}<input let:item in:fly={{ y: 1 }} />\n    bb é\n  {/each}\n</svelte:self>\n<Comp.Sub let:item bind:value></Comp.Sub>\n"
  },
  {
   "name": "generated gen2 1887",
@@ -2063,12 +2063,12 @@
  {
   "name": "generated gen2 3842",
   "input": "<script>\n  let a = 1\n</script>\n{#await p then { a, b }} {:catch}\t{/await}&amp; there<label  a> <svelte:boundary>\n\n</svelte:boundary>\na \nthere \nwords \nthere  1 é 1\n  </label>\n",
-  "output": "<script>\n  let a = 1;\n</script>\n\n{#await p catch}{/await}&amp; there<label a>\n  <svelte:boundary></svelte:boundary>\n  a there words there 1 é 1\n</label>\n"
+  "output": "<script>\n  let a = 1;\n</script>\n\n{#await p catch}  {/await}&amp; there<label a>\n  <svelte:boundary></svelte:boundary>\n  a there words there 1 é 1\n</label>\n"
  },
  {
   "name": "generated gen 4797",
   "input": "<script>\n  let a = 1\n</script>\n{#each [1, 2], i}\nsome longer-word words x.\n  {@debug a, b}\n  {:else}\n<img src='a'>\n<b\n  on:click={(a, b)} bind:x={() => a, (v) (a = v)}>\n<svelte:fragment\n  use:act bind:value={v.w}>\n<pre>\n  a\n   b {c} <b> d </b>\n</pre></svelte:fragment>\n\n\n<hr /> </b>some  &amp;  bb\n\n\n{/each}\nsome  text  &amp;  &amp;\t",
-  "output": "<script>\n  let a = 1;\n</script>\n\n{#each [1, 2], i}\n  some longer-word words x.\n  {@debug a, b}\n{:else}\n  <img src=\"a\" />\n  <b on:click={(a, b)} bind:x={() => a, v((a = v))}>\n    <svelte:fragment use:act bind:value={v.w}>\n      <pre>\n  a\n   b {c} <b> d </b>\n</pre></svelte:fragment\n    >\n\n    <hr />\n  </b>some &amp; bb\n{/each}\nsome text &amp; &amp;\n"
+  "output": "<script>\n  let a = 1;\n</script>\n\n{#each [1, 2], i}\n  some longer-word words x.\n  {@debug a, b}\n{:else}\n  <img src=\"a\" />\n  <b on:click={(a, b)} bind:x={() => a, v((a = v))}>\n    <svelte:fragment use:act bind:value={v.w}>\n      <pre>\n  a\n   b {c} <b> d </b>\n</pre>\n    </svelte:fragment>\n\n    <hr />\n  </b>some &amp; bb\n{/each}\nsome text &amp; &amp;\n"
  },
  {
   "name": "generated gen 3037",
@@ -2138,7 +2138,7 @@
  {
   "name": "generated gen2 200",
   "input": "<script>\n\n</script>\n\n\n  <ul\n  in:fly={{ y: 1 }} use:act\n>{[1, 2]}\n\n{#if a.b} {@html a}  {:else if a ? b : c}{:else}\n\n\nx. \nwords \nx. \na\n<span d={'s'} b=\"c\">{#snippet s(a)}\n  words\na\nlonger-word\nthere &amp;\nthere\nthere\nbb \n {/snippet}\n\n</span>\n\nand \né \n {/if}\n</ul>\n<pre  j=k>  a\n   b {c} <b> d </b>\n</pre> ",
-  "output": "<script>\n</script>\n\n<ul in:fly={{ y: 1 }} use:act>\n  {[1, 2]}\n\n  {#if a.b}\n    {@html a}\n  {:else if a ? b : c}{:else}\n    x. words x. a\n    <span d={\"s\"} b=\"c\"\n      >{#snippet s(a)}\n        words a longer-word there &amp; there there bb\n      {/snippet}\n    </span>\n\n    and é  {/if}\n</ul>\n<pre j=\"k\">  a\n   b {c} <b> d </b>\n</pre>\n"
+  "output": "<script>\n</script>\n\n<ul in:fly={{ y: 1 }} use:act>\n  {[1, 2]}\n\n  {#if a.b}\n    {@html a}\n  {:else if a ? b : c}{:else}\n    x. words x. a\n    <span d={\"s\"} b=\"c\">\n      {#snippet s(a)}\n        words a longer-word there &amp; there there bb\n      {/snippet}\n    </span>\n\n    and é  {/if}\n</ul>\n<pre j=\"k\">  a\n   b {c} <b> d </b>\n</pre>\n"
  },
  {
   "name": "generated gen 1565",
@@ -2273,7 +2273,7 @@
  {
   "name": "generated gen2 239",
   "input": "\n\n<svelte:element this={a ? 'b' : 'c'}  let:item={i} animate:flip>{#each items as item}\n\nand\na\nhere\nthere  {#if f(a, b)} \n {/if}  {/each}  <span\n  b=\"c\"/>\n</svelte:element>\nlonger-word\t{#snippet s(a, b = 1)}\n<Comp  class=\"x y \" on:click={x => { y(); }}></Comp> x. \n {/snippet}\n\n\n",
-  "output": "<svelte:element this={a ? \"b\" : \"c\"} let:item={i} animate:flip\n  >{#each items as item}\n    and a here there {#if f(a, b)}\n\n    {/if}\n  {/each} <span b=\"c\" />\n</svelte:element>\nlonger-word {#snippet s(a, b = 1)}\n  <Comp\n    class=\"x y \"\n    on:click={(x) => {\n      y();\n    }}\n  ></Comp> x.\n{/snippet}\n"
+  "output": "<svelte:element this={a ? \"b\" : \"c\"} let:item={i} animate:flip>\n  {#each items as item}\n    and a here there {#if f(a, b)}\n\n    {/if}\n  {/each} <span b=\"c\" />\n</svelte:element>\nlonger-word {#snippet s(a, b = 1)}\n  <Comp\n    class=\"x y \"\n    on:click={(x) => {\n      y();\n    }}\n  ></Comp> x.\n{/snippet}\n"
  },
  {
   "name": "generated gen2 1621",
@@ -2339,7 +2339,7 @@
  {
   "name": "generated gen2 3006",
   "input": "\n  {#if (a, b)}\t{x => { y(); }}\n  {#snippet s()}\n\n{/snippet}\n  <div  class:a>\n\nbb words  <svelte:element this={tag}  out:fade j=k\n bind:value={value} h='i'><p {@attach `t${a}`}> \n </p> longer-word  and  x.  &amp;\n</svelte:element> </div> \n {/if}{#each a.b as { a: { b }, ...c }}<pre>  a\n   b {c} <b> d </b>\n</pre>{{ a, b }}{/each}<Comp.Sub\n  class:a n=\"\" {@attach x => { y(); }} out:fade\n>  </Comp.Sub>\n",
-  "output": "{#if (a, b)}\n  {(x) => {\n    y();\n  }}\n  {#snippet s()}\n\n  {/snippet}\n  <div class:a>\n    bb words <svelte:element this={tag} out:fade j=\"k\" bind:value h=\"i\"\n      ><p {@attach `t${a}`}></p>\n       longer-word and x. &amp;\n    </svelte:element>\n  </div>\n{/if}{#each a.b as { a: { b }, ...c }}<pre>  a\n   b {c} <b> d </b>\n</pre>\n  {{ a, b }}{/each}<Comp.Sub\n  class:a\n  n=\"\"\n  {@attach (x) => {\n    y();\n  }}\n  out:fade\n></Comp.Sub>\n",
+  "output": "{#if (a, b)}\n  {(x) => {\n    y();\n  }}\n  {#snippet s()}\n\n  {/snippet}\n  <div class:a>\n    bb words <svelte:element this={tag} out:fade j=\"k\" bind:value h=\"i\">\n      <p {@attach `t${a}`}></p>\n       longer-word and x. &amp;\n    </svelte:element>\n  </div>\n{/if}{#each a.b as { a: { b }, ...c }}<pre>  a\n   b {c} <b> d </b>\n</pre>\n  {{ a, b }}{/each}<Comp.Sub\n  class:a\n  n=\"\"\n  {@attach (x) => {\n    y();\n  }}\n  out:fade\n></Comp.Sub>\n",
   "unstable": true
  },
  {
@@ -2549,7 +2549,7 @@
    "svelteIndentScriptAndStyle": false
   },
   "input": " x. here  \n\n\n<input  e={e} bind:value={value}>{#await p then { a, b }} \n <ul  {@attach a && b} b=\"c\">\t<label let:item>  </label>  {#each a.b, i} x.\né\nhere\né <input>{#await p then v}é and \n&amp; \ntext \nand \ntext\t{/await} {/each} <p  h='i'>\n\n</p></ul>\t{#key () => a}\n\n\nbb  text  words  bb  1  longer-word  words  and  text  and  here  bb  é  words  and  é  there \n {/key} \n {:catch} {/await}\n\n\n\n<style>\n</style>",
-  "output": "x. here  \n\n<input {e} bind:value />\n{#await p then { a, b }}\n\t<ul {@attach a && b} b=\"c\">\n\t\t<label let:item></label>\n\t\t{#each a.b, i}\n\t\t\tx. é here é <input />\n\t\t\t{#await p then v}é and &amp; text and text {/await}\n\t\t{/each}\n\t\t<p h=\"i\"></p>\n\t</ul>\n\t{#key () => a}\n\t\tbb text words bb 1 longer-word words and text and here bb é words and é there\n\t{/key}\n{:catch}{/await}\n\n<style>\n</style>\n"
+  "output": "x. here  \n\n<input {e} bind:value />\n{#await p then { a, b }}\n\t<ul {@attach a && b} b=\"c\">\n\t\t<label let:item></label>\n\t\t{#each a.b, i}\n\t\t\tx. é here é <input />\n\t\t\t{#await p then v}é and &amp; text and text {/await}\n\t\t{/each}\n\t\t<p h=\"i\"></p>\n\t</ul>\n\t{#key () => a}\n\t\tbb text words bb 1 longer-word words and text and here bb é words and é there\n\t{/key}\n{:catch}\n\n{/await}\n\n<style>\n</style>\n"
  },
  {
   "name": "generated gen2 3561",
@@ -2688,7 +2688,8 @@
    "svelteAllowShorthand": false
   },
   "input": "<script>let a = ;</script> \n\n<svelte:component this={C} />  <Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\t{:else}\t{/each}\n  ",
-  "output": "<script>\nlet a = ;\n</script>\n\n<svelte:component this={C} />\n<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n"
+  "output": "<script>\nlet a = ;\n</script>\n\n<svelte:component this={C} />\n<Comp.Sub></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
+  "unstable": true
  },
  {
   "name": "generated gen2 142",
@@ -2994,7 +2995,7 @@
    "svelteSortOrder": "none"
   },
   "input": "\n  é here \n <input>\n<label h='i'><table  style:color|important=\"a{b}\"\n> \n <pre class:a\n  class=\"x y z\">  a\n   b {c} <b> d </b>\n</pre>\n\n\n{#if /* c */ a}\n\n<div j=k use:act> \n x. \nsome \nx. \né \nx. \n1 \nwords \ntext \nbb \nlonger-word \na \né \ntext \né \nwords \nwords\nand words    </div> words   some here words x.   here a é bb &amp; some é bb longer-word \n {/if}there</table>\n\n\n</label> <script>\n\n</script>",
-  "output": "é here\n<input />\n<label h=\"i\"\n    ><table style:color|important=\"a{b}\">\n        <pre\n            class:a\n            class=\"x y z\">  a\n   b {c} <b> d </b>\n</pre>\n\n        {#if /* c */ a}\n            <div\n                j=\"k\"\n                use:act>\n                x. some x. é x. 1 words text bb longer-word a é text é words\n                words and words  \n            </div>\n             words   some here words x.   here a é bb &amp; some é bb longer-word\n        {/if}there\n    </table>\n</label>\n<script>\n</script>\n",
+  "output": "é here\n<input />\n<label h=\"i\">\n    <table style:color|important=\"a{b}\">\n        <pre\n            class:a\n            class=\"x y z\">  a\n   b {c} <b> d </b>\n</pre>\n\n        {#if /* c */ a}\n            <div\n                j=\"k\"\n                use:act>\n                x. some x. é x. 1 words text bb longer-word a é text é words\n                words and words  \n            </div>\n             words   some here words x.   here a é bb &amp; some é bb longer-word\n        {/if}there\n    </table>\n</label>\n<script>\n</script>\n",
   "unstable": true
  },
  {
@@ -3271,7 +3272,7 @@
    "endOfLine": "crlf"
   },
   "input": "<script lang=\"ts\">\n  let a: number = 1\n  type B = { c: string }\n</script>\né \nsome \né{#if a + b}\n\n\nwords  &amp;  and  bb\n\n\n   1 {/if}\n\n{#each f() as item}\n{:else}{/each}\n\n<style>\n</style><span bind:value={value}\n  j=k title=\"a 'b' c\" let:item={i}\n><svelte:self a={1} />\n<!-- a\n  b --> </span> ",
-  "output": "<style>\r\n</style>\r\n\r\né some é{#if a + b}\r\n  words &amp; and bb   1\r\n{/if}\r\n\r\n{#each f() as item}\r\n\r\n{:else}{/each}\r\n\r\n<span bind:value j=\"k\" title=\"a 'b' c\" let:item={i}\r\n  ><svelte:self a={1} />\r\n  <!-- a\r\n  b -->\r\n</span>\r\n\r\n<script lang=\"ts\">\r\n  let a: number = 1;\r\n  type B = { c: string };\r\n</script>\r\n"
+  "output": "<style>\r\n</style>\r\n\r\né some é{#if a + b}\r\n  words &amp; and bb   1\r\n{/if}\r\n\r\n{#each f() as item}\r\n\r\n{:else}{/each}\r\n\r\n<span bind:value j=\"k\" title=\"a 'b' c\" let:item={i}>\r\n  <svelte:self a={1} />\r\n  <!-- a\r\n  b -->\r\n</span>\r\n\r\n<script lang=\"ts\">\r\n  let a: number = 1;\r\n  type B = { c: string };\r\n</script>\r\n"
  },
  {
   "name": "generated gen2 2698",
@@ -3280,7 +3281,7 @@
    "endOfLine": "crlf"
   },
   "input": "<!-- a -->\n\n<script context=\"module\">\n</script>\t{#key (a, b)}\n  {/key}\n\n<b  bind:value>here \n1 \nbb \nand</b>\t\t \n {@html  `<b>`  }\n  words\n\n\n<svelte:element this={\"div\"}>\n{#each [1, 2] as item}{@debug a, b} {/each}</svelte:element>",
-  "output": "{#key (a, b)}\r\n\r\n{/key}\r\n\r\n<b bind:value>here 1 bb and</b>\r\n{@html `<b>`}\r\nwords\r\n\r\n<svelte:element this={\"div\"}>\r\n  {#each [1, 2] as item}{@debug a, b}\r\n  {/each}</svelte:element\r\n>\r\n\r\n<!-- a -->\r\n\r\n<script context=\"module\">\r\n</script>\r\n"
+  "output": "{#key (a, b)}\r\n\r\n{/key}\r\n\r\n<b bind:value>here 1 bb and</b>\r\n{@html `<b>`}\r\nwords\r\n\r\n<svelte:element this={\"div\"}>\r\n  {#each [1, 2] as item}{@debug a, b}\r\n  {/each}\r\n</svelte:element>\r\n\r\n<!-- a -->\r\n\r\n<script context=\"module\">\r\n</script>\r\n"
  },
  {
   "name": "generated gen2 1565",
@@ -3335,6 +3336,6 @@
    "endOfLine": "crlf"
   },
   "input": "<script>\n  let a = 1\n</script> \nand words some <label on:click={(a, b)}\n  out:fade>\n\n\n<hr />\n  <li>words é there here a &amp; 1 x. here é there a longer-word longer-word some x. words a here &amp; bb   x. there bb a &amp; bb &amp; some  <!-- c --> {#snippet s()}\n{/snippet}\n\n\n</li></label> \n ",
-  "output": "and words some <label on:click={(a, b)} out:fade>\r\n  <hr />\r\n  <li>\r\n    words é there here a &amp; 1 x. here é there a longer-word longer-word some\r\n    x. words a here &amp; bb   x. there bb a &amp; bb &amp; some <!-- c -->\r\n    {#snippet s()}\r\n\r\n    {/snippet}\r\n  </li></label\r\n>\r\n\r\n<script>\r\n  let a = 1;\r\n</script>\r\n"
+  "output": "and words some <label on:click={(a, b)} out:fade>\r\n  <hr />\r\n  <li>\r\n    words é there here a &amp; 1 x. here é there a longer-word longer-word some\r\n    x. words a here &amp; bb   x. there bb a &amp; bb &amp; some <!-- c -->\r\n    {#snippet s()}\r\n\r\n    {/snippet}\r\n  </li>\r\n</label>\r\n\r\n<script>\r\n  let a = 1;\r\n</script>\r\n"
  }
 ]

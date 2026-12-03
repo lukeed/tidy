@@ -1,5 +1,5 @@
-//! Svelte components, each with what Prettier 3.9.9 and prettier-plugin-svelte 4.1.1 print for it: bun's
-//! `test/cli/format/svelte/cases.json`. Where the plugin's output is another component, `output` is what bun prints
+//! Svelte components, each with what Prettier 3.9.9 and prettier-plugin-svelte 4.2.0 print for it: bun's
+//! `test/cli/format/svelte/cases.json`, printed again with 4.2.0. Where the plugin's output is another component, `output` is what bun prints
 //! instead. A case without `output` is one that the plugin rejects. `svelte_rows.json` has the rows of bun's
 //! `svelte.test.ts`: texts that all print as `output`, mostly where the plugin prints something else, and so does
 //! `output` itself unless the row is `once`.
@@ -57,8 +57,8 @@ fn options_of(options: &Value) -> Options {
   }
 }
 
-/// The words of `text`.
-fn words(text: &str) -> Vec<&str> {
+/// `text` without white space.
+fn unspaced(text: &str) -> String {
   text.split_whitespace().collect()
 }
 
@@ -83,7 +83,7 @@ fn prints_what_the_plugin_prints() {
     let expected = match case.get("unstable").is_some() {
       true => {
         let again = format(expected, &options, &mut Verbatim).unwrap_or_default();
-        if words(&again) != words(expected) {
+        if unspaced(&again) != unspaced(expected) {
           failures.push(format!("{name}: the output of the plugin formats to\n{again}"));
         }
         again

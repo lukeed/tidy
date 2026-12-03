@@ -1,4 +1,4 @@
-//! `prettier-plugin-svelte` 4.1: `print/index.ts`, `print/node-helpers.ts`, `print/helpers.ts` and the changes that
+//! `prettier-plugin-svelte` 4.2: `print/index.ts`, `print/node-helpers.ts`, `print/helpers.ts` and the changes that
 //! `embed.ts` makes to the tree. Each function's doc comment names the plugin function that it ports.
 
 use super::ast::{
@@ -928,7 +928,6 @@ impl<'a, 'o> Printer<'a, 'o> {
         self.ends_tag_with_line_comment.insert(id);
       }
       let (Some(&first), Some(&last)) = (attributes.first(), attributes.last()) else {
-        // The plugin drops these.
         self.element_comments.insert(id, all);
         continue;
       };

@@ -472,7 +472,7 @@
    "<svelte:head><style media = \"screen\">b{c:d}</style></svelte:head>\n",
    "<svelte:head\n  ><style media=\"screen\">\n    b {\n      c: d;\n    }\n  </style></svelte:head\n>\n"
   ],
-  "output": "<svelte:head\n  ><style media=\"screen\">\n    b {\n      c: d;\n    }\n  </style></svelte:head\n>\n"
+  "output": "<svelte:head>\n  <style media=\"screen\">\n    b {\n      c: d;\n    }\n  </style>\n</svelte:head>\n"
  },
  {
   "name": "finds scripts and style sheets where the parser does",
@@ -864,7 +864,7 @@
    "<span b=\"c\" // d\n>y</span>\n",
    "<span\n  b=\"c\" // d\n>y</span\n>\n"
   ],
-  "output": "<span\n  b=\"c\" // d\n>y</span\n>\n"
+  "output": "<span\n  b=\"c\" // d\n>\n  y\n</span>\n"
  },
  {
   "name": "keeps comments in a start tag",
@@ -880,7 +880,7 @@
    "<span // d\n>y</span>\n",
    "<span\n  // d\n>y</span\n>\n"
   ],
-  "output": "<span\n  // d\n>y</span\n>\n"
+  "output": "<span\n  // d\n>\n  y\n</span>\n"
  },
  {
   "name": "doesn't drop parts of the source",
@@ -917,7 +917,13 @@
  {
   "name": "doesn't drop parts of the source",
   "inputs": [
-   "{#await b}c{:catch d} {/await}\n",
+   "{#await b}c{:catch d} {/await}\n"
+  ],
+  "output": "{#await b}c{:catch d}  {/await}\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
    "{#await b}c{:catch d}{/await}\n"
   ],
   "output": "{#await b}c{:catch d}{/await}\n"
@@ -2065,7 +2071,7 @@
    "<button\n  onclick={() =>\n    (total += 1) // one more\n  }>+</button\n>\n",
    "<button\n  onclick={() => (total += 1) // one more\n  }>+</button\n>\n"
   ],
-  "output": "<button\n  onclick={() => (total += 1) // one more\n  }>+</button\n>\n"
+  "output": "<button\n  onclick={() => (total += 1) // one more\n  }\n>\n  +\n</button>\n"
  },
  {
   "name": "a comment deferred to the end of the line",
@@ -2074,7 +2080,7 @@
    "<button\n  onclick={() =>\n    (open = true)\n    // and more\n  }>Open</button\n>\n",
    "<button\n  onclick={() => (open = true)\n  // and more\n  }>Open</button\n>\n"
   ],
-  "output": "<button\n  onclick={() => (open = true)\n  // and more\n  }>Open</button\n>\n"
+  "output": "<button\n  onclick={() => (open = true)\n  // and more\n  }\n>\n  Open\n</button>\n"
  },
  {
   "name": "a comment deferred to the end of the line",
