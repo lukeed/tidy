@@ -55,7 +55,7 @@ const SCRIPT_CODE_TYPES: [&[u8]; 23] = [
   b"typescript",
 ];
 
-const BLOCK_ELEMENTS: [&[u8]; 33] = [
+const BLOCK_ELEMENTS: [&[u8]; 34] = [
   b"address",
   b"article",
   b"aside",
@@ -82,6 +82,7 @@ const BLOCK_ELEMENTS: [&[u8]; 33] = [
   b"hr",
   b"li",
   b"main",
+  b"menu",
   b"nav",
   b"ol",
   b"p",
