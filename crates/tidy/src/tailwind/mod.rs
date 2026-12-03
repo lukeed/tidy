@@ -4,6 +4,7 @@
 
 mod ast;
 mod candidate;
+mod css_parser;
 mod design;
 mod functions;
 mod infer;
