@@ -18,7 +18,7 @@ use crate::stack::Stack;
 use crate::strings;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::cmp::Reverse;
 
 use super::writer::Writer;
@@ -31,6 +31,8 @@ pub(crate) struct CodeSettings<'o> {
   /// `_svelte_ts`
   pub(crate) is_typescript: bool,
   pub(crate) stack: &'o Stack,
+  /// Set when the markup has code with comments, which can sit elsewhere when the output is formatted again.
+  pub(crate) has_comments: &'o Cell<bool>,
 }
 
 /// True if `e`'s printed form starts with something that Svelte reads differently right after `brace`:
@@ -115,7 +117,7 @@ fn can_end_with_assertion(mut e: Expr<'_>) -> bool {
 /// written.
 fn write_js_expression(
   f: &mut Formatter<'_>,
-  allocator: &mut Allocator,
+  parsing: (&mut Allocator, &Cell<bool>),
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
@@ -129,7 +131,7 @@ fn write_js_expression(
     true => &[EXPRESSION_TSX, EXPRESSION_TS],
     false => &[EXPRESSION_JSX],
   };
-  let is_written = with_file(f, allocator, &wrapped, paths, in_html, &mut |file, f| {
+  let is_written = with_file(f, parsing, &wrapped, paths, in_html, &mut |file, f| {
     let Some(e) = expression_of(file) else {
       return false;
     };
@@ -180,14 +182,14 @@ fn write_js_expression(
 /// Same as `write_js_expression`, for `forceIntoFunction(text)`, where `text` is a name and parameters.
 fn write_js_function(
   f: &mut Formatter<'_>,
-  allocator: &mut Allocator,
+  parsing: (&mut Allocator, &Cell<bool>),
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
 ) -> bool {
   let program = [b"function ", &js.text[..], b" {}"].concat();
   let paths = paths_of(syntax_of(is_typescript), &String::from_utf8_lossy(&program));
-  with_file(f, allocator, &program, paths, in_html, &mut |file, f| {
+  with_file(f, parsing, &program, paths, in_html, &mut |file, f| {
     let Some(StmtKind::Fn(function)) = file.body().iter().next().map(|it| it.kind()) else {
       return false;
     };
@@ -281,13 +283,13 @@ fn write_js_function(
 /// Same as `write_js_expression`, for a statement, which is printed without its `;`.
 fn write_js_statement(
   f: &mut Formatter<'_>,
-  allocator: &mut Allocator,
+  parsing: (&mut Allocator, &Cell<bool>),
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
 ) -> bool {
   let paths = paths_of(syntax_of(is_typescript), &String::from_utf8_lossy(&js.text));
-  with_file(f, allocator, &js.text, paths, in_html, &mut |file, f| {
+  with_file(f, parsing, &js.text, paths, in_html, &mut |file, f| {
     let Some(statement) = file.body().iter().next() else {
       return false;
     };
@@ -309,7 +311,13 @@ fn syntax_of(is_typescript: bool) -> Syntax {
   }
 }
 
-fn write_js(js: &Js<'_>, out: &mut Writer<'_, '_>, allocator: &mut Allocator, is_typescript: bool) {
+fn write_js(
+  js: &Js<'_>,
+  out: &mut Writer<'_, '_>,
+  allocator: &mut Allocator,
+  settings: &CodeSettings<'_>,
+) {
+  let (is_typescript, has_comments) = (settings.is_typescript, settings.has_comments);
   let in_html = InHtml {
     root: match js.kind {
       JsKind::Statement => HtmlRoot::SvelteStatement,
@@ -320,12 +328,14 @@ fn write_js(js: &Js<'_>, out: &mut Writer<'_, '_>, allocator: &mut Allocator, is
     ..InHtml::default()
   };
   let ends_with_line_comment = out.foreign(|f| match js.kind {
-    JsKind::Expression => write_js_expression(f, allocator, js, in_html, is_typescript),
+    JsKind::Expression => {
+      write_js_expression(f, (allocator, has_comments), js, in_html, is_typescript)
+    }
     JsKind::Function => {
-      write_js_function(f, allocator, js, in_html, is_typescript).then_some(false)
+      write_js_function(f, (allocator, has_comments), js, in_html, is_typescript).then_some(false)
     }
     JsKind::Statement => {
-      write_js_statement(f, allocator, js, in_html, is_typescript).then_some(false)
+      write_js_statement(f, (allocator, has_comments), js, in_html, is_typescript).then_some(false)
     }
   });
   match ends_with_line_comment {
@@ -531,7 +541,7 @@ pub(crate) fn write_code(
   (embed, allocator): (&mut dyn Embed, &mut Allocator),
 ) {
   match code {
-    Code::Js(js) => write_js(js, out, allocator, settings.is_typescript),
+    Code::Js(js) => write_js(js, out, allocator, settings),
     Code::Body { content, parser, .. } => {
       write_body(content, *parser, out, settings, (embed, allocator))
     }
