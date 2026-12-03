@@ -21,6 +21,7 @@ Five other formatters cover much of the same ground: Prettier, Biome, oxfmt, dpr
 | Sass            | yes      | no         | no      | no                | plugin  |
 | HTML, Vue       | yes      | yes        | partial | partial           | plugin  |
 | Astro           | yes      | plugin     | partial | plugin            | plugin  |
+| Svelte          | yes      | plugin     | partial | plugin            | plugin  |
 | Markdown        | yes      | yes        | yes     | yes               | plugin  |
 | YAML            | yes      | yes        | partial | yes               | plugin  |
 | JSON, JSONC     | yes      | yes        | yes     | yes               | plugin  |
@@ -44,9 +45,9 @@ If you have no formatting to keep, any of these will do. If you do, compare this
 
 ## On languages
 
-tidy puts in one binary what Prettier needs five plugins for: Astro, XML, TOML, Dockerfiles and INI. Biome and oxfmt cover the JavaScript and style sheet core well, and little beyond it.
+tidy puts in one binary what Prettier needs six plugins for: Astro, Svelte, XML, TOML, Dockerfiles and INI. Biome and oxfmt cover the JavaScript and style sheet core well, and little beyond it.
 
-Prettier's plugins also reach Svelte, Java, PHP, Solidity and more. tidy has no plugin system and won't get one, so its languages are the ones in the binary.
+Prettier's plugins also reach Java, PHP, Solidity and more. tidy has no plugin system and won't get one, so its languages are the ones in the binary.
 
 ## On linting
 
@@ -67,3 +68,5 @@ Checking every file in each corpus, all cores, on an M1 Max:
 Every corpus, one-thread numbers, and the method are in [Benchmarks](/docs/benchmarks/).
 
 `bun fmt` and oxfmt are fast for JavaScript and much slower for markup: on HTML, oxfmt takes 237 ms where tidy takes 6.4 ms. The ranking depends on what you format.
+
+On Svelte, tidy is the fastest, and prints Prettier's output on more files than any other tool: 99.5% of 3,884, and each other file is a fix. See [Svelte](/docs/benchmarks/#svelte).

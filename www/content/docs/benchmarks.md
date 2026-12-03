@@ -45,6 +45,23 @@ Formatting the code inside each file as well (styles and scripts in HTML, code b
 
 tidy adds 6 ms to do it. Prettier adds 12 seconds.
 
+## Svelte
+
+Svelte has its own table because prettier-plugin-svelte can't print a component without its scripts and style sheets. So every tool formats the embedded code here, except dprint. The corpus is 3,884 files from bits-ui, skeleton, layerchart and shadcn-svelte:
+
+| Tool     |      Time |  Same as Prettier |
+| -------- | --------: | ----------------: |
+| tidy     | **71 ms** | **3,866 (99.5%)** |
+| rsvelte  |    102 ms |     3,840 (98.9%) |
+| bun fmt  |    113 ms |     3,592 (92.5%) |
+| dprint   |    537 ms |                   |
+| oxfmt    |  4,210 ms |     3,580 (92.2%) |
+| Prettier | 13,507 ms |         reference |
+
+**tidy is the fastest, and the most accurate.** "Same as Prettier" counts the files that a tool formats to the same bytes as prettier-plugin-svelte. tidy prints something else on 18 files, and each one is a fix. On 17, Prettier wraps text past the width; rsvelte prints the same fix there. On one, Prettier indents a block in a `<pre>`, which changes the text that shows. See [Deviations](/docs/deviations/). The other 27 differences of rsvelte, and those of bun fmt and oxfmt, are layouts that Prettier doesn't print. dprint's markup_fmt has its own style, and runs without the embedded code.
+
+tidy ran with `js.jsdoc` off for these counts, because Prettier doesn't format JSDoc comments.
+
 ## Reading these numbers
 
 **XML is listed apart** because its corpus is 6,784 files, over half the total, which would dominate a combined figure and flatter whichever tool is best at XML.
@@ -74,28 +91,30 @@ $ bun bench/run.ts
 
 ## Versions
 
-| Tool     | Version                      |
-| -------- | ---------------------------- |
-| Prettier | 3.9.9                        |
-| bun fmt  | 1.4.4                        |
-| oxfmt    | 0.75.0, and 0.81.0 for Astro |
-| dprint   | the plugins below            |
+| Tool     | Version                                 |
+| -------- | --------------------------------------- |
+| Prettier | 3.9.9                                   |
+| bun fmt  | 1.4.4                                   |
+| oxfmt    | 0.75.0, and 0.81.0 for Astro and Svelte |
+| rsvelte  | 0.7.6                                   |
+| dprint   | the plugins below                       |
 
 Prettier and dprint ran with these plugins. dprint ran as the plugins' crates, built into one binary in `bench/dprint`, not through the dprint command.
 
-| Plugin                     | Version | For                              |
-| -------------------------- | ------- | -------------------------------- |
-| `@prettier/plugin-xml`     | 3.4.2   | Prettier: XML                    |
-| `prettier-plugin-sh`       | 0.20.2  | Prettier: Dockerfiles            |
-| `prettier-plugin-ini`      | 1.3.0   | Prettier: INI                    |
-| `prettier-plugin-astro`    | 1.1.2   | Prettier and oxfmt: Astro        |
-| `markup_fmt`               | 0.25.0  | dprint: HTML, Vue, Astro and XML |
-| `malva`                    | 0.16.0  | dprint: CSS, SCSS and Less       |
-| `dprint-plugin-json`       | 0.25.2  | dprint: JSON                     |
-| `pretty_yaml`              | 0.6.0   | dprint: YAML                     |
-| `dprint-plugin-toml`       | 0.9.0   | dprint: TOML                     |
-| `dprint-plugin-dockerfile` | 0.7.0   | dprint: Dockerfiles              |
-| `dprint-plugin-markdown`   | 0.28.2  | dprint: Markdown                 |
-| `pretty_graphql`           | 0.2.3   | dprint: GraphQL                  |
+| Plugin                     | Version | For                                      |
+| -------------------------- | ------- | ---------------------------------------- |
+| `@prettier/plugin-xml`     | 3.4.2   | Prettier: XML                            |
+| `prettier-plugin-sh`       | 0.20.2  | Prettier: Dockerfiles                    |
+| `prettier-plugin-ini`      | 1.3.0   | Prettier: INI                            |
+| `prettier-plugin-astro`    | 1.1.2   | Prettier and oxfmt: Astro                |
+| `prettier-plugin-svelte`   | 4.2.0   | Prettier: Svelte                         |
+| `markup_fmt`               | 0.25.0  | dprint: HTML, Vue, Astro, Svelte and XML |
+| `malva`                    | 0.16.0  | dprint: CSS, SCSS and Less               |
+| `dprint-plugin-json`       | 0.25.2  | dprint: JSON                             |
+| `pretty_yaml`              | 0.6.0   | dprint: YAML                             |
+| `dprint-plugin-toml`       | 0.9.0   | dprint: TOML                             |
+| `dprint-plugin-dockerfile` | 0.7.0   | dprint: Dockerfiles                      |
+| `dprint-plugin-markdown`   | 0.28.2  | dprint: Markdown                         |
+| `pretty_graphql`           | 0.2.3   | dprint: GraphQL                          |
 
 Numbers move as these tools change. If a result here is stale, the scripts above are the way to check.
