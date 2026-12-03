@@ -162,6 +162,10 @@ run = "bun tests/oracle/astro.ts"
 description = "Compare the nodes of Astro templates with @astrojs/compiler-rs: mise run oracle:astro:parse -- [dir...] [--show=n]"
 run = "bun tests/oracle/astro-parse.ts"
 
+[tasks."oracle:sass"]
+description = "Check that tidy's Sass output compiles to the same CSS on Dart Sass, and its legacy output on Dart Sass 1.83.4: mise run oracle:sass -- [dir...] [--show=n] [--only=spec|corpus] [--options=json] [--stable]"
+run = "bun tests/oracle/sass.ts"
+
 [tasks."corpus:graphql"]
 description = "Build target/corpus/graphql: GitLab's GraphQL files and five public schemas, after removing it"
 run = """
