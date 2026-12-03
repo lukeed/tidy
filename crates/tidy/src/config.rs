@@ -1116,6 +1116,10 @@ impl Resolver {
     let mut options = Options::default();
     if let Some(config) = &self.fixed {
       config.apply(&mut options);
+      #[cfg(feature = "tailwind")]
+      if let Err(error) = self.sort_classes(&mut options, config, &self.cwd) {
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner).push(error);
+      }
     }
     options
   }
