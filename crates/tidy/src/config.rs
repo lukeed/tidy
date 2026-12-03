@@ -1014,7 +1014,9 @@ impl Resolver {
       config.apply(&mut options);
     }
     #[cfg(feature = "tailwind")]
-    if let Some(config) = config {
+    if let Some(config) = config
+      && has_classes(&path)
+    {
       self.sort_classes(&mut options, config, path.parent().unwrap_or(Path::new("")))?;
     }
     Ok(options)
@@ -1076,10 +1078,16 @@ impl Resolver {
     if let Some(found) = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
       return Ok(found.clone());
     }
-    let tailwind = match (stylesheet, key.as_os_str().is_empty()) {
-      (Some(_), _) | (None, false) => Tailwind::from_file(&key)
-        .map_err(|error| format!("{}: {error}", self.shown(&key).display()))?,
-      (None, true) => Tailwind::default(),
+    let tailwind = match key.as_os_str().is_empty() {
+      true => Tailwind::default(),
+      false => {
+        let shown = self.shown(&key);
+        let css =
+          std::fs::read_to_string(&key).map_err(|error| format!("{}: {error}", shown.display()))?;
+        let base = key.parent().unwrap_or(Path::new("")).to_string_lossy();
+        Tailwind::from_css(&css, &base, &mut crate::tailwind::load)
+          .map_err(|error| format!("{}: {error}", shown.display()))?
+      }
     };
     let tailwind = Arc::new(tailwind);
     let mut tailwinds = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1160,6 +1168,29 @@ impl Resolver {
       .insert(dir.as_os_str().to_owned(), folder.clone());
     Ok(folder)
   }
+}
+
+/// True if the file at `path` can have classes to sort, itself or in the code it embeds.
+#[cfg(feature = "tailwind")]
+fn has_classes(path: &Path) -> bool {
+  use crate::Language;
+  let language = Language::file(&path.to_string_lossy());
+  #[cfg(feature = "csharp")]
+  if language == Some(Language::Csharp) {
+    return false;
+  }
+  !matches!(
+    language,
+    Some(
+      Language::Json(_)
+        | Language::Toml
+        | Language::Yaml
+        | Language::Xml
+        | Language::Ini(_)
+        | Language::Graphql
+        | Language::Dockerfile
+    )
+  )
 }
 
 /// The config files in `dir`, from the file system.
