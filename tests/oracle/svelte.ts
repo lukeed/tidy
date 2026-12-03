@@ -181,7 +181,10 @@ async function ours(path: string, text: string): Promise<string> {
     stderr: "pipe",
   });
   let [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
+    // `text()` would drop a byte order mark, which tidy keeps as Prettier does.
+    new Response(child.stdout)
+      .arrayBuffer()
+      .then((it) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(it)),
     new Response(child.stderr).text(),
     child.exited,
   ]);
