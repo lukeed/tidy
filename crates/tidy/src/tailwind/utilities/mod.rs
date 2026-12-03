@@ -4,8 +4,10 @@ mod create;
 mod css;
 mod helpers;
 mod legacy;
+mod masks;
 mod part1;
 mod part2;
+mod shadows;
 
 use super::ast::Node;
 use super::candidate::{Candidate, Kind, Modifier};
