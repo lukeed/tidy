@@ -2894,11 +2894,58 @@
         "parsers": [
           "svelte"
         ],
+        "input": "<p>\n  {ok ? b : (\n    c // or else\n  )}\n</p>\n",
+        "prettier": "<p>\n  {ok\n    ? b\n    : c} // or else\n</p>\n",
+        "tidy": "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-fill-width",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be\n  reachable using only your keyboard.\n</p>\n",
+        "prettier": "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be reachable\n  using only your keyboard.\n</p>\n",
+        "tidy": "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be\n  reachable using only your keyboard.\n</p>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-whitespace-children",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
         "input": "<Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\n{:else}\n{/each}\n",
         "prettier": "<Comp.Sub></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
         "tidy": "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
         "whitespace": "strict",
         "width": 40
+      },
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<Typography.Text variant=\"m-500\" color=\"--fgcolor-neutral-primary-and-more\">\n</Typography.Text>\n",
+        "prettier": "<Typography.Text\n  variant=\"m-500\"\n  color=\"--fgcolor-neutral-primary-and-more\"\n></Typography.Text>\n",
+        "tidy": "<Typography.Text variant=\"m-500\" color=\"--fgcolor-neutral-primary-and-more\"\n></Typography.Text>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-region-end",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n",
+        "prettier": "<!-- #region x -->\n<script module>\n  let m;\n</script>\n\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n",
+        "tidy": "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n"
       }
     ]
   },

@@ -65,7 +65,10 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [astro-sass-margin](#astro-sass-margin)                                                   | astro                        | approved 2026-12-02 |
 | [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | approved 2026-12-02 |
 | [svelte-sass-margin](#svelte-sass-margin)                                                 | svelte                       | approved 2026-12-03 |
-| [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | approved 2026-12-03 |
+| [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | proposed            |
+| [svelte-fill-width](#svelte-fill-width)                                                   | svelte                       | approved 2026-12-03 |
+| [svelte-whitespace-children](#svelte-whitespace-children)                                 | svelte                       | approved 2026-12-03 |
+| [svelte-region-end](#svelte-region-end)                                                   | svelte                       | proposed            |
 | [svelte-pre-whitespace](#svelte-pre-whitespace)                                           | svelte                       | approved 2026-12-03 |
 | [svelte-expression-comments](#svelte-expression-comments)                                 | svelte                       | approved 2026-12-03 |
 | [svelte-pattern-keys](#svelte-pattern-keys)                                               | svelte                       | approved 2026-12-03 |
@@ -842,15 +845,54 @@ tidy:     "<style lang=\"sass\">\n.a\n  b: c\n</style>\n"
 
 ### svelte-stable-output
 
+- Status: proposed
+- Why: A comment in the code of the markup can sit elsewhere in the output than in the input, and attach to other code when the output is formatted again. Where the code of the markup has a comment, tidy formats its output once more, up to twice, and prints that, as `js-stable-output` does for scripts, so that a formatted component passes `tidy check`. A component without such a comment is formatted once.
+- Where: crates/tidy/src/svelte/mod.rs (`Formatter::format`), embed.rs (`with_file`)
+- Parser: svelte
+
+```
+input:    "<p>\n  {ok ? b : (\n    c // or else\n  )}\n</p>\n"
+Prettier: "<p>\n  {ok\n    ? b\n    : c} // or else\n</p>\n"
+tidy:     "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+```
+
+### svelte-fill-width
+
 - Status: approved 2026-12-03
-- Why: Where the plugin's output changes when it is formatted again, tidy formats its output once more and prints that, as `js-stable-output` does for scripts, so that a formatted component passes `tidy check`.
-- Where: crates/tidy/src/svelte/mod.rs (`Formatter::format`)
+- Why: Where text starts with white space, the plugin puts a line first in the fill of its words. A fill alternates content and separator, so every word then sits where a separator belongs, and the fill measures each word one step late: the line goes past the width by up to a word. The next run can wrap the text another way. tidy puts an empty content before that line, so the text wraps at the width, as Prettier's HTML printer wraps it.
+- Where: crates/tidy/src/svelte/doc.rs (`write`)
+- Parser: svelte
+
+```
+input:    "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be\n  reachable using only your keyboard.\n</p>\n"
+Prettier: "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be reachable\n  using only your keyboard.\n</p>\n"
+tidy:     "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be\n  reachable using only your keyboard.\n</p>\n"
+```
+
+### svelte-whitespace-children
+
+- Status: approved 2026-12-03
+- Why: The plugin drops the children of an element that are only white space, unless the element is inline and keeps a space, but it lays the tags out otherwise than for an element without children: the `>` can't break onto its own line. Its output has no children, so the next run lays it out the other way. tidy prints such an element as one without children.
+- Where: crates/tidy/src/svelte/print.rs (`drops_children`, `should_hug`)
 - Parser: svelte
 
 ```
 input:    "<Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\n{:else}\n{/each}\n"
 Prettier: "<Comp.Sub></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n"
 tidy:     "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n"
+```
+
+### svelte-region-end
+
+- Status: proposed
+- Why: When the plugin sorts the parts of a component, an `#endregion` comment right after a script stays with that script. Where another script follows the comment, the plugin also takes it as a leading comment of that script, with the blank line after it, so its own output changes on the next run. tidy leaves an `#endregion` comment with the part before it.
+- Where: crates/tidy/src/svelte/print.rs (`is_region_end_trail`, `remove_and_get_leading_comments`)
+- Parser: svelte
+
+```
+input:    "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n"
+Prettier: "<!-- #region x -->\n<script module>\n  let m;\n</script>\n\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n"
+tidy:     "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n"
 ```
 
 ### svelte-pre-whitespace
