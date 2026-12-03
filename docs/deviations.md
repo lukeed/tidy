@@ -74,7 +74,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [svelte-this-parts](#svelte-this-parts)                                                   | svelte                       | approved 2026-12-03 |
 | [svelte-pattern-defaults](#svelte-pattern-defaults)                                       | svelte                       | approved 2026-12-03 |
 | [svelte-script-regexes](#svelte-script-regexes)                                           | svelte                       | approved 2026-12-03 |
-| [svelte-script-parsing](#svelte-script-parsing)                                           | svelte                       | proposed            |
+| [svelte-script-parsing](#svelte-script-parsing)                                           | svelte                       | approved 2026-12-03 |
 | [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
@@ -963,8 +963,8 @@ tidy:     "<noscript><a href=\"</noscript><script>x()</script>\">t</a></noscript
 
 ### svelte-script-parsing
 
-- Status: proposed
-- Why: tidy parses a script as `babel-ts` with oxc, which accepts `await` in a function that isn't `async`, as TypeScript's parser does, and leaves that error to the type checker. The plugin's Babel rejects it and keeps the script as written. oxc has no `a::b` (the function bind proposal, which Babel reads), so tidy keeps such a script as it is written.
+- Status: approved 2026-12-03
+- Why: tidy parses a script as `babel-ts` with oxc, which accepts `await` in a function that isn't `async`, as TypeScript's parser does, and leaves that error to the type checker. The plugin's Babel rejects it and keeps the script as written. tidy formats the code, and `tsc` or Svelte's compiler reports the error. oxc has no `a::b` (the function bind proposal, which Babel reads), so tidy keeps such a script as it is written.
 - Where: crates/tidy/src/js/template/js.rs (`parse`)
 - Parser: svelte
 
