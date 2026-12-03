@@ -60,6 +60,7 @@
     "onLanguage:properties",
     "onLanguage:sass",
     "onLanguage:scss",
+    "onLanguage:svelte",
     "onLanguage:svg",
     "onLanguage:toml",
     "onLanguage:typescript",

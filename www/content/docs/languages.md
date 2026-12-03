@@ -95,7 +95,7 @@ tidy reads indentation as Dart Sass does, and rejects what Dart Sass rejects the
 
 ## Not formatted
 
-tidy has no plugin system, so this list is the list. Svelte, Java, PHP, F#, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
+tidy has no plugin system, so this list is the list. Java, PHP, F#, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
 
 If that is what you need, Prettier remains the right tool for those files. The two can live in the same repository: point tidy at what it knows, and Prettier at the rest.
 

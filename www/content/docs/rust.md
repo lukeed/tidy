@@ -91,7 +91,7 @@ Each language is its own module, with its own `Options` and `format`:
 let output = tidy::css::format(source, &tidy::css::Options::default(), &mut Verbatim)?;
 ```
 
-The modules are `astro`, `csharp`, `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
+The modules are `astro`, `csharp`, `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `svelte`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
 
 ## Embedded code
 
@@ -112,7 +112,7 @@ let mut embed = |request: tidy::embed::Request<'_>| {
 let output = tidy::format(source, language, &options, None, &mut embed)?;
 ```
 
-tidy asks the hook first. `Request` has the code, its `lang` (`js`, `ts`, `css`, …), its `kind`, its `host` (`vue`, `ng` or `astro`, if any), whether it is an `attribute` value, and where it sits. Returning `None` declines: tidy then formats the piece itself if it knows the language and `format_embedded` is on, and leaves it as written if not.
+tidy asks the hook first. `Request` has the code, its `lang` (`js`, `ts`, `css`, …), its `kind`, its `host` (`vue`, `ng`, `astro` or `svelte`, if any), whether it is an `attribute` value, and where it sits. Returning `None` declines: tidy then formats the piece itself if it knows the language and `format_embedded` is on, and leaves it as written if not.
 
 ## Errors
 
@@ -127,13 +127,15 @@ pub enum Error {
 
 ## Features
 
-| Feature  | Default | What it adds                                                                                                 |
-| -------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `js`     | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.               |
-| `astro`  | on      | `tidy::astro`: Astro components. It turns on `js`.                                                           |
-| `config` | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                        |
-| `walk`   | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back.        |
-| `cli`    | off     | The `tidy` binary. It turns on `js`, `astro`, `config` and `walk`. `cargo binstall tidy` installs its build. |
+| Feature  | Default | What it adds                                                                                                                     |
+| -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `js`     | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.                                   |
+| `astro`  | on      | `tidy::astro`: Astro components. It turns on `js`.                                                                               |
+| `svelte` | on      | `tidy::svelte`: Svelte components. It turns on `js`.                                                                             |
+| `csharp` | on      | `tidy::csharp`: C#, as CSharpier formats it.                                                                                     |
+| `config` | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                                            |
+| `walk`   | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back.                            |
+| `cli`    | off     | The `tidy` binary. It turns on `js`, `astro`, `svelte`, `csharp`, `config` and `walk`. `cargo binstall tidy` installs its build. |
 
 Markup, style sheets, data formats and Markdown are always built in. Turning `js` off makes the crate smaller and much faster to build:
 

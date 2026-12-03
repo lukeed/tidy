@@ -19,21 +19,22 @@ That's what makes matching Prettier possible: the hard part is shared, and each 
 
 Each language needs a tree shaped the way Prettier's printer expects, which usually means porting the parser Prettier uses, not a faster one with a different shape:
 
-| Language               | Parser                                                                   |
-| ---------------------- | ------------------------------------------------------------------------ |
-| JavaScript, TypeScript | oxc, through oxc's formatter and Bun's port                              |
-| HTML, Vue              | angular-html-parser                                                      |
-| Astro                  | its own scanner, which rewrites the template as TSX for oxc              |
-| Handlebars             | the Handlebars parser, simple-html-tokenizer and `@glimmer/syntax`       |
-| CSS, SCSS, Less        | PostCSS, postcss-scss, postcss-less and their value and selector parsers |
-| Sass                   | its own reader, which rewrites the indented syntax as SCSS for the above |
-| YAML                   | the `yaml` package's lexer and CST parser, plus yaml-unist-parser's tree |
-| GraphQL                | graphql-js, through Bun's port                                           |
-| TOML                   | taplo                                                                    |
-| XML                    | `@xml-tools/parser`, rewritten as a hand-written lexer and parser        |
-| Dockerfile             | dprint-plugin-dockerfile                                                 |
-| INI                    | `prettier-plugin-ini`                                                    |
-| Markdown               | its own, following Prettier's handling                                   |
+| Language               | Parser                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| JavaScript, TypeScript | oxc, through oxc's formatter and Bun's port                                    |
+| HTML, Vue              | angular-html-parser                                                            |
+| Astro                  | its own scanner, which rewrites the template as TSX for oxc                    |
+| Svelte                 | Svelte's parser, through Bun's port, which asks oxc where each expression ends |
+| Handlebars             | the Handlebars parser, simple-html-tokenizer and `@glimmer/syntax`             |
+| CSS, SCSS, Less        | PostCSS, postcss-scss, postcss-less and their value and selector parsers       |
+| Sass                   | its own reader, which rewrites the indented syntax as SCSS for the above       |
+| YAML                   | the `yaml` package's lexer and CST parser, plus yaml-unist-parser's tree       |
+| GraphQL                | graphql-js, through Bun's port                                                 |
+| TOML                   | taplo                                                                          |
+| XML                    | `@xml-tools/parser`, rewritten as a hand-written lexer and parser              |
+| Dockerfile             | dprint-plugin-dockerfile                                                       |
+| INI                    | `prettier-plugin-ini`                                                          |
+| Markdown               | its own, following Prettier's handling                                         |
 
 A tree with a different shape produces a different document, and a different document lays out differently. Where a port changes the shape, as XML's hand-written parser does in place of chevrotain's, it's written to reject the same input and produce the same tree.
 

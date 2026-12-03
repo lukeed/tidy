@@ -23,6 +23,7 @@ export const EXTENSIONS: Record<string, string> = {
   properties: "properties",
   sass: "sass",
   scss: "scss",
+  svelte: "svelte",
   svg: "svg",
   toml: "toml",
   typescript: "ts",

@@ -28,6 +28,7 @@ const NAMES: Record<string, string> = {
   rust: "Rust",
   sass: "Sass",
   scss: "SCSS",
+  svelte: "Svelte",
   sh: "Shell",
   toml: "TOML",
   ts: "TypeScript",

@@ -29,6 +29,7 @@ The array keeps its shape. The line after it is formatted as usual.
 | Sass                     | `// prettier-ignore`       |
 | HTML, Vue, XML, Markdown | `<!-- prettier-ignore -->` |
 | Astro                    | `<!-- prettier-ignore -->` |
+| Svelte                   | `<!-- prettier-ignore -->` |
 | YAML                     | `# prettier-ignore`        |
 | GraphQL                  | `# prettier-ignore`        |
 | JSX                      | `{/* prettier-ignore */}`  |
