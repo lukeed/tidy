@@ -1,7 +1,7 @@
 //! Tailwind's `Utilities`: the registry of utilities, and the declarations that each one compiles a candidate to.
 
 mod create;
-mod css;
+pub(crate) mod css;
 mod helpers;
 mod legacy;
 mod masks;

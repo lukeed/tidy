@@ -1,6 +1,6 @@
 //! Tailwind's `Variants`: the registry of variants, their order, and how each one changes a rule.
 
-mod create;
+pub(crate) mod create;
 
 use super::ast::{Node, Rule};
 use super::candidate::{Variant, VariantKind, VariantValue};
