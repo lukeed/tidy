@@ -51,6 +51,8 @@ mod strings;
 #[cfg(feature = "svelte")]
 pub mod svelte;
 mod syntax;
+#[cfg(feature = "tailwind")]
+pub mod tailwind;
 mod text;
 pub mod toml;
 #[cfg(feature = "walk")]
