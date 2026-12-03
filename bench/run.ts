@@ -606,7 +606,10 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
     ...table.map((row) => `  ${row.join("  ")}`),
   );
   console.log(rows.slice(-table.length - 1).join("\n"));
-  let summary = `${files} files, ${megabytes(bytes)}. Each tool checks every file. A time is the mean of ${runs} runs in each order, or ${Math.min(runs, 3)} for Prettier.`;
+  let prettierRuns = means.prettier
+    ? `, or ${Math.min(runs, 3)} for Prettier`
+    : "";
+  let summary = `${files} files, ${megabytes(bytes)}. Each tool checks every file. A time is the mean of ${runs} runs in each order${prettierRuns}.`;
   if (embedded)
     summary +=
       " With embedded code formatted, only tidy, bun fmt, oxfmt and Prettier run, as the other tools can't format it.";
