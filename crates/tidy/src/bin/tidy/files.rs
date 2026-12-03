@@ -219,7 +219,13 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
       Err(error) => Some(Output { value: Err(error), write: None }),
     }
   });
-  if !print(&report, named)? {
+  let printed = print(&report, named)?;
+  if let Some(resolver) = &sources.resolver {
+    for note in resolver.notes() {
+      eprintln!("tidy: {note}");
+    }
+  }
+  if !printed {
     return Ok(ExitCode::from(2));
   }
   // What was staged is what should be committed, so stage the rewrite too.

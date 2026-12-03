@@ -941,6 +941,8 @@ pub struct Resolver {
   /// `tailwindcss` package, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
   tailwinds: Mutex<FxHashMap<PathBuf, Arc<crate::tailwind::Tailwind>>>,
+  /// What the run should say once: the scripts of Tailwind CSS style sheets that tidy doesn't run.
+  notes: Mutex<Vec<String>>,
 }
 
 /// What a resolver knows about a folder.
@@ -975,6 +977,7 @@ impl Default for Resolver {
       listings: Mutex::default(),
       #[cfg(feature = "tailwind")]
       tailwinds: Mutex::default(),
+      notes: Mutex::default(),
     }
   }
 }
@@ -1091,7 +1094,21 @@ impl Resolver {
     };
     let tailwind = Arc::new(tailwind);
     let mut tailwinds = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner);
+    if !tailwinds.contains_key(&key) {
+      let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
+      for script in tailwind.scripts() {
+        notes.push(format!(
+          "{}: `{script}`: tidy runs no JavaScript, so the classes it adds sort first",
+          self.shown(&key).display()
+        ));
+      }
+    }
     Ok(tailwinds.entry(key).or_insert(tailwind).clone())
+  }
+
+  /// What the run should say once, such as the `@plugin`s that tidy doesn't run. Each note is returned once.
+  pub fn notes(&self) -> Vec<String> {
+    std::mem::take(&mut *self.notes.lock().unwrap_or_else(PoisonError::into_inner))
   }
 
   /// The options of text with no path, such as stdin: Prettier's, then the fixed config, if there is one.

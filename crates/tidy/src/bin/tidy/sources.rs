@@ -74,9 +74,13 @@ impl Sources {
       None => source.as_str(),
       Some(language) => {
         let options = self.options(path)?;
-        formatter
+        let output = formatter
           .format(&source, language, &options, name.as_deref(), &mut Verbatim)
-          .map_err(|error| describe(&error, &source, name.as_deref().unwrap_or("stdin")))?
+          .map_err(|error| describe(&error, &source, name.as_deref().unwrap_or("stdin")));
+        for note in self.resolver.iter().flat_map(|it| it.notes()) {
+          eprintln!("tidy: {note}");
+        }
+        output?
       }
     };
     match check {
