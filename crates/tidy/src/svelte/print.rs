@@ -1913,13 +1913,11 @@ impl<'a, 'o> Printer<'a, 'o> {
               .any(|&it| printer.pre_depth > 0 || !printer.is_empty_text(it))
           })
         };
-        // The plugin also drops an empty `{:catch}`, but without one Svelte rethrows the error. And dropping
-        // an empty `{:then a /* b */}` would lose the comment.
+        // The plugin drops an empty `{:then a /* b */}`, which would lose the comment.
         let has_comment = value.is_some_and(|it| it.has_comments);
         let has_non_empty_then = non_empty(self, then).is_some();
         let (pending, then) =
           (non_empty(self, pending), then.filter(|_| has_non_empty_then || has_comment));
-        let has_non_empty_catch = non_empty(self, catch).is_some();
         let print_if =
           |printer: &mut Self, fragment: FragmentId, is_non_empty: bool| match is_non_empty {
             true => printer.print_block_fragment(fragment),
@@ -1940,7 +1938,7 @@ impl<'a, 'o> Printer<'a, 'o> {
           (None, None, Some(catch)) => {
             let pattern = self.expand_node(error);
             block.push(clause(head, " catch", pattern));
-            block.push(print_if(self, catch, has_non_empty_catch));
+            block.push(self.print_block_fragment(catch));
           }
           _ => {
             block.push(clause(head, "", EMPTY));
@@ -1957,7 +1955,7 @@ impl<'a, 'o> Printer<'a, 'o> {
         if let Some(catch) = catch.filter(|_| pending.is_some() || then.is_some()) {
           let pattern = self.expand_node(error);
           block.push(clause(Vec::new(), "{:catch", pattern));
-          block.push(print_if(self, catch, has_non_empty_catch));
+          block.push(self.print_block_fragment(catch));
         }
         block.push(Doc::Token("{/await}"));
         group(block)
