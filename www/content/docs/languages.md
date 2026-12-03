@@ -12,6 +12,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | JavaScript, TypeScript, JSX, TSX             | Prettier                 |
 | HTML, Vue, Handlebars, MJML                  | Prettier                 |
 | Astro                                        | `prettier-plugin-astro`  |
+| Svelte                                       | `prettier-plugin-svelte` |
 | CSS, SCSS, Less                              | Prettier                 |
 | Sass                                         | tidy's SCSS style        |
 | JSON, JSONC, JSON5                           | Prettier                 |
@@ -24,7 +25,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | INI, `.editorconfig`, `.npmrc`, `.gitconfig` | `prettier-plugin-ini`    |
 | C#                                           | CSharpier                |
 
-Five of those are separate plugins in Prettier: Astro, XML, TOML, Dockerfiles and INI. Prettier doesn't format C# or Sass. tidy prints Sass's indented syntax the way it prints SCSS, without braces and semicolons: see [Sass](#sass).
+Six of those are separate plugins in Prettier: Astro, Svelte, XML, TOML, Dockerfiles and INI. Prettier doesn't format C# or Sass. tidy prints Sass's indented syntax the way it prints SCSS, without braces and semicolons: see [Sass](#sass).
 
 ## File names
 
@@ -36,6 +37,7 @@ Walking a folder, tidy picks up:
 | HTML                   | `.html`, `.htm`                                                                                                    |
 | Vue                    | `.vue`                                                                                                             |
 | Astro                  | `.astro`                                                                                                           |
+| Svelte                 | `.svelte`                                                                                                          |
 | Handlebars             | `.hbs`, `.handlebars`                                                                                              |
 | Style sheets           | `.css`, `.scss`, `.sass`, `.less`                                                                                  |
 | JSON                   | `.json`, `.jsonc`, `.json5`, `package.json`, and the rest Prettier formats                                         |
@@ -62,7 +64,7 @@ $ cat config | tidy up --stdin --lang ini
 
 `--lang` takes the name you would put on a code fence, the same names tidy reads from the code blocks of Markdown:
 
-`css`, `scss`, `sass`, `less`, `html`, `vue`, `astro`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`, `cs`.
+`css`, `scss`, `sass`, `less`, `html`, `vue`, `astro`, `svelte`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`, `cs`.
 
 Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars`, `markdown` and `csharp`. So does a file extension, such as `xml`, `svg` or `mts`: tidy takes the language a file with that extension would get.
 

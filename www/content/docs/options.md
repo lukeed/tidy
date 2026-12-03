@@ -59,11 +59,11 @@ These are valid at the top level and inside any language section.
 
 `width`, `indent`, `tabs`, `eol`, `ignore` and `embedded` reach every language. `width` defaults to 120 for Dockerfiles, and `whitespace` to `"strict"` for XML. The rest reach only where the idea applies:
 
-- `whitespace`: HTML, Vue, Handlebars, Astro and XML.
-- `quote`: Handlebars, style sheets, JSON5, YAML and JS.
+- `whitespace`: HTML, Vue, Handlebars, Astro, Svelte and XML.
+- `quote`: Handlebars, style sheets, JSON5, YAML, Svelte and JS.
 - `trailingComma`: SCSS, Sass, JSONC, JSON5, YAML flow collections, TOML arrays and JS.
 - `bracketSpacing`: JSON and JS objects, and YAML flow mappings.
-- `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, Astro, XML and JSX.
+- `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, Astro, Svelte, XML and JSX.
 
 `ignore` names the [ignore directive](/docs/ignore/); `embedded` turns [embedded code](/docs/embedded/) on and off.
 
@@ -216,6 +216,16 @@ Covers JSON, JSONC, JSON5 and `package.json`.
 | `indentBlocks` | boolean                     | `true`  | none, the plugin always indents       |
 
 Unset, `shorthand` keeps each attribute as it is written: `true` writes `name={name}` as `{name}`, and `false` the other way. Set `compress` to your project's `compressHTML`, since it decides which whitespace Astro renders. `indentBlocks: false` starts the content of a top-level `<script>` or `<style>` at the margin, as Vue's does. A `<style lang="sass">` always starts at the margin, in Vue too, since Sass rejects an indented first line.
+
+### `svelte`
+
+| Option           | Type                                           | Default                           | Prettier                     |
+| ---------------- | ---------------------------------------------- | --------------------------------- | ---------------------------- |
+| `sortOrder`      | `"options-scripts-markup-styles"` and the like | `"options-scripts-markup-styles"` | `svelteSortOrder`            |
+| `allowShorthand` | boolean                                        | `true`                            | `svelteAllowShorthand`       |
+| `indentBlocks`   | boolean                                        | `true`                            | `svelteIndentScriptAndStyle` |
+
+`sortOrder` puts `<svelte:options>`, the scripts, the markup and the style sheet in its order, and `"none"` keeps each where it is written. `allowShorthand: false` writes `{name}` as `name={name}`.
 
 ### `sass`
 

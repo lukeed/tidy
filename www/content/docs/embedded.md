@@ -13,6 +13,7 @@ A `<style>` block in an HTML file is CSS. A fenced block in Markdown is whatever
 | ---------------------- | ----------------------------------------------------------- |
 | HTML, Vue              | `<style>`, `<style lang="sass">`, `<script>`, `style=""`    |
 | Astro                  | front matter, `<style>`, `<script>`, expressions            |
+| Svelte                 | `<style>`, `<script>`, expressions                          |
 | Markdown               | fenced code blocks, YAML and TOML front matter              |
 | JavaScript, TypeScript | CSS, GraphQL, HTML and Markdown in tagged template literals |
 | Any front matter       | YAML, TOML                                                  |
