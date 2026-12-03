@@ -68,7 +68,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | proposed            |
 | [svelte-fill-width](#svelte-fill-width)                                                   | svelte                       | approved 2026-12-03 |
 | [svelte-whitespace-children](#svelte-whitespace-children)                                 | svelte                       | approved 2026-12-03 |
-| [svelte-region-end](#svelte-region-end)                                                   | svelte                       | proposed            |
+| [svelte-region-end](#svelte-region-end)                                                   | svelte                       | approved 2026-12-03 |
 | [svelte-pre-whitespace](#svelte-pre-whitespace)                                           | svelte                       | approved 2026-12-03 |
 | [svelte-expression-comments](#svelte-expression-comments)                                 | svelte                       | approved 2026-12-03 |
 | [svelte-pattern-keys](#svelte-pattern-keys)                                               | svelte                       | approved 2026-12-03 |
@@ -884,7 +884,7 @@ tidy:     "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}
 
 ### svelte-region-end
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: When the plugin sorts the parts of a component, an `#endregion` comment right after a script stays with that script. Where another script follows the comment, the plugin also takes it as a leading comment of that script, with the blank line after it, so its own output changes on the next run. tidy leaves an `#endregion` comment with the part before it.
 - Where: crates/tidy/src/svelte/print.rs (`is_region_end_trail`, `remove_and_get_leading_comments`)
 - Parser: svelte
