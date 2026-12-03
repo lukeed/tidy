@@ -25,6 +25,8 @@ The authoritative list is [`docs/credits.md`](https://github.com/lukeed/tidy/blo
 - **[Astro's compiler](https://github.com/withastro/compiler-rs)** and its fork of oxc's parser: the grammar of Astro templates, and how the front matter's fences are found. © Astro contributors.
 - **[prettier-plugin-svelte](https://github.com/sveltejs/prettier-plugin-svelte)** 4.2.0: the printer of Svelte components, through Bun's port. © its contributors.
 - **[Svelte](https://github.com/sveltejs/svelte)** 5.60.0: the parser of Svelte components, through Bun's port. © Svelte Contributors.
+- **[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)** 4.3.5: the parts of its compiler that decide the order of classes, and its style sheets, which tidy bundles. © Tailwind Labs, Inc.
+- **[prettier-plugin-tailwindcss](https://github.com/tailwindlabs/prettier-plugin-tailwindcss)** 0.8.1: which strings hold classes in each language, and how a class list is sorted, partly through Bun's port. © Tailwind Labs Inc.
 - **[prettier-plugin-ini](https://github.com/kddnewton/prettier-plugin-ini)** 1.3.0: the INI parser and printer. © Kevin Newton.
 - **[CSharpier](https://github.com/belav/csharpier)** 1.4.2: the C# printer, its doc printer, its preprocessor symbol sets, and its formatting tests. © Bela VanderVoort.
 - **[Roslyn](https://github.com/dotnet/roslyn)** 5.12.0: the kinds and fields of C#'s syntax nodes, and the decisions of the lexer and parser that tidy's C# parser follows. © .NET Foundation and Contributors.
