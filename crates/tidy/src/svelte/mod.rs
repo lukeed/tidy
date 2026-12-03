@@ -139,23 +139,7 @@ impl Formatter {
     options: &Options,
     embed: &mut dyn Embed,
   ) -> Result<&str, Error> {
-    let mut has_comments =
-      self.component(text, options, embed).map_err(|error| crate::located(error, text, true))?;
-    // A comment in the markup's code can sit elsewhere in the output, and attach to other code when that is formatted
-    // again. As in `js::Formatter::format`, that next output stays.
-    for _ in 0..2 {
-      if !has_comments {
-        break;
-      }
-      let first = std::mem::take(&mut self.output);
-      match self.component(&first, options, embed) {
-        Ok(again) if self.output != first => has_comments = again,
-        _ => {
-          self.output = first;
-          break;
-        }
-      }
-    }
+    self.component(text, options, embed).map_err(|error| crate::located(error, text, true))?;
     Ok(&self.output)
   }
 
@@ -164,7 +148,7 @@ impl Formatter {
     text: &str,
     options: &Options,
     embed: &mut dyn Embed,
-  ) -> Result<bool, Error> {
+  ) -> Result<(), Error> {
     let (bom, without_bom) = crate::without_bom(text);
     let normalized = crate::strings::lf(without_bom.as_bytes());
     let normalized = std::str::from_utf8(&normalized)
@@ -203,14 +187,7 @@ impl Formatter {
       return Err(in_file(SyntaxError(Message::NeedsEmbeddedFormatting, 0)));
     }
     let stack = Stack::new();
-    let has_comments = std::cell::Cell::new(false);
-    let settings = code::CodeSettings {
-      options,
-      scripts: &scripts,
-      is_typescript,
-      stack: &stack,
-      has_comments: &has_comments,
-    };
+    let settings = code::CodeSettings { options, scripts: &scripts, is_typescript, stack: &stack };
     let context = JsFormatContext::without_file(host.clone(), &crate::js::comments::NO_COMMENTS);
     let allocator = &mut self.allocator;
     let root = crate::js::ir::run::write_with(context, text, &mut self.scratch, |f| {
@@ -238,7 +215,7 @@ impl Formatter {
       self.output = self.output.replace('\n', options.eol.text());
     }
     crate::with_bom(bom, &mut self.output);
-    Ok(has_comments.get())
+    Ok(())
   }
 }
 

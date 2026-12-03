@@ -6,6 +6,7 @@ mod js;
 pub(crate) use js::Embedded;
 #[cfg(feature = "svelte")]
 pub(crate) use js::{
-  EXPRESSION_JSX, EXPRESSION_TS, EXPRESSION_TSX, SourceType, Syntax, expression_of, parse, paths_of,
+  SVELTE_EXPRESSION_JSX, SVELTE_EXPRESSION_TS, SVELTE_EXPRESSION_TSX, SVELTE_HEAD_JSX,
+  SVELTE_HEAD_TS, SVELTE_HEAD_TSX, SourceType, Syntax, expression_of, parse, paths_of,
 };
 pub(crate) use js::{format, format_for, formats, sorted_script};

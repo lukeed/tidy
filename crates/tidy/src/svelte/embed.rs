@@ -39,7 +39,7 @@ pub(crate) type Write<'w> = &'w mut dyn for<'b> FnMut(&'b File<'b>, &mut Formatt
 /// nothing written, if `code` doesn't parse.
 pub(crate) fn with_file(
   f: &mut Formatter<'_>,
-  (allocator, has_comments): (&mut Allocator, &std::cell::Cell<bool>),
+  allocator: &mut Allocator,
   code: &[u8],
   paths: &[&[u8]],
   in_html: InHtml,
@@ -62,7 +62,6 @@ pub(crate) fn with_file(
       let file = &file;
       let comments = comments::for_file(file, &options);
       let context = JsFormatContext::new(file, options.clone(), comments);
-      has_comments.set(has_comments.get() || file.comment_count() > 0);
       return match file.comment_count() {
         0 => f.write_embedded(context, file.text(), |f| write(file, f)),
         // Prettier's `ensureAllCommentsPrinted`. It throws, so the code is left as written.

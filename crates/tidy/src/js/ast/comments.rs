@@ -108,8 +108,11 @@ impl<'a> File<'a> {
       // A comment after an expression, inside the parentheses around it, is printed after them, and the next
       // formatting finds it there. So its nodes are those there, where the output is stable.
       let (mut next, mut at) = (next, span.end);
+      // In a Svelte expression, where only parentheses close after a comment, the next formatting finds it after the
+      // whole expression.
+      let is_last = self.path.starts_with(b"\0svelte") && self.closes_only(span.end, b")");
       while following == NONE
-        && !newline_before
+        && (!newline_before || is_last)
         && preceding != NONE
         && let Some(Node::Expr(e)) = Node::of(self, preceding)
         && let Some(paren) = e
@@ -117,11 +120,22 @@ impl<'a> File<'a> {
           .find(|paren| paren.start < span.start && span.end <= paren.end && at < paren.end)
         // The parentheses around an expression of a template aren't in its source.
         && !(paren.start == 0 && self.path.first() == Some(&0))
-        && !keeps_comments_in_parentheses(self, e.id, comment.is_line())
+        && (is_last || !keeps_comments_in_parentheses(self, e.id, comment.is_line()))
       {
         let after = Span::new(paren.end, paren.end + 1);
         (next, at) = (self.token_after(paren.end), paren.end);
         (enclosing, preceding, following) = self.surrounding(after, typescript, &mut sorted);
+      }
+      // A block head of Svelte loses its line breaks, so a block comment on its own line there is printed after the
+      // brackets that close after it, and so after the whole expression.
+      if self.path.starts_with(b"\0svelte-head.")
+        && comment.is_block()
+        && newline_before
+        && self.closes_only(span.end, b")]")
+      {
+        next = self.text.len() as u32 - 1;
+        (enclosing, preceding, following) =
+          self.surrounding(Span::new(next, next + 1), typescript, &mut sorted);
       }
       let mut record = Record {
         span,
@@ -196,6 +210,18 @@ impl<'a> File<'a> {
   }
 
   /// The start of the token after `at`.
+  /// True if only white space, comments and the `brackets` follow `at`.
+  fn closes_only(&self, mut at: u32, brackets: &[u8]) -> bool {
+    loop {
+      at = self.token_after(at);
+      match self.text.as_bytes().get(at as usize) {
+        None => return true,
+        Some(it) if brackets.contains(it) => at += 1,
+        Some(_) => return false,
+      }
+    }
+  }
+
   fn token_after(&self, mut at: u32) -> u32 {
     let (text, comments) = (self.text.as_bytes(), &self.program.comments);
     loop {

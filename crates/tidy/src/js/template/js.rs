@@ -38,8 +38,20 @@ pub(crate) enum SourceType {
 /// The name of a file whose text is `(`, an expression and `)`. See `needs_parentheses`.
 pub(crate) const EXPRESSION_JSX: &[u8] = b"\0.jsx";
 pub(crate) const EXPRESSION_TS: &[u8] = b"\0.ts";
+/// The same, for an expression of a Svelte component. See `File::decorate`.
 #[cfg(feature = "svelte")]
-pub(crate) const EXPRESSION_TSX: &[u8] = b"\0.tsx";
+pub(crate) const SVELTE_EXPRESSION_JSX: &[u8] = b"\0svelte.jsx";
+#[cfg(feature = "svelte")]
+pub(crate) const SVELTE_EXPRESSION_TS: &[u8] = b"\0svelte.ts";
+#[cfg(feature = "svelte")]
+pub(crate) const SVELTE_EXPRESSION_TSX: &[u8] = b"\0svelte.tsx";
+/// The same, for the head of a Svelte block, which is printed without its line breaks.
+#[cfg(feature = "svelte")]
+pub(crate) const SVELTE_HEAD_JSX: &[u8] = b"\0svelte-head.jsx";
+#[cfg(feature = "svelte")]
+pub(crate) const SVELTE_HEAD_TS: &[u8] = b"\0svelte-head.ts";
+#[cfg(feature = "svelte")]
+pub(crate) const SVELTE_HEAD_TSX: &[u8] = b"\0svelte-head.tsx";
 
 /// The part that `printHtmlBinding` prints of a program that's a single declaration.
 #[derive(Copy, Clone, PartialEq, Eq)]

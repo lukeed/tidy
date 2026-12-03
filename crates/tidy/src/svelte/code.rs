@@ -11,14 +11,15 @@ use crate::js::parentheses::expression::needs_parentheses;
 use crate::js::print::function::{FormatFunctionOptions, write_function};
 use crate::js::print::parameters::should_hug_function_parameters;
 use crate::js::template::{
-  EXPRESSION_JSX, EXPRESSION_TS, EXPRESSION_TSX, Embedded, Syntax, expression_of, paths_of,
+  Embedded, SVELTE_EXPRESSION_JSX, SVELTE_EXPRESSION_TS, SVELTE_EXPRESSION_TSX, SVELTE_HEAD_JSX,
+  SVELTE_HEAD_TS, SVELTE_HEAD_TSX, Syntax, expression_of, paths_of,
 };
 use crate::js::write;
 use crate::stack::Stack;
 use crate::strings;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
-use std::cell::{Cell, OnceCell};
+use std::cell::OnceCell;
 use std::cmp::Reverse;
 
 use super::writer::Writer;
@@ -31,8 +32,6 @@ pub(crate) struct CodeSettings<'o> {
   /// `_svelte_ts`
   pub(crate) is_typescript: bool,
   pub(crate) stack: &'o Stack,
-  /// Set when the markup has code with comments, which can sit elsewhere when the output is formatted again.
-  pub(crate) has_comments: &'o Cell<bool>,
 }
 
 /// True if `e`'s printed form starts with something that Svelte reads differently right after `brace`:
@@ -117,7 +116,7 @@ fn can_end_with_assertion(mut e: Expr<'_>) -> bool {
 /// written.
 fn write_js_expression(
   f: &mut Formatter<'_>,
-  parsing: (&mut Allocator, &Cell<bool>),
+  allocator: &mut Allocator,
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
@@ -128,10 +127,12 @@ fn write_js_expression(
   let mut ends_with_line_comment = false;
   let wrapped = [b"(", &js.text[..], b"\n)"].concat();
   let paths: &[&[u8]] = match is_typescript {
-    true => &[EXPRESSION_TSX, EXPRESSION_TS],
-    false => &[EXPRESSION_JSX],
+    true if js.is_on_one_line => &[SVELTE_HEAD_TSX, SVELTE_HEAD_TS],
+    true => &[SVELTE_EXPRESSION_TSX, SVELTE_EXPRESSION_TS],
+    false if js.is_on_one_line => &[SVELTE_HEAD_JSX],
+    false => &[SVELTE_EXPRESSION_JSX],
   };
-  let is_written = with_file(f, parsing, &wrapped, paths, in_html, &mut |file, f| {
+  let is_written = with_file(f, allocator, &wrapped, paths, in_html, &mut |file, f| {
     let Some(e) = expression_of(file) else {
       return false;
     };
@@ -144,9 +145,13 @@ fn write_js_expression(
     {
       return false;
     }
-    // A comment on its own line is also printed at the end of a line, and so is every comment after it.
+    // A comment on its own line is also printed at the end of a line, and so is every comment after it. A comment
+    // that ends parentheses inside the expression is printed after it too: `{a ? b : (c // d\n)}`.
+    let trailing = f.comments().of_node(e.as_chain_element()).trailing;
     ends_with_line_comment = (comments.iter())
-      .filter(|it| it.span().start >= e.span().end)
+      .filter(|it| {
+        it.span().start >= e.span().end || trailing.iter().any(|t| t.span() == it.span())
+      })
       .any(|it| it.is_line() || it.has_newline_before());
     let is_in_parentheses = (js.follows).is_some_and(|brace| starts_like_a_tag(e, brace, f));
     let content = format_with(|f| {
@@ -182,14 +187,14 @@ fn write_js_expression(
 /// Same as `write_js_expression`, for `forceIntoFunction(text)`, where `text` is a name and parameters.
 fn write_js_function(
   f: &mut Formatter<'_>,
-  parsing: (&mut Allocator, &Cell<bool>),
+  allocator: &mut Allocator,
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
 ) -> bool {
   let program = [b"function ", &js.text[..], b" {}"].concat();
   let paths = paths_of(syntax_of(is_typescript), &String::from_utf8_lossy(&program));
-  with_file(f, parsing, &program, paths, in_html, &mut |file, f| {
+  with_file(f, allocator, &program, paths, in_html, &mut |file, f| {
     let Some(StmtKind::Fn(function)) = file.body().iter().next().map(|it| it.kind()) else {
       return false;
     };
@@ -283,13 +288,13 @@ fn write_js_function(
 /// Same as `write_js_expression`, for a statement, which is printed without its `;`.
 fn write_js_statement(
   f: &mut Formatter<'_>,
-  parsing: (&mut Allocator, &Cell<bool>),
+  allocator: &mut Allocator,
   js: &Js<'_>,
   in_html: InHtml,
   is_typescript: bool,
 ) -> bool {
   let paths = paths_of(syntax_of(is_typescript), &String::from_utf8_lossy(&js.text));
-  with_file(f, parsing, &js.text, paths, in_html, &mut |file, f| {
+  with_file(f, allocator, &js.text, paths, in_html, &mut |file, f| {
     let Some(statement) = file.body().iter().next() else {
       return false;
     };
@@ -317,7 +322,7 @@ fn write_js(
   allocator: &mut Allocator,
   settings: &CodeSettings<'_>,
 ) {
-  let (is_typescript, has_comments) = (settings.is_typescript, settings.has_comments);
+  let is_typescript = settings.is_typescript;
   let in_html = InHtml {
     root: match js.kind {
       JsKind::Statement => HtmlRoot::SvelteStatement,
@@ -328,14 +333,12 @@ fn write_js(
     ..InHtml::default()
   };
   let ends_with_line_comment = out.foreign(|f| match js.kind {
-    JsKind::Expression => {
-      write_js_expression(f, (allocator, has_comments), js, in_html, is_typescript)
-    }
+    JsKind::Expression => write_js_expression(f, allocator, js, in_html, is_typescript),
     JsKind::Function => {
-      write_js_function(f, (allocator, has_comments), js, in_html, is_typescript).then_some(false)
+      write_js_function(f, allocator, js, in_html, is_typescript).then_some(false)
     }
     JsKind::Statement => {
-      write_js_statement(f, (allocator, has_comments), js, in_html, is_typescript).then_some(false)
+      write_js_statement(f, allocator, js, in_html, is_typescript).then_some(false)
     }
   });
   match ends_with_line_comment {

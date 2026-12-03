@@ -253,3 +253,16 @@ fn keeps_a_region_end_with_the_script_before_it() {
   let sorted = "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n\n<p>a</p>\n";
   assert_eq!(svelte(sorted), sorted);
 }
+
+#[test]
+fn keeps_a_comment_in_brackets_of_an_expression() {
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  for stable in [
+    "{a(\n  c, // or else\n)}\n",
+    "{a(\n  c,\n  /* or else */\n)}\n",
+    "{[\n  a,\n  b, // c\n]}\n",
+    "{#if test(\n  b, // c\n)}\n  <p>y</p>\n{/if}\n",
+  ] {
+    assert_eq!(svelte(stable), stable);
+  }
+}
