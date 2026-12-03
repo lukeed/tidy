@@ -429,7 +429,7 @@ let commands = (dir: string): Record<string, string> => ({
   prettier: `${prettier} --check ${dir} ${off} --log-level silent ${pluginsFor(dir)}`,
   csharpier: `csharpier check ${dir}`,
   "dotnet format": `dotnet format whitespace ${dir} --folder --verify-no-changes`,
-  "sass-formatter": `find ${dir} -name '*.sass' -print0 | xargs -0 node ${root}/node_modules/sass-formatter/dist/cli.js --check`,
+  "sass-formatter": `bun ${root}/bench/sass-formatter.ts ${dir}`,
 });
 
 /** The commands of the tools that can also format embedded code, formatting it. */
