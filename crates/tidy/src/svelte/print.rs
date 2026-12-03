@@ -340,6 +340,8 @@ pub(crate) struct Printer<'a, 'o> {
   ignore_range: bool,
   /// Number of enclosing nodes that make `isPreTagContent` true.
   pre_depth: u32,
+  /// `<svelte:options preserveWhitespace>`: Svelte keeps the white space at the edges of elements.
+  preserves_white_space: bool,
   /// The same for `isInsideQuotedAttribute`.
   quoted_depth: u32,
   stack: &'o Stack,
@@ -361,6 +363,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     expand: &'o mut dyn FnMut(&[u8]) -> Vec<u8>,
     stack: &'o Stack,
   ) -> Self {
+    let preserves_white_space = preserves_white_space(&tree, text);
     Printer {
       tree,
       text,
@@ -370,6 +373,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       ignore_next: false,
       ignore_range: false,
       pre_depth: 0,
+      preserves_white_space,
       quoted_depth: 0,
       stack,
       comments: Default::default(),
@@ -596,6 +600,15 @@ impl<'a, 'o> Printer<'a, 'o> {
     )
   }
 
+  /// `canIgnoreElementEdgeWhitespace`: Svelte trims the white space at an element's edges but in `<pre>` and
+  /// `<textarea>`, in a `<title>` in `<svelte:head>`, and with `preserveWhitespace`.
+  fn can_ignore_edge_white_space(&self, element: &Element<'a>) -> bool {
+    self.options.html_whitespace_sensitivity != HtmlWhitespaceSensitivity::Strict
+      && !self.preserves_white_space
+      && element.kind != ElementKind::TitleElement
+      && self.pre_depth == 0
+  }
+
   /// `shouldHugStart`, `shouldHugEnd`
   fn should_hug(&self, id: Id, is_supported_language: bool, is_start: bool) -> bool {
     let Some(element) = self.element(id) else {
@@ -615,7 +628,9 @@ impl<'a, 'o> Printer<'a, 'o> {
     let Some(&child) = child else {
       return true;
     };
-    if self.options.html_whitespace_sensitivity == HtmlWhitespaceSensitivity::Ignore {
+    if self.options.html_whitespace_sensitivity == HtmlWhitespaceSensitivity::Ignore
+      || self.can_ignore_edge_white_space(element)
+    {
       return false;
     }
     match is_start {
@@ -1632,7 +1647,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let mut parts = opening(
       self.line_before_end_of_tag(
         id,
-        match (hugs_start && !is_empty) || bracket_same_line || is_pre {
+        match (hugs_start && !is_empty) || bracket_same_line || is_pre || in_tag.is_empty() {
           true => EMPTY,
           false => dedent(Doc::Softline),
         },
@@ -1679,13 +1694,13 @@ impl<'a, 'o> Printer<'a, 'o> {
         {
           (separator_start, separator_end) = (Doc::Hardline, Doc::Hardline);
           did_set_end_separator = true;
-        } else if is_inline {
+        } else if is_inline && self.text_starts_with_white_space(first) {
           separator_start = Doc::Line;
         }
         self.trim_text_left(first);
       }
       if !hugs_end && let Some(last) = last.filter(|&it| self.raw(it).is_some()) {
-        if is_inline && !did_set_end_separator {
+        if is_inline && !did_set_end_separator && self.text_ends_with_white_space(last) {
           separator_end = Doc::Line;
         }
         self.trim_text_right(last);
@@ -2295,6 +2310,18 @@ impl<'a, 'o> Printer<'a, 'o> {
     }
     group(joined)
   }
+}
+
+/// `root.options.preserveWhitespace`: `<svelte:options preserveWhitespace>` or `preserveWhitespace={true}`.
+fn preserves_white_space(tree: &Tree<'_>, text: &[u8]) -> bool {
+  let Some(Kind::Element(options)) = tree.options.map(|it| &tree[it].kind) else { return false };
+  options.attributes.iter().any(|&it| match &tree[it].kind {
+    Kind::Attribute { name: b"preserveWhitespace", value: Value::True } => true,
+    Kind::Attribute { name: b"preserveWhitespace", value: Value::Tag(tag) } => {
+      matches!(tree[*tag].kind, Kind::ExpressionTag(it) if it.span.of(text) == b"true")
+    }
+    _ => false,
+  })
 }
 
 /// `/#\s*endregion\b/i.test(data)`
