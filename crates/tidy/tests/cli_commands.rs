@@ -42,9 +42,10 @@ fn stderr(output: &Output) -> String {
 }
 
 /// The names the help lists for `--lang`: those of code fences, and extensions.
-const LANGUAGES: [&str; 24] = [
+const LANGUAGES: [&str; 25] = [
   "css",
   "scss",
+  "sass",
   "less",
   "html",
   "vue",
@@ -140,6 +141,7 @@ fn reports_errors_where_they_are_whatever_the_line_breaks() {
     ("graphql", "query {\n  a\n  b(\n}\n", "4:1"),
     ("json", "{\n  \"a\": 1,\n  \"b\": ]\n}\n", "3:8"),
     ("css", "a {\n  color: red;\n}\n}\n", "4:1"),
+    ("sass", "a\n  b: c\n\n d: e\n", "4:2"),
     ("html", "<div>\n<p>\n</span </div>\n", "3:8"),
     ("xml", "<a>\n<b>\n</c>\n", "4:1"),
     ("toml", "a = 1\nb = 2\nc = = 3\n", "3:5"),

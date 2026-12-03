@@ -4,6 +4,7 @@
 export type Lang =
   | "css"
   | "scss"
+  | "sass"
   | "less"
   | "html"
   | "vue"

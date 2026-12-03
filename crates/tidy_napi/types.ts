@@ -24,6 +24,7 @@ let named = new Map<string, Property>();
 let langs = [
   "css",
   "scss",
+  "sass",
   "less",
   "html",
   "vue",

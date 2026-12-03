@@ -13,6 +13,7 @@ describe("format", () => {
       ["a.json", '{"a":1,"b":[1,2]}', '{ "a": 1, "b": [1, 2] }\n'],
       ["a.css", "a{color:red}", "a {\n  color: red;\n}\n"],
       ["a.scss", "a{b{c:d}}", "a {\n  b {\n    c: d;\n  }\n}\n"],
+      ["a.sass", "a\n    b:   c", "a\n  b: c\n"],
       ["a.less", "@a:1;a{b:@a}", "@a: 1;\na {\n  b: @a;\n}\n"],
       ["a.html", "<div  ><p>hi</p></div>", "<div><p>hi</p></div>\n"],
       [
