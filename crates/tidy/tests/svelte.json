@@ -2,7 +2,8 @@
   {
     "name": "elements, text and attributes",
     "input": "<div   class=\"a  b\"   id=x data-y='z'>some   text <b>bold</b>, <i>italic</i>\nand more text that goes on and on until the line is longer than eighty characters wide</div>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\"><br><input disabled value=\"{a}{b}\">\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\"\n>y</a\n>\n",
-    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\">\n  some text <b>bold</b>, <i>italic</i>\n  and more text that goes on and on until the line is longer than eighty characters\n  wide\n</div>\n<p>a</p>\n<p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\" /><br /><input disabled value=\"{a}{b}\" />\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n"
+    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\">\n  some text <b>bold</b>, <i>italic</i>\n  and more text that goes on and on until the line is longer than eighty characters\n  wide\n</div>\n<p>a</p>\n<p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\" /><br /><input disabled value=\"{a}{b}\" />\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n",
+    "respaced": true
   },
   {
     "name": "scripts, style sheet and options in any order",
@@ -13,7 +14,7 @@
     "name": "comments stay with the script that follows",
     "input": "<p>a</p>\n<!-- about the script -->\n<script>let a</script>\n<!-- about the style sheet -->\n\n<style>a{b:c}</style>\n<!-- #region x -->\n<script module>let m</script>\n<!-- #endregion -->\n",
     "output": "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n\n<p>a</p>\n\n<!-- about the style sheet -->\n\n<style>\n  a {\n    b: c;\n  }\n</style>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "if blocks",
@@ -59,13 +60,13 @@
     "name": "white space between inline elements",
     "input": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button>\n  x\n</button>\n<div> text at the end</div> text behind a block\n",
     "output": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p>leading and trailing</p>\n<a> </a><span> </span>\n<button> x </button>\n<div>text at the end</div>\n text behind a block\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "a text that starts with a blank is filled in another way",
     "input": "<p>This <code>p</code> and the <code>slot</code> below are direct children of the root element.</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
     "output": "<p>\n  This <code>p</code> and the <code>slot</code> below are direct children of the root\n  element.\n</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m},\n  n: {n}, o: {o}\n</div>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "pre and textarea",
@@ -292,7 +293,7 @@
     },
     "input": "<p>a</p>\n<!-- about the script -->\n<script>let a</script>\n<!-- about the style sheet -->\n\n<style>a{b:c}</style>\n<!-- #region x -->\n<script module>let m</script>\n<!-- #endregion -->\n",
     "output": "<!-- #region x -->\n<script module>\nlet m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\nlet a;\n</script>\n\n<p>a</p>\n\n<!-- about the style sheet -->\n\n<style>\na {\n\tb: c;\n}\n</style>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "if blocks",
@@ -392,7 +393,7 @@
     },
     "input": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button>\n  x\n</button>\n<div> text at the end</div> text behind a block\n",
     "output": "<p>\n\ta <b>b</b>\n\tc\n\t<i>d</i>\n\te\n\t<u>f</u>\n\t g\n</p>\n<p>\n\t<b>a</b>\n\t<b>b</b>\n</p>\n<p>leading and trailing</p>\n<a></a>\n<span></span>\n<button>x</button>\n<div>text at the end</div>\n text behind a block\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "a text that starts with a blank is filled in another way",
@@ -404,7 +405,7 @@
     },
     "input": "<p>This <code>p</code> and the <code>slot</code> below are direct children of the root element.</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
     "output": "<p>\n\tThis <code>p</code>\n\tand the\n\t<code>slot</code>\n\t below are direct children of the root element.\n</p>\n<div>\n\tx: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "pre and textarea",
@@ -680,7 +681,8 @@
       "svelteAllowShorthand": false
     },
     "input": "<div   class=\"a  b\"   id=x data-y='z'>some   text <b>bold</b>, <i>italic</i>\nand more text that goes on and on until the line is longer than eighty characters wide</div>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\"><br><input disabled value=\"{a}{b}\">\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\"\n>y</a\n>\n",
-    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\"\n  >some text <b>bold</b>, <i>italic</i>\n  and more text that goes on and on until\n  the line is longer than eighty characters\n  wide</div\n>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span>\n<span>c</span>\n<img src=\"a.png\" alt=\"\" /><br /><input\n  disabled\n  value=\"{a}{b}\"\n/>\n<Comp a={1} b=\"two\" c={c} {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n"
+    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\"\n  >some text <b>bold</b>, <i>italic</i>\n  and more text that goes on and on until\n  the line is longer than eighty characters\n  wide</div\n>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span>\n<span>c</span>\n<img src=\"a.png\" alt=\"\" /><br /><input\n  disabled\n  value=\"{a}{b}\"\n/>\n<Comp a={1} b=\"two\" c={c} {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n",
+    "respaced": true
   },
   {
     "name": "scripts, style sheet and options in any order",
@@ -705,7 +707,7 @@
     },
     "input": "<p>a</p>\n<!-- about the script -->\n<script>let a</script>\n<!-- about the style sheet -->\n\n<style>a{b:c}</style>\n<!-- #region x -->\n<script module>let m</script>\n<!-- #endregion -->\n",
     "output": "<!-- #region x -->\n<script module>\n  let m\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a\n</script>\n\n<p>a</p>\n\n<!-- about the style sheet -->\n\n<style>\n  a {\n    b: c;\n  }\n</style>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "if blocks",
@@ -814,7 +816,7 @@
     },
     "input": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button>\n  x\n</button>\n<div> text at the end</div> text behind a block\n",
     "output": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button> x </button>\n<div> text at the end</div> text behind a\nblock\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "a text that starts with a blank is filled in another way",
@@ -827,7 +829,7 @@
     },
     "input": "<p>This <code>p</code> and the <code>slot</code> below are direct children of the root element.</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
     "output": "<p\n  >This <code>p</code> and the\n  <code>slot</code> below are direct children\n  of the root element.</p\n>\n<div>\n  x: {x}, list_two_a: {list_two_a},\n  list_two_b: {list_two_b}, y: {y}, l: {l},\n  m: {m}, n: {n}, o: {o}\n</div>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "pre and textarea",
@@ -1126,7 +1128,8 @@
       "svelteSortOrder": "none"
     },
     "input": "<div   class=\"a  b\"   id=x data-y='z'>some   text <b>bold</b>, <i>italic</i>\nand more text that goes on and on until the line is longer than eighty characters wide</div>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\"><br><input disabled value=\"{a}{b}\">\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\"\n>y</a\n>\n",
-    "output": "<div\n    class=\"a b\"\n    id=\"x\"\n    data-y=\"z\">\n    some text <b>bold</b>, <i>italic</i>\n    and more text that goes on and on until the line is longer than eighty characters\n    wide\n</div>\n<p>a</p>\n<p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img\n    src=\"a.png\"\n    alt=\"\" /><br /><input\n    disabled\n    value=\"{a}{b}\" />\n<Comp\n    a={1}\n    b=\"two\"\n    {c}\n    {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n"
+    "output": "<div\n    class=\"a b\"\n    id=\"x\"\n    data-y=\"z\">\n    some text <b>bold</b>, <i>italic</i>\n    and more text that goes on and on until the line is longer than eighty characters\n    wide\n</div>\n<p>a</p>\n<p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img\n    src=\"a.png\"\n    alt=\"\" /><br /><input\n    disabled\n    value=\"{a}{b}\" />\n<Comp\n    a={1}\n    b=\"two\"\n    {c}\n    {...rest} />\n<Comp></Comp>\n<a href=\"x\">y</a>\n",
+    "respaced": true
   },
   {
     "name": "scripts, style sheet and options in any order",
@@ -1248,7 +1251,7 @@
     },
     "input": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button>\n  x\n</button>\n<div> text at the end</div> text behind a block\n",
     "output": "<p>\n    a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p>leading and trailing</p>\n<a> </a><span> </span>\n<button> x </button>\n<div>text at the end</div>\n text behind a block\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "a text that starts with a blank is filled in another way",
@@ -1260,7 +1263,7 @@
     },
     "input": "<p>This <code>p</code> and the <code>slot</code> below are direct children of the root element.</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
     "output": "<p>\n    This <code>p</code> and the <code>slot</code> below are direct children of the\n    root element.\n</p>\n<div>\n    x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l},\n    m: {m}, n: {n}, o: {o}\n</div>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "pre and textarea",
@@ -1511,7 +1514,8 @@
       "endOfLine": "crlf"
     },
     "input": "<div   class=\"a  b\"   id=x data-y='z'>some   text <b>bold</b>, <i>italic</i>\nand more text that goes on and on until the line is longer than eighty characters wide</div>\n<p>a</p><p>b</p>\n<span>a</span><span>b</span> <span>c</span>\n<img src=\"a.png\" alt=\"\"><br><input disabled value=\"{a}{b}\">\n<Comp a={1} b=\"two\" {c} {...rest} />\n<Comp></Comp>\n<a href=\"x\"\n>y</a\n>\n",
-    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\">\r\n  some text <b>bold</b>, <i>italic</i>\r\n  and more text that goes on and on until the line is longer than eighty characters\r\n  wide\r\n</div>\r\n<p>a</p>\r\n<p>b</p>\r\n<span>a</span><span>b</span> <span>c</span>\r\n<img src=\"a.png\" alt=\"\" /><br /><input disabled value=\"{a}{b}\" />\r\n<Comp a={1} b=\"two\" {c} {...rest} />\r\n<Comp></Comp>\r\n<a href=\"x\">y</a>\r\n"
+    "output": "<div class=\"a b\" id=\"x\" data-y=\"z\">\r\n  some text <b>bold</b>, <i>italic</i>\r\n  and more text that goes on and on until the line is longer than eighty characters\r\n  wide\r\n</div>\r\n<p>a</p>\r\n<p>b</p>\r\n<span>a</span><span>b</span> <span>c</span>\r\n<img src=\"a.png\" alt=\"\" /><br /><input disabled value=\"{a}{b}\" />\r\n<Comp a={1} b=\"two\" {c} {...rest} />\r\n<Comp></Comp>\r\n<a href=\"x\">y</a>\r\n",
+    "respaced": true
   },
   {
     "name": "scripts, style sheet and options in any order",
@@ -1530,7 +1534,7 @@
     },
     "input": "<p>a</p>\n<!-- about the script -->\n<script>let a</script>\n<!-- about the style sheet -->\n\n<style>a{b:c}</style>\n<!-- #region x -->\n<script module>let m</script>\n<!-- #endregion -->\n",
     "output": "<!-- about the style sheet -->\r\n\r\n<style>\r\n  a {\r\n    b: c;\r\n  }\r\n</style>\r\n\r\n<p>a</p>\r\n\r\n<!-- #region x -->\r\n<script module>\r\n  let m;\r\n</script>\r\n<!-- #endregion -->\r\n\r\n<!-- about the script -->\r\n<script>\r\n  let a;\r\n</script>\r\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "if blocks",
@@ -1612,7 +1616,7 @@
     },
     "input": "<p>\n  a <b>b</b> c<i>d</i>e <u> f </u> g\n</p>\n<p><b>a</b> <b>b</b></p>\n<p> leading and trailing </p>\n<a> </a><span> </span>\n<button>\n  x\n</button>\n<div> text at the end</div> text behind a block\n",
     "output": "<p>\r\n  a <b>b</b> c<i>d</i>e <u> f </u> g\r\n</p>\r\n<p><b>a</b> <b>b</b></p>\r\n<p>leading and trailing</p>\r\n<a> </a><span> </span>\r\n<button> x </button>\r\n<div>text at the end</div>\r\n text behind a block\r\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "a text that starts with a blank is filled in another way",
@@ -1622,7 +1626,7 @@
     },
     "input": "<p>This <code>p</code> and the <code>slot</code> below are direct children of the root element.</p>\n<div>\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m}, n: {n}, o: {o}\n</div>\n",
     "output": "<p>\r\n  This <code>p</code> and the <code>slot</code> below are direct children of the root\r\n  element.\r\n</p>\r\n<div>\r\n  x: {x}, list_two_a: {list_two_a}, list_two_b: {list_two_b}, y: {y}, l: {l}, m: {m},\r\n  n: {n}, o: {o}\r\n</div>\r\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "pre and textarea",
@@ -2018,7 +2022,8 @@
   {
     "name": "generated gen2 2889",
     "input": " <!-- c -->  {() => a}\nlonger-word  text  words  and  longer-word  and  &amp;  some     é  words  there  x.  &amp;  here  é  some  here  text  some  there     longer-word  text  and  and     a  a  longer-word\n",
-    "output": "<!-- c -->\n{() => a}\nlonger-word text words and longer-word and &amp; some   é words there x. &amp; here\né some here text some there   longer-word text and and   a a longer-word\n"
+    "output": "<!-- c -->\n{() => a}\nlonger-word text words and longer-word and &amp; some   é words there x. &amp; here\né some here text some there   longer-word text and and   a a longer-word\n",
+    "respaced": true
   },
   {
     "name": "generated gen 5737",
@@ -2033,7 +2038,8 @@
   {
     "name": "generated gen2 2767",
     "input": "<script lang=\"ts\">\n  let a: number = 1\n  type B = { c: string }\n</script><b\n  {@attach a + b} animate:flip>\n  here there   bb\n  </b> {() => a} there  here  longer-word     and  there        here  there  1  here  x.  bb  words  words  longer-word  bb  bb  and  and  words  a  and  bb  x.  &amp;",
-    "output": "<script lang=\"ts\">\n  let a: number = 1;\n  type B = { c: string };\n</script>\n\n<b {@attach a + b} animate:flip> here there   bb </b>\n{() => a} there here longer-word   and there     here there 1 here x. bb words words\nlonger-word bb bb and and words a and bb x. &amp;\n"
+    "output": "<script lang=\"ts\">\n  let a: number = 1;\n  type B = { c: string };\n</script>\n\n<b {@attach a + b} animate:flip> here there   bb </b>\n{() => a} there here longer-word   and there     here there 1 here x. bb words words\nlonger-word bb bb and and words a and bb x. &amp;\n",
+    "respaced": true
   },
   {
     "name": "generated gen2 543",
@@ -2334,13 +2340,13 @@
     "name": "generated gen2 820",
     "input": "<script lang=\"ts\">\n  let a: number = 1\n  type B = { c: string }\n</script> \n <ul>\n<svelte:fragment l=\"{m}\"  class=\"x y\n z\"/> </ul> text 1 longer-word\ttext \ntext \ntext \n ",
     "output": "<script lang=\"ts\">\n  let a: number = 1;\n  type B = { c: string };\n</script>\n\n<ul>\n  <svelte:fragment\n    l={m}\n    class=\"x y\n z\"\n  />\n</ul>\n text 1 longer-word text text text\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen2 3006",
     "input": "\n  {#if (a, b)}\t{x => { y(); }}\n  {#snippet s()}\n\n{/snippet}\n  <div  class:a>\n\nbb words  <svelte:element this={tag}  out:fade j=k\n bind:value={value} h='i'><p {@attach `t${a}`}> \n </p> longer-word  and  x.  &amp;\n</svelte:element> </div> \n {/if}{#each a.b as { a: { b }, ...c }}<pre>  a\n   b {c} <b> d </b>\n</pre>{{ a, b }}{/each}<Comp.Sub\n  class:a n=\"\" {@attach x => { y(); }} out:fade\n>  </Comp.Sub>\n",
     "output": "{#if (a, b)}\n  {(x) => {\n    y();\n  }}\n  {#snippet s()}\n\n  {/snippet}\n  <div class:a>\n    bb words <svelte:element this={tag} out:fade j=\"k\" bind:value h=\"i\">\n      <p {@attach `t${a}`}></p>\n       longer-word and x. &amp;\n    </svelte:element>\n  </div>\n{/if}{#each a.b as { a: { b }, ...c }}<pre>  a\n   b {c} <b> d </b>\n</pre>\n  {{ a, b }}{/each}<Comp.Sub\n  class:a\n  n=\"\"\n  {@attach (x) => {\n    y();\n  }}\n  out:fade\n></Comp.Sub>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen 4903",
@@ -2583,7 +2589,7 @@
     },
     "input": "<script lang=\"ts\">\n  let a: number = 1\n  type B = { c: string }\n</script>\n  <textarea></textarea>\té \nx.\n\n   ",
     "output": "<script lang=\"ts\">\nlet a: number = 1;\ntype B = { c: string };\n</script>\n\n<textarea></textarea>\n é x.\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen2 3516",
@@ -2689,7 +2695,7 @@
     },
     "input": "<script>let a = ;</script> \n\n<svelte:component this={C} />  <Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\t{:else}\t{/each}\n  ",
     "output": "<script>\nlet a = ;\n</script>\n\n<svelte:component this={C} />\n<Comp.Sub></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen2 142",
@@ -2962,7 +2968,7 @@
     },
     "input": "<script>let a = ;</script> \n\n\n{/* c */ a}<section  out:fade><table\n  transition:fade|local on:click={await p}>\n</table>\n\n\n{#await p then { a, b }} \n &amp; \nand \n  \na&amp; longer-word\t{:catch}\t<table>é <label  class:a>\n\n\n</label>\n<ul>x.here \nsome \nsome\n  bb\n\n</ul>\n\n</table> <span\n>  </span>\n<label  in:fly={{ y: 1 }}\n bind:value={v.w} />\n  {/await}\n</section>   words there and  ",
     "output": "<script>\nlet a = ;\n</script>\n\n{/* c */ a}\n<section out:fade>\n    <table\n        transition:fade|local\n        on:click={await p}>\n    </table>\n\n    {#await p then { a, b }}\n        &amp; and   a&amp; longer-word\n    {:catch}\n        <table>\n            é <label class:a> </label>\n            <ul>x.here some some bb</ul>\n        </table>\n        <span> </span>\n        <label\n            in:fly={{ y: 1 }}\n            bind:value={v.w} />\n    {/await}\n</section>\n words there and\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen 2166",
@@ -2996,7 +3002,7 @@
     },
     "input": "\n  é here \n <input>\n<label h='i'><table  style:color|important=\"a{b}\"\n> \n <pre class:a\n  class=\"x y z\">  a\n   b {c} <b> d </b>\n</pre>\n\n\n{#if /* c */ a}\n\n<div j=k use:act> \n x. \nsome \nx. \né \nx. \n1 \nwords \ntext \nbb \nlonger-word \na \né \ntext \né \nwords \nwords\nand words    </div> words   some here words x.   here a é bb &amp; some é bb longer-word \n {/if}there</table>\n\n\n</label> <script>\n\n</script>",
     "output": "é here\n<input />\n<label h=\"i\">\n    <table style:color|important=\"a{b}\">\n        <pre\n            class:a\n            class=\"x y z\">  a\n   b {c} <b> d </b>\n</pre>\n\n        {#if /* c */ a}\n            <div\n                j=\"k\"\n                use:act>\n                x. some x. é x. 1 words text bb longer-word a é text é words\n                words and words  \n            </div>\n             words   some here words x.   here a é bb &amp; some é bb longer-word\n        {/if}there\n    </table>\n</label>\n<script>\n</script>\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen 5622",
@@ -3029,7 +3035,8 @@
       "svelteSortOrder": "none"
     },
     "input": "<script></script>  a 1 words\n\n\n \na\na\né\nwords\nand\na\nsome\nwords\nand\na\n \nand\nlonger-word\n1\ntext\nhere\nbb\na\na\n \né\na\nand\nbb\n  ",
-    "output": "<script></script> a 1 words   a a é words and a some words and a   and longer-word\n1 text here bb a a   é a and bb\n"
+    "output": "<script></script> a 1 words   a a é words and a some words and a   and longer-word\n1 text here bb a a   é a and bb\n",
+    "respaced": true
   },
   {
     "name": "generated gen 3983",
@@ -3290,7 +3297,8 @@
       "endOfLine": "crlf"
     },
     "input": "<!-- svelte-ignore a11y -->\t<!-- a -->\n\n<script module>export const x=1</script>\t <!--c--> \n some and some text longer-word here here bb here here x. longer-word é bb longer-word some here x. there there some there \n ",
-    "output": "<!--c-->\r\nsome and some text longer-word here here bb here here x. longer-word é bb longer-word\r\nsome here x. there there some there\r\n\r\n<!-- svelte-ignore a11y -->\r\n<!-- a -->\r\n\r\n<script module>\r\n  export const x = 1;\r\n</script>\r\n"
+    "output": "<!--c-->\r\nsome and some text longer-word here here bb here here x. longer-word é bb longer-word\r\nsome here x. there there some there\r\n\r\n<!-- svelte-ignore a11y -->\r\n<!-- a -->\r\n\r\n<script module>\r\n  export const x = 1;\r\n</script>\r\n",
+    "respaced": true
   },
   {
     "name": "generated gen 4336",
@@ -3300,7 +3308,7 @@
     },
     "input": "<script>let a = ;</script>\t<div>\n<hr />\n</div>\twords é here text here longer-word bb and bb 1 &amp; and &amp; a   words     é é\t",
     "output": "<div>\r\n  <hr />\r\n</div>\r\n words é here text here longer-word bb and bb 1 &amp; and &amp; a   words     é é\r\n\r\n<script>\r\nlet a = ;\r\n</script>\r\n",
-    "unstable": true
+    "respaced": true
   },
   {
     "name": "generated gen2 5854",

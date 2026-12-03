@@ -610,6 +610,19 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   /// `shouldHugStart`, `shouldHugEnd`
+  /// True if the children of `id` are whitespace that prints as nothing, so the element prints as if it had none.
+  fn drops_children(&self, id: Id) -> bool {
+    let Some(element) = self.element(id) else {
+      return false;
+    };
+    let children = self.tree.fragment(element.fragment);
+    let is_inline = self.is_inline_element(id);
+    self.pre_depth == 0
+      && !children.is_empty()
+      && children.iter().all(|&it| self.is_empty_text(it))
+      && !(is_inline && self.text_starts_with_white_space(children[0]))
+  }
+
   fn should_hug(&self, id: Id, is_supported_language: bool, is_start: bool) -> bool {
     let Some(element) = self.element(id) else {
       return false;
@@ -625,7 +638,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       true => children.first(),
       false => children.last(),
     };
-    let Some(&child) = child else {
+    let Some(&child) = child.filter(|_| !self.drops_children(id)) else {
       return true;
     };
     if self.options.html_whitespace_sensitivity == HtmlWhitespaceSensitivity::Ignore
@@ -848,6 +861,9 @@ impl<'a, 'o> Printer<'a, 'o> {
     let mut start = self.tree[current].start;
     while let Some(at) = self.previous_sibling(&siblings, start) {
       let previous = siblings[at];
+      if self.is_region_end_trail(previous) {
+        break;
+      }
       if self.is_plain_comment(previous) {
         comments.push(previous);
         if comments.len() != newlines.len() {
@@ -2111,6 +2127,22 @@ impl<'a, 'o> Printer<'a, 'o> {
       }
     }
     self.tree.fragments[root] = merged;
+  }
+
+  /// True if `id` is an `#endregion` comment after only whitespace from the end of a part that sorting hoists. That
+  /// part takes it as its trail, so the leading comments of the next part must not.
+  fn is_region_end_trail(&self, id: Id) -> bool {
+    let Kind::Comment { data } = self.tree[id].kind else {
+      return false;
+    };
+    let start = self.tree[id].start as usize;
+    let hoisted = [self.tree.module, self.tree.instance, self.tree.css, self.tree.options];
+    self.svelte.sort_order.is_some()
+      && is_endregion_comment(data)
+      && hoisted.into_iter().flatten().any(|part| {
+        let end = self.tree[part].end as usize;
+        end <= start && self.text[end..start].iter().all(|&it| is_collapsible(it))
+      })
   }
 
   /// `extractRegionEndTrailAfterHoistedEnd`. Returns the whitespace and the comment.

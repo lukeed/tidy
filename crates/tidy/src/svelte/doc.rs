@@ -377,10 +377,18 @@ pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mu
     }
     Doc::Fill(parts) => {
       out.start_fill();
+      let mut is_content = true;
       for part in std::mem::take(parts) {
+        // The plugin puts a line where a content belongs, which would measure every word as a separator.
+        if is_content && matches!(part, Doc::Line | Doc::Softline | Doc::Hardline) {
+          out.start_item();
+          out.end_item();
+          is_content = false;
+        }
         out.start_item();
         write(part, out, context);
         out.end_item();
+        is_content = !is_content;
       }
       out.end_fill();
     }

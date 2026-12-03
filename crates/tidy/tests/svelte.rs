@@ -78,9 +78,9 @@ fn prints_what_the_plugin_prints() {
       continue;
     };
     let printed = printed.unwrap_or_else(|error| format!("!error {error:?}"));
-    // The plugin prints some components so that the next run changes their white space. tidy prints the next run's
-    // output right away.
-    let expected = match case.get("unstable").is_some() {
+    // The plugin prints some components so that the next run changes their white space, or with text past the width.
+    // tidy prints what it prints for the plugin's output right away.
+    let expected = match case.get("respaced").is_some() {
       true => {
         let again = format(expected, &options, &mut Verbatim).unwrap_or_default();
         if unspaced(&again) != unspaced(expected) {
@@ -214,4 +214,42 @@ fn formats_sass_at_the_margin() {
   assert_eq!(svelte(nested), "<div>\n  <style lang=\"sass\">\n.a\n  b: c\n  </style>\n</div>\n");
   let invalid = "<style lang=\"sass\">\n  .a\n b: c\n</style>\n";
   assert_eq!(svelte(invalid), invalid);
+}
+
+#[test]
+fn wraps_text_after_an_inline_element_at_the_width() {
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  let wrapped = "<p>\n  <b>Tab</b>\n  in combination with the following keyboard shortcuts, everything should be\n  reachable using only your keyboard.\n</p>\n";
+  assert_eq!(svelte(wrapped), wrapped);
+  let spaced = "<p>\n  <b>Tab</b> in combination with the following keyboard shortcuts, everything should be reachable using only your keyboard.\n</p>\n";
+  assert_eq!(
+    svelte(spaced),
+    "<p>\n  <b>Tab</b> in combination with the following keyboard shortcuts, everything\n  should be reachable using only your keyboard.\n</p>\n"
+  );
+  let blank = "<p>\n  <b>Tab</b>\n\n  in combination with the following keyboard shortcuts, everything should be\n  reachable.\n</p>\n";
+  assert_eq!(svelte(blank), blank);
+}
+
+#[test]
+fn prints_a_whitespace_child_as_no_child() {
+  let svelte = |text: &str, width: usize| {
+    format(text, &Options { width, ..Options::default() }, &mut Verbatim).unwrap()
+  };
+  let long = "<Typography.Text variant=\"m-500\" color=\"--fgcolor-neutral-primary-and-more\">\n</Typography.Text>\n";
+  let hugged = "<Typography.Text variant=\"m-500\" color=\"--fgcolor-neutral-primary-and-more\"\n></Typography.Text>\n";
+  assert_eq!(svelte(long, 80), hugged);
+  assert_eq!(svelte(hugged, 80), hugged);
+  let named = "<Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\n{:else}\n{/each}\n";
+  assert_eq!(
+    svelte(named, 40),
+    "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n"
+  );
+  assert_eq!(svelte("<b>\n</b>\n", 80), "<b> </b>\n");
+}
+
+#[test]
+fn keeps_a_region_end_with_the_script_before_it() {
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  let sorted = "<!-- #region x -->\n<script module>\n  let m;\n</script>\n<!-- #endregion -->\n\n<!-- about the script -->\n<script>\n  let a;\n</script>\n\n<p>a</p>\n";
+  assert_eq!(svelte(sorted), sorted);
 }
