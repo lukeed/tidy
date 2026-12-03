@@ -1767,6 +1767,16 @@
         "input": "a{--x:#FFF // c\n}\n",
         "prettier": "a {\n  --x: #fff; // c\n}\n",
         "tidy": "a {\n  --x: #FFF; // c\n}\n"
+      },
+      {
+        "parsers": [
+          "css",
+          "scss",
+          "less"
+        ],
+        "input": "a{--x:  !important}\n",
+        "prettier": "a {\n  --x:   !important;\n}\n",
+        "tidy": "a {\n  --x:  !important;\n}\n"
       }
     ]
   },

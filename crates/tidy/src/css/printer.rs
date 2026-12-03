@@ -611,6 +611,10 @@ impl<'a> Printer<'a, '_> {
       let is_on_its_own_line = printer.print_name_and_extend(statement);
       match &node.value {
         Value::None | Value::Rule(_) => {}
+        // Prettier prints them after a space of its own, so `--a:  !important` gains one on every run.
+        Value::Text(value) if !value.is_empty() && value.iter().all(|&b| b == b' ') => {
+          printer.sink.text(b" ")
+        }
         Value::Text(value) => printer.sink.text(value),
         Value::Parsed(value) => {
           // `hasComposesNode`

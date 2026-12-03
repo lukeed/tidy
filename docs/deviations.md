@@ -587,7 +587,7 @@ tidy:     "@plugin \"@tailwindcss/typography\" {\n  className: wysiwyg;\n}\n"
 ### css-custom-property-values
 
 - Status: approved 2026-11-01
-- Why: Scripts read a custom property's value as written (`getPropertyValue`), and `style()` queries compare it as written. Prettier lowercases colors and units, rewrites numbers, requotes strings and adds spaces (`1,000` becomes `1, 000`).
+- Why: Scripts read a custom property's value as written (`getPropertyValue`), and `style()` queries compare it as written. Prettier lowercases colors and units, rewrites numbers, requotes strings and adds spaces (`1,000` becomes `1, 000`, and a value of spaces gains one on every run).
 - Where: crates/tidy/src/css/printer.rs:66-72 (`is_custom_property`), applied at printer.rs:1543, 1569, 1581, 1596 and value_groups.rs:243, 963
 - Parser: css
 
