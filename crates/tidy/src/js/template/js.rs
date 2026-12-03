@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 
 /// Prettier's parsers for programs.
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum Syntax {
+pub(crate) enum Syntax {
   /// `babel`: JavaScript with JSX.
   Babel,
   /// `babel-ts`: TypeScript, with JSX if it parses that way.
@@ -28,7 +28,7 @@ enum Syntax {
 
 /// `sourceType`
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum SourceType {
+pub(crate) enum SourceType {
   Script,
   Module,
   /// Try a module first, then a script.
@@ -36,8 +36,10 @@ enum SourceType {
 }
 
 /// The name of a file whose text is `(`, an expression and `)`. See `needs_parentheses`.
-const EXPRESSION_JSX: &[u8] = b"\0.jsx";
-const EXPRESSION_TS: &[u8] = b"\0.ts";
+pub(crate) const EXPRESSION_JSX: &[u8] = b"\0.jsx";
+pub(crate) const EXPRESSION_TS: &[u8] = b"\0.ts";
+#[cfg(feature = "svelte")]
+pub(crate) const EXPRESSION_TSX: &[u8] = b"\0.tsx";
 
 /// The part that `printHtmlBinding` prints of a program that's a single declaration.
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -380,7 +382,7 @@ fn options_for(
 }
 
 /// Parses `text` as the file at `path`, or returns `None` if it has errors.
-fn parse<'a>(
+pub(crate) fn parse<'a>(
   allocator: &'a oxc_allocator::Allocator,
   text: &'a str,
   path: &'a [u8],
@@ -425,9 +427,9 @@ fn parse<'a>(
 }
 
 /// The errors that a program was parsed with. Prettier's parsers recover from them.
-type Errors = Vec<oxc_diagnostics::OxcDiagnostic>;
+pub(crate) type Errors = Vec<oxc_diagnostics::OxcDiagnostic>;
 
-fn paths_of(syntax: Syntax, code: &str) -> &'static [&'static [u8]] {
+pub(crate) fn paths_of(syntax: Syntax, code: &str) -> &'static [&'static [u8]] {
   match syntax {
     Syntax::Babel => &[b"dummy.jsx"],
     Syntax::BabelTs => &[b"dummy.tsx", b"dummy.ts"],
@@ -517,7 +519,7 @@ fn write_root<'b>(root: Root, file: &'b File<'b>, f: &mut Formatter<'b>) -> bool
 }
 
 /// Returns the expression in `file` if its text is `(`, an expression, a line break and `)`.
-fn expression_of<'b>(file: &'b File<'b>) -> Option<Expr<'b>> {
+pub(crate) fn expression_of<'b>(file: &'b File<'b>) -> Option<Expr<'b>> {
   let mut statements = file.body().iter();
   let (Some(statement), None) = (statements.next(), statements.next()) else {
     return None;
@@ -574,13 +576,13 @@ fn write_binding<'b>(
 }
 
 /// A program that prints inside another document, as Prettier's `textToDoc` gives one to the plugin that embeds it.
-#[cfg(feature = "astro")]
+#[cfg(any(feature = "astro", feature = "svelte"))]
 pub(crate) struct Embedded<'a> {
   file: File<'a>,
   options: FormatOptions,
 }
 
-#[cfg(feature = "astro")]
+#[cfg(any(feature = "astro", feature = "svelte"))]
 impl<'a> Embedded<'a> {
   /// Parses `request`'s code, a program, for its parser. `None` if Prettier doesn't parse it with `language-js`, or
   /// it doesn't parse.

@@ -35,16 +35,16 @@ impl Rejection {
 }
 
 macro_rules! messages {
-  ($($name:ident = $text:literal,)*) => {
+  ($($(#[$meta:meta])* $name:ident = $text:literal,)*) => {
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     pub(crate) enum Message {
-      $($name,)*
+      $($(#[$meta])* $name,)*
     }
 
     impl Message {
       pub(crate) fn text(self) -> &'static str {
         match self {
-          $(Message::$name => $text,)*
+          $($(#[$meta])* Message::$name => $text,)*
         }
       }
     }
@@ -138,6 +138,85 @@ messages! {
   ExpectedDigit = "Expected a digit",
   ExpectedDirectiveLocation = "Expected a directive location",
   ExpectedOpeningBrace = "Expected \"{\"",
+  // Svelte
+  #[cfg(feature = "svelte")]
+  ChildrenNotAllowed = "This element cannot have children",
+  #[cfg(feature = "svelte")]
+  DeprecatedTagOption = "The \"tag\" option is called \"customElement\" now",
+  #[cfg(feature = "svelte")]
+  DirectiveWithoutName = "Expected a name after \":\"",
+  #[cfg(feature = "svelte")]
+  ElseIfInOneWord = "\"elseif\" is written \"else if\"",
+  #[cfg(feature = "svelte")]
+  EndTagOfClosedElement = "Another element has already closed the element this end tag is for",
+  #[cfg(feature = "svelte")]
+  ExpectedClosingBrace = "Expected \"}\"",
+  #[cfg(feature = "svelte")]
+  ExpectedEndOfTag = "Expected \">\"",
+  #[cfg(feature = "svelte")]
+  ExpectedOpeningParenthesis = "Expected \"(\"",
+  #[cfg(feature = "svelte")]
+  ExpectedPattern = "Expected a name or a destructuring pattern",
+  #[cfg(feature = "svelte")]
+  ExpectedWhiteSpace = "Expected white space",
+  #[cfg(feature = "svelte")]
+  InvalidCustomElementName = "Invalid custom element name",
+  #[cfg(feature = "svelte")]
+  InvalidCustomElementOption = "\"customElement\" must be a string or an object",
+  #[cfg(feature = "svelte")]
+  InvalidDebugTag = "{@debug} takes names separated by commas",
+  #[cfg(feature = "svelte")]
+  InvalidDeclarationTag = "Only \"let\" and \"const\" can be declared here",
+  #[cfg(feature = "svelte")]
+  InvalidDirectiveValue = "The value of a directive must be one expression in braces",
+  #[cfg(feature = "svelte")]
+  InvalidOptionValue = "Invalid value for this option",
+  #[cfg(feature = "svelte")]
+  InvalidRenderTag = "{@render} takes a function call",
+  #[cfg(feature = "svelte")]
+  InvalidScriptContext = "\"context\" can only be \"module\"",
+  #[cfg(feature = "svelte")]
+  InvalidThis = "\"this\" must be an expression in braces",
+  #[cfg(feature = "svelte")]
+  MisplacedClause = "This clause is not directly inside a block that can have it",
+  #[cfg(feature = "svelte")]
+  MisplacedTag = "A {@...} tag is not allowed here",
+  #[cfg(feature = "svelte")]
+  MissingThis = "This element needs a \"this\" attribute with a value",
+  #[cfg(feature = "svelte")]
+  NeedsEmbeddedFormatting = "Svelte cannot be formatted with embeddedLanguageFormatting set to \"off\"",
+  #[cfg(feature = "svelte")]
+  NotAtTopLevel = "This element must be at the top level of the component",
+  #[cfg(feature = "svelte")]
+  NotStaticOption = "<svelte:options> can only have plain attributes",
+  #[cfg(feature = "svelte")]
+  RepeatedAttribute = "An element can have this attribute only once",
+  #[cfg(feature = "svelte")]
+  RepeatedClause = "A block can have this clause only once",
+  #[cfg(feature = "svelte")]
+  RepeatedElement = "A component can have this element only once",
+  #[cfg(feature = "svelte")]
+  ReservedCustomElementName = "This custom element name is reserved",
+  #[cfg(feature = "svelte")]
+  ReservedScriptAttribute = "This attribute is reserved on <script>",
+  #[cfg(feature = "svelte")]
+  ReservedWord = "A reserved word cannot be a name here",
+  #[cfg(feature = "svelte")]
+  SequenceInConstTag = "A comma expression needs parentheses here",
+  #[cfg(feature = "svelte")]
+  UnexpectedEndOfBlock = "There is no open block to end here",
+  #[cfg(feature = "svelte")]
+  UnknownBlock = "There is no such {#...} block",
+  #[cfg(feature = "svelte")]
+  UnknownOption = "<svelte:options> has no such option",
+  #[cfg(feature = "svelte")]
+  UnknownSvelteElement = "There is no such <svelte:...> element",
+  #[cfg(feature = "svelte")]
+  UnknownTag = "There is no such {@...} tag",
+  #[cfg(feature = "svelte")]
+  ValueOfModuleAttribute = "\"module\" cannot have a value",
+  #[cfg(feature = "svelte")]
+  TypeScriptInJavaScript = "This is TypeScript, which needs <script lang=\"ts\">",
   // XML
   ExpectedClose = "Expected \">\"",
   ExpectedDeclarationEnd = "Expected \"?>\"",

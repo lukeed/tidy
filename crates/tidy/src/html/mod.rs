@@ -8,8 +8,12 @@ mod angular;
 mod ast;
 mod data;
 mod embed;
+#[cfg(feature = "svelte")]
+pub(crate) use embed::parser_by_type;
 #[cfg(feature = "astro")]
 pub(crate) use embed::srcset_entries;
+#[cfg(feature = "svelte")]
+pub(crate) use preprocess::slice;
 mod entities;
 mod error;
 mod lexer;

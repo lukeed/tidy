@@ -48,6 +48,8 @@ mod options;
 pub mod schema;
 mod stack;
 mod strings;
+#[cfg(feature = "svelte")]
+pub mod svelte;
 mod syntax;
 mod text;
 pub mod toml;

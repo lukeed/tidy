@@ -48,7 +48,7 @@ fn text(bytes: &[u8]) -> Cow<'_, str> {
 // ───────────────────────────── parsers ─────────────────────────────
 
 /// `inferParserByTypeAttribute`
-fn parser_by_type(kind: &[u8]) -> Option<&'static str> {
+pub(crate) fn parser_by_type(kind: &[u8]) -> Option<&'static str> {
   match kind {
     b"module" | b"text/javascript" | b"text/babel" | b"text/jsx" | b"application/javascript" => {
       Some("babel")

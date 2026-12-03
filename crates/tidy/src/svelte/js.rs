@@ -1,388 +1,361 @@
-//! Implements [`Js`] on top of the JavaScript parser. It plays the role that acorn plays for Svelte's own parser.
+//! Implements [`Js`] with oxc's parser. It plays the role that acorn plays for Svelte's own parser.
+//!
+//! oxc parses a whole text and has no goal for a part of one, so a part is parsed twice. The first parse reads the
+//! component from the part's start and stops at the first token that can't continue it: at a fatal error, after
+//! which oxc reads nothing more. The second parses what came before that token, which is the part and the trivia
+//! after it, and gives its tree.
 
 use super::ast::{Expression, ExpressionKind, Span};
 use super::parser::{Js, ParsedExpression, Statement};
-use crate::html::js::Parse;
-use crate::options::{Goal, ParsePart, Part};
-use bun_lint::ast::walk::{Visitor, walk};
-use bun_lint::ast::{BinOp, Expr, ExprKind, File, FnBody, Node, Stmt, StmtKind, VarKind};
+use oxc_allocator::Allocator;
+use oxc_ast::AstKind;
+use oxc_ast::ast as js;
+use oxc_ast_visit::Visit;
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_parser::{ParseOptions, Parser, ParserReturn};
+use oxc_span::{GetSpan, SourceType};
 
-pub(crate) struct FromParser<'p> {
-    /// Parses a program.
-    pub(crate) parse: Parse<'p>,
-    /// Parses the code at a given offset in the component.
-    pub(crate) parse_part: ParsePart<'p>,
-    pub(crate) is_typescript: bool,
-    /// Parsing a part ran out of stack.
-    pub(crate) is_nested_too_deeply: bool,
-    /// Offset of the last error, if that error is TypeScript-only syntax in JavaScript.
-    pub(crate) typescript_at: Option<usize>,
-    /// Offset where the last expression was cut off before an `as`, a `satisfies` or a `!`.
-    pub(crate) stopped_at: Option<usize>,
+/// What precedes a type, which oxc only parses in a declaration.
+const BEFORE_TYPE: &str = "type _=";
+
+pub(crate) struct FromParser<'t> {
+  /// The component.
+  text: &'t str,
+  allocator: Allocator,
+  is_typescript: bool,
 }
 
-fn kind_of(e: Expr<'_>) -> ExpressionKind {
-    match e.kind() {
-        ExprKind::Ident(_) => ExpressionKind::Identifier,
-        ExprKind::String(_) => ExpressionKind::StringLiteral,
-        ExprKind::Null
-        | ExprKind::True
-        | ExprKind::False
-        | ExprKind::Number(_)
-        | ExprKind::BigInt(_)
-        | ExprKind::Regex(_) => ExpressionKind::OtherLiteral,
-        ExprKind::Binary {
-            op: BinOp::Comma, ..
-        } => ExpressionKind::Sequence,
-        ExprKind::Call(_) => ExpressionKind::Call,
-        ExprKind::Object(_) => ExpressionKind::Object,
-        _ => ExpressionKind::Other,
-    }
+impl<'t> FromParser<'t> {
+  pub(crate) fn new(text: &'t str) -> FromParser<'t> {
+    FromParser { text, allocator: Allocator::default(), is_typescript: false }
+  }
 }
 
-/// Describes `e`, which was parsed from text that starts at offset `at` in the component.
-fn describe<'b>(file: &'b File<'b>, e: Expr<'b>, at: u32) -> Expression {
-    let span = e.span();
-    // Svelte attaches the comments before a parenthesis to the `ParenthesizedExpression`, which it drops.
-    let after = e.parens().next().map_or(0, |innermost| innermost.start + 1);
-    let from = (file.comments().into_iter().map(|it| it.span()))
-        .find(|it| it.start >= after && it.end <= span.start)
-        .map_or(span.start, |it| it.start);
-    let span = Span {
-        start: at + span.start,
-        end: at + span.end,
-    };
-    Expression {
-        from: at + from,
-        ..Expression::new(span, kind_of(e))
+fn options() -> ParseOptions {
+  ParseOptions { preserve_parens: true, ..ParseOptions::default() }
+}
+
+/// The offset of the first error among `errors`.
+fn first_error(errors: &[OxcDiagnostic]) -> u32 {
+  let offsets = errors.iter().map(|error| {
+    let label = error.labels.as_ref().first();
+    label.map_or(0, |it| it.offset())
+  });
+  offsets.min().unwrap_or(0)
+}
+
+/// The expression inside the parentheses around `e`, and the innermost of them.
+fn without_parentheses<'a, 'e>(
+  mut e: &'e js::Expression<'a>,
+) -> (&'e js::Expression<'a>, Option<oxc_span::Span>) {
+  let mut innermost = None;
+  while let js::Expression::ParenthesizedExpression(parens) = e {
+    innermost = Some(parens.span);
+    e = &parens.expression;
+  }
+  (e, innermost)
+}
+
+fn kind_of(e: &js::Expression<'_>) -> ExpressionKind {
+  use js::Expression as E;
+  match e {
+    E::Identifier(_) => ExpressionKind::Identifier,
+    E::StringLiteral(_) => ExpressionKind::StringLiteral,
+    E::NullLiteral(_)
+    | E::BooleanLiteral(_)
+    | E::NumericLiteral(_)
+    | E::BigIntLiteral(_)
+    | E::RegExpLiteral(_) => ExpressionKind::OtherLiteral,
+    E::SequenceExpression(_) => ExpressionKind::Sequence,
+    E::CallExpression(_) => ExpressionKind::Call,
+    E::ChainExpression(chain)
+      if matches!(chain.expression, js::ChainElement::CallExpression(_)) =>
+    {
+      ExpressionKind::Call
     }
+    E::ObjectExpression(_) => ExpressionKind::Object,
+    _ => ExpressionKind::Other,
+  }
+}
+
+/// Describes `e`, which was parsed from text that starts at offset `at` in the component, less `shift`.
+fn describe(program: &js::Program<'_>, e: &js::Expression<'_>, at: u32, shift: u32) -> Expression {
+  let (e, innermost) = without_parentheses(e);
+  let span = e.span();
+  // Svelte attaches the comments before a parenthesis to the `ParenthesizedExpression`, which it drops.
+  let after = innermost.map_or(shift, |it| it.start + 1);
+  let from = (program.comments.iter().map(|it| it.span))
+    .find(|it| it.start >= after && it.end <= span.start)
+    .map_or(span.start, |it| it.start);
+  let span = Span { start: at + span.start - shift, end: at + span.end - shift };
+  Expression { from: at + from - shift, ..Expression::new(span, kind_of(e)) }
+}
+
+/// True for `const` in `a as const`, which bun's tree tells apart from a type.
+fn is_const(ty: &js::TSType<'_>) -> bool {
+  matches!(ty, js::TSType::TSTypeReference(it)
+        if matches!(&it.type_name, js::TSTypeName::IdentifierReference(name) if name.name == "const"))
 }
 
 /// Finds the outermost `a as T` that ends where `e` ends. Returns the end of `a` and the start of `T`.
-fn assertion_at_end(e: Expr<'_>) -> Option<(u32, u32)> {
-    let end = e.span().end;
-    let mut at = e;
-    loop {
-        // Only a node's last child can end where the node ends.
-        at = match at.kind() {
-            ExprKind::As { expr, .. } if at.is_angle_bracket_assertion() => expr,
-            ExprKind::As { expr, ty } => return Some((expr.outer_span().end, ty.span().start)),
-            ExprKind::Binary { right, .. } => right,
-            ExprKind::Assign { value, .. } => value,
-            ExprKind::Cond { no, .. } => no,
-            ExprKind::Unary { operand, .. }
-            | ExprKind::Await(operand)
-            | ExprKind::Spread(operand) => operand,
-            ExprKind::Yield {
-                value: Some(value), ..
-            } => value,
-            ExprKind::Fn(function) => match function.body() {
-                FnBody::Expr(body) => body,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        if at.span().end != end {
-            return None;
-        }
+fn assertion_at_end(e: &js::Expression<'_>) -> Option<(u32, u32)> {
+  use js::Expression as E;
+  let (mut at, _) = without_parentheses(e);
+  let end = at.span().end;
+  loop {
+    // Only a node's last child can end where the node ends.
+    let child = match at {
+      E::TSTypeAssertion(it) => &it.expression,
+      E::TSAsExpression(it) if is_const(&it.type_annotation) => return None,
+      E::TSAsExpression(it) => {
+        return Some((it.expression.span().end, it.type_annotation.span().start));
+      }
+      E::BinaryExpression(it) => &it.right,
+      E::LogicalExpression(it) => &it.right,
+      E::PrivateInExpression(it) => &it.right,
+      E::SequenceExpression(it) => it.expressions.last()?,
+      E::AssignmentExpression(it) => &it.right,
+      E::ConditionalExpression(it) => &it.alternate,
+      E::UnaryExpression(it) => &it.argument,
+      E::AwaitExpression(it) => &it.argument,
+      E::YieldExpression(it) => it.argument.as_ref()?,
+      E::ArrowFunctionExpression(it) => it.get_expression()?,
+      _ => return None,
+    };
+    (at, _) = without_parentheses(child);
+    if at.span().end != end {
+      return None;
     }
+  }
 }
 
-/// Finds the errors that acorn reports and TypeScript's parser leaves to the checker.
+/// Finds the errors that acorn reports and oxc's parser leaves to its semantic checks.
+#[derive(Default)]
 struct EarlyErrors {
-    is_typescript: bool,
-    /// Number of non-arrow functions and classes that enclose the current node.
-    depth: u32,
-    first_error: Option<u32>,
-    /// In JavaScript, the offset of the first TypeScript `as`, `satisfies` or `!`. acorn stops before it.
-    first_typescript_operator: Option<u32>,
-    /// In JavaScript, the offset of the first `<T>a`, which the parser doesn't report.
-    first_assertion: Option<u32>,
+  /// Number of non-arrow functions and classes that enclose the current node.
+  depth: u32,
+  first_error: Option<u32>,
 }
 
-/// 1 for a non-arrow function or a class, otherwise 0.
-fn scopes_of(node: Node<'_>) -> u32 {
-    match node {
-        Node::Func(function) => u32::from(!function.is_arrow()),
-        Node::Class(_) => 1,
-        _ => 0,
+impl<'a> Visit<'a> for EarlyErrors {
+  fn enter_node(&mut self, kind: AstKind<'a>) {
+    let error = match kind {
+      AstKind::Function(_) | AstKind::Class(_) => {
+        self.depth += 1;
+        None
+      }
+      AstKind::Super(it) => (self.depth == 0).then_some(it.span.start),
+      AstKind::YieldExpression(it) => (self.depth == 0).then_some(it.span.start),
+      AstKind::PrivateInExpression(it) => (self.depth == 0).then_some(it.left.span.start),
+      // "The keyword 'yield' is reserved"
+      AstKind::IdentifierReference(it) => (it.name == "yield").then_some(it.span.start),
+      _ => None,
+    };
+    if let Some(error) = error {
+      self.first_error = Some(self.first_error.map_or(error, |it| it.min(error)));
     }
+  }
+
+  fn leave_node(&mut self, kind: AstKind<'a>) {
+    if matches!(kind, AstKind::Function(_) | AstKind::Class(_)) {
+      self.depth -= 1;
+    }
+  }
 }
 
-impl<'a> Visitor<'a> for EarlyErrors {
-    fn enter(&mut self, node: Node<'a>) {
-        self.depth += scopes_of(node);
-        let Node::Expr(e) = node else {
-            return;
-        };
-        let error = match e.kind() {
-            // "Assigning to rvalue"
-            ExprKind::Assign { target, .. } => matches!(
-                target.kind(),
-                ExprKind::Number(_)
-                    | ExprKind::String(_)
-                    | ExprKind::BigInt(_)
-                    | ExprKind::Regex(_)
-                    | ExprKind::Template(_)
-                    | ExprKind::Null
-                    | ExprKind::True
-                    | ExprKind::False
-                    | ExprKind::This
-                    | ExprKind::Call(_)
-                    | ExprKind::Binary { .. }
-                    | ExprKind::Unary { .. }
-                    | ExprKind::Cond { .. }
-                    | ExprKind::Fn(_)
-            )
-            .then(|| target.span().start),
-            ExprKind::Yield { .. } | ExprKind::Super | ExprKind::PrivateIdentifier(_) => {
-                (self.depth == 0).then(|| e.span().start)
-            }
-            // "The keyword 'yield' is reserved"
-            ExprKind::Ident(_) => (e.text() == b"yield").then(|| e.span().start),
-            ExprKind::As { .. } | ExprKind::AsConst(_) if e.is_angle_bracket_assertion() => {
-                let start = e.span().start;
-                if !self.is_typescript && self.first_assertion.is_none_or(|it| start < it) {
-                    self.first_assertion = Some(start);
-                }
-                None
-            }
-            ExprKind::As { expr, .. }
-            | ExprKind::Satisfies { expr, .. }
-            | ExprKind::AsConst(expr)
-            | ExprKind::NonNull(expr) => {
-                let end = expr.outer_span().end;
-                if !self.is_typescript && self.first_typescript_operator.is_none_or(|it| end < it) {
-                    self.first_typescript_operator = Some(end);
-                }
-                None
-            }
-            _ => None,
-        };
-        if let Some(error) = error {
-            self.first_error.get_or_insert(error);
-        }
-    }
-
-    fn exit(&mut self, node: Node<'a>) {
-        self.depth -= scopes_of(node);
-    }
+fn early_error(program: &js::Program<'_>) -> Option<u32> {
+  let mut early = EarlyErrors::default();
+  early.visit_program(program);
+  early.first_error
 }
 
-impl FromParser<'_> {
-    fn path(&self) -> &'static [u8] {
-        match self.is_typescript {
-            true => b"dummy.ts",
-            false => b"dummy.js",
-        }
+impl<'t> FromParser<'t> {
+  fn source_type(&self) -> SourceType {
+    match self.is_typescript {
+      true => SourceType::ts(),
+      false => SourceType::mjs(),
     }
+  }
 
-    /// Parses the code at `at` and calls `read` with its only statement and its end offset. `until` is where the
-    /// parser must treat the component as ending.
-    fn part<R>(
-        &mut self,
-        (mut until, at): (usize, usize),
-        goal: Goal,
-        read: impl for<'b> Fn(&'b File<'b>, Stmt<'b>, u32) -> Option<R>,
-    ) -> Result<R, usize> {
-        let is_typescript = self.is_typescript || goal == Goal::Type;
-        loop {
-            let part = Part {
-                goal,
-                from: at as u32,
-                until: until as u32,
-                is_typescript,
-            };
-            let (mut result, mut stops_at, mut typescript_at) = (Err(at), None, None);
-            let parsed = (self.parse_part)(part, &mut |file, end| {
-                let mut early = EarlyErrors {
-                    is_typescript,
-                    depth: 0,
-                    first_error: None,
-                    first_typescript_operator: None,
-                    first_assertion: None,
-                };
-                walk(file, &mut early);
-                stops_at = early.first_typescript_operator;
-                // acorn doesn't support any TypeScript syntax.
-                typescript_at = (file.first_typescript_syntax_in_javascript().into_iter())
-                    .chain(early.first_assertion)
-                    .min()
-                    .filter(|it| {
-                        !is_typescript && early.first_error.is_none_or(|error| *it < error)
-                    })
-                    .map(|it| at + it as usize);
-                result = match (early.first_error, file.body().iter().next()) {
-                    (Some(error), _) => Err(at + error as usize),
-                    (None, None) => Err(at),
-                    (None, Some(statement)) => read(file, statement, at as u32 + end).ok_or(at),
-                };
-            });
-            if let Err(error) = parsed {
-                self.is_nested_too_deeply |= error.is_nested_too_deeply;
-                return Err(error.at as usize);
-            }
-            // Retry with the text cut off before the TypeScript operator.
-            match (stops_at, typescript_at) {
-                (Some(it), _) => {
-                    until = at + it as usize;
-                    self.stopped_at = Some(until);
-                }
-                (None, Some(it)) => {
-                    self.typescript_at = Some(it);
-                    return Err(it);
-                }
-                (None, None) => return result,
-            }
-        }
-    }
+  fn parse<'a>(
+    allocator: &'a Allocator,
+    text: &'a str,
+    source_type: SourceType,
+  ) -> ParserReturn<'a> {
+    Parser::new(allocator, text, source_type).with_options(options()).parse()
+  }
 
-    /// Parses `program` and calls `read` with its first statement. `at` is the offset in the component of `program`'s
-    /// second byte.
-    fn program<R>(
-        &mut self,
-        (program, at): (&[u8], u32),
-        read: impl for<'b> Fn(&'b File<'b>, StmtKind<'b>) -> Option<R>,
-    ) -> Result<R, usize> {
-        let (mut result, mut typescript_at) = (None, None);
-        self.parse.call(self.path(), program, false, &mut |file| {
-            typescript_at = file.first_typescript_syntax_in_javascript();
-            if !file.has_parse_errors() && typescript_at.is_none() {
-                result = (file.body().iter().next()).and_then(|it| read(file, it.kind()));
-            }
-        });
-        self.typescript_at = typescript_at.map(|it| (at + it) as usize - 1);
-        result.ok_or_else(|| self.typescript_at.unwrap_or(at as usize))
+  /// The program parsed from `text`, or the offset of its first error.
+  fn program<'a>(
+    allocator: &'a Allocator,
+    text: &'a str,
+    source_type: SourceType,
+  ) -> Result<js::Program<'a>, u32> {
+    let parsed = Self::parse(allocator, text, source_type);
+    match parsed.diagnostics.is_empty() && !parsed.fatal_error {
+      true => Ok(parsed.program),
+      false => Err(first_error(&parsed.diagnostics)),
     }
+  }
+
+  /// The length of the part at the start of `source` and the trivia after it, if `source` is read as an expression
+  /// or as a program.
+  fn part_len(&mut self, source: &str, is_expression: bool) -> usize {
+    self.allocator.reset();
+    let source_type = self.source_type();
+    let parser = Parser::new(&self.allocator, source, source_type).with_options(options());
+    let error = match is_expression {
+      true => parser.parse_expression().err().map(|it| first_error(&it)),
+      false => {
+        let parsed = parser.parse();
+        (!parsed.diagnostics.is_empty()).then(|| first_error(&parsed.diagnostics))
+      }
+    };
+    error.map_or(source.len(), |it| (it as usize).min(source.len()))
+  }
+
+  /// The part of the component at `at`, up to `until`, with the trivia after it.
+  fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<&'t str, usize> {
+    let source = self.text.get(at..until).ok_or(at)?;
+    let len = self.part_len(source, is_expression);
+    source.get(..len).ok_or(at)
+  }
+
+  /// True if `text[..at]` ends with a token that `as` can follow.
+  fn is_end_of_token(text: &[u8], at: usize) -> bool {
+    let previous = at.checked_sub(1).and_then(|it| text.get(it));
+    !previous.is_some_and(|&it| it.is_ascii_alphanumeric() || matches!(it, b'_' | b'$' | 0x80..))
+  }
 }
 
-impl Js for FromParser<'_> {
-    fn start(&mut self, is_typescript: bool) {
-        self.is_typescript = is_typescript;
-    }
+impl<'t> Js for FromParser<'t> {
+  fn start(&mut self, is_typescript: bool) {
+    self.is_typescript = is_typescript;
+  }
 
-    fn expression_at(&mut self, text: &[u8], at: usize) -> Result<ParsedExpression, usize> {
-        self.part(
-            (text.len(), at),
-            Goal::Expression,
-            |file, statement, end| {
-                let StmtKind::Expr(e) = statement.kind() else {
-                    return None;
-                };
-                let first = (kind_of(e) == ExpressionKind::Sequence)
-                    .then(|| e.sequence().first().copied())
-                    .flatten();
-                let at = at as u32;
-                let assertion = assertion_at_end(first.unwrap_or(e));
-                Some(ParsedExpression {
-                    expression: describe(file, e, at),
-                    end,
-                    first: first.map(|it| describe(file, it, at)),
-                    assertion: assertion.map(|it| (at + it.0, at + it.1)),
-                })
-            },
-        )
+  fn expression_at(&mut self, text: &[u8], at: usize) -> Result<ParsedExpression, usize> {
+    let code = self.part(at, text.len(), true)?;
+    let wrapped = format!("({code}\n)");
+    self.allocator.reset();
+    let source_type = self.source_type();
+    let program = Self::program(&self.allocator, &wrapped, source_type)
+      .map_err(|it| at + (it as usize).saturating_sub(1).min(code.len()))?;
+    if let Some(error) = early_error(&program) {
+      return Err(at + error as usize - 1);
     }
+    let Some(js::Statement::ExpressionStatement(statement)) = program.body.first() else {
+      return Err(at);
+    };
+    let js::Expression::ParenthesizedExpression(wrapper) = &statement.expression else {
+      return Err(at);
+    };
+    let whole = &wrapper.expression;
+    let (e, _) = without_parentheses(whole);
+    let first = match e {
+      js::Expression::SequenceExpression(sequence) => sequence.expressions.first(),
+      _ => None,
+    };
+    let at = at as u32;
+    let assertion = assertion_at_end(first.unwrap_or(e));
+    Ok(ParsedExpression {
+      expression: describe(&program, whole, at, 1),
+      end: at + whole.span().end - 1,
+      first: first.map(|it| describe(&program, it, at, 1)),
+      assertion: assertion.map(|it| (at + it.0 - 1, at + it.1 - 1)),
+    })
+  }
 
-    fn ends_of_expressions(&mut self, text: &[u8], at: usize, until: usize) -> Vec<usize> {
-        // Parse it as the right side of a `=`, where a `{` starts an object. The parser recovers from whatever is
-        // missing at the end.
-        const BEFORE: &[u8] = b"_=";
-        let program = [BEFORE, text.get(at..until).unwrap_or_default()].concat();
-        let mut ends = Vec::new();
-        self.parse.call(self.path(), &program, false, &mut |file| {
-            let Some(StmtKind::Expr(whole)) = file.body().iter().next().map(|it| it.kind()) else {
-                return;
-            };
-            let mut open = vec![whole];
-            while let Some(e) = open.pop() {
-                if let Some(end) = (e.outer_span().end as usize).checked_sub(BEFORE.len()) {
-                    ends.push(at + end);
-                }
-                if e.is_parenthesized() {
-                    continue;
-                }
-                match e.kind() {
-                    ExprKind::Binary { left, right, .. } => open.extend([left, right]),
-                    ExprKind::Assign { target, value, .. } => open.extend([target, value]),
-                    ExprKind::Cond { test, no, .. } => open.extend([test, no]),
-                    ExprKind::Unary { operand: it, .. }
-                    | ExprKind::Await(it)
-                    | ExprKind::Spread(it)
-                    | ExprKind::NonNull(it)
-                    | ExprKind::AsConst(it)
-                    | ExprKind::Yield {
-                        value: Some(it), ..
-                    }
-                    | ExprKind::Dot { obj: it, .. }
-                    | ExprKind::Index { obj: it, .. }
-                    | ExprKind::As { expr: it, .. }
-                    | ExprKind::Satisfies { expr: it, .. }
-                    | ExprKind::Instantiation { expr: it, .. } => open.push(it),
-                    ExprKind::Call(call) | ExprKind::New(call) | ExprKind::TaggedTemplate(call) => {
-                        open.push(call.callee());
-                    }
-                    ExprKind::Fn(function) => {
-                        if let FnBody::Expr(body) = function.body() {
-                            open.push(body);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        });
-        ends
+  fn ends_of_expressions(&mut self, text: &[u8], at: usize, until: usize) -> Vec<usize> {
+    // Svelte cuts the text off at the last `as` before the error and parses what's left, until it parses. That
+    // is where an expression that is in nothing else ends.
+    let mut end = until;
+    while let Some(found) =
+      text.get(at..end).and_then(|it| crate::strings::last_index_of(it, b"as"))
+    {
+      end = at + found;
+      if !Self::is_end_of_token(text, end) {
+        continue;
+      }
+      let Some(source) = self.text.get(at..end) else {
+        continue;
+      };
+      self.allocator.reset();
+      let parser = Parser::new(&self.allocator, source, self.source_type()).with_options(options());
+      if let Ok(e) = parser.parse_expression() {
+        return vec![at + e.span().end as usize];
+      }
     }
+    Vec::new()
+  }
 
-    fn statement_at(&mut self, text: &[u8], at: usize) -> Result<Statement, usize> {
-        // `type` can be an identifier.
-        if text.get(at..).is_some_and(|it| it.starts_with(b"type")) {
-            return Ok(match self.expression_at(text, at) {
-                Ok(_) => Statement::Expression,
-                Err(_) => Statement::Other,
-            });
-        }
-        self.part((text.len(), at), Goal::Declaration, |_, statement, end| {
-            let StmtKind::Var(declarations) = statement.kind() else {
-                return Some(Statement::Other);
-            };
-            Some(match declarations.iter().next().map(|it| it.var_kind()) {
-                Some(VarKind::Let | VarKind::Const) => Statement::Declaration(end),
-                _ => Statement::OtherDeclaration,
-            })
-        })
+  fn statement_at(&mut self, text: &[u8], at: usize) -> Result<Statement, usize> {
+    // `type` can be an identifier.
+    if text.get(at..).is_some_and(|it| it.starts_with(b"type")) {
+      return Ok(match self.expression_at(text, at) {
+        Ok(_) => Statement::Expression,
+        Err(_) => Statement::Other,
+      });
     }
+    let code = self.part(at, text.len(), false)?;
+    self.allocator.reset();
+    let source_type = self.source_type();
+    let program =
+      Self::program(&self.allocator, code, source_type).map_err(|it| at + it as usize)?;
+    if let Some(error) = early_error(&program) {
+      return Err(at + error as usize);
+    }
+    let Some(statement) = program.body.first() else {
+      return Err(at);
+    };
+    let js::Statement::VariableDeclaration(declaration) = statement else {
+      return Ok(Statement::Other);
+    };
+    Ok(match declaration.kind {
+      js::VariableDeclarationKind::Let | js::VariableDeclarationKind::Const => {
+        Statement::Declaration(at as u32 + declaration.span.end)
+      }
+      _ => Statement::OtherDeclaration,
+    })
+  }
 
-    fn type_at(&mut self, text: &[u8], at: usize) -> Result<(Span, bool), usize> {
-        self.part(
-            (text.len(), at),
-            Goal::Type,
-            |file, statement, _| match statement.kind() {
-                StmtKind::TypeAlias(alias) => {
-                    let span = alias.ty().span();
-                    let span = Span::new(at + span.start as usize, at + span.end as usize);
-                    Some((span, file.comments().next().is_some()))
-                }
-                _ => None,
-            },
-        )
-    }
+  fn type_at(&mut self, text: &[u8], at: usize) -> Result<(Span, bool), usize> {
+    let rest = self.text.get(at..text.len()).ok_or(at)?;
+    let source = format!("{BEFORE_TYPE}{rest}");
+    let before = BEFORE_TYPE.len();
+    let len = self.part_len(&source, false).max(before);
+    let code = source.get(..len).ok_or(at)?;
+    self.allocator.reset();
+    let program = Self::program(&self.allocator, code, SourceType::ts())
+      .map_err(|it| at + (it as usize).saturating_sub(before))?;
+    let Some(js::Statement::TSTypeAliasDeclaration(alias)) = program.body.first() else {
+      return Err(at);
+    };
+    let span = alias.type_annotation.span();
+    let span = Span::new(at + span.start as usize - before, at + span.end as usize - before);
+    Ok((span, !program.comments.is_empty()))
+  }
 
-    fn check_pattern(&mut self, text: &[u8], pattern: Span) -> Result<bool, usize> {
-        let program = [b"(", pattern.of(text), b" = 1\n)"].concat();
-        self.program((&program, pattern.start), |file, _| {
-            Some(file.comments().next().is_some())
-        })
-    }
+  fn check_pattern(&mut self, text: &[u8], pattern: Span) -> Result<bool, usize> {
+    let at = pattern.start as usize;
+    let code = std::str::from_utf8(pattern.of(text)).map_err(|_| at)?;
+    let program = format!("({code} = 1\n)");
+    self.allocator.reset();
+    let parsed = Self::program(&self.allocator, &program, self.source_type()).map_err(|_| at)?;
+    Ok(!parsed.comments.is_empty())
+  }
 
-    fn check_parameters(&mut self, text: &[u8], parameters: Span) -> Result<(), usize> {
-        let program = [b"(", parameters.of(text), b" => {}\n)"].concat();
-        self.program(
-            (&program, parameters.start),
-            |_, statement| match statement {
-                StmtKind::Expr(e) if matches!(e.kind(), ExprKind::Fn(_)) => Some(()),
-                _ => None,
-            },
-        )
+  fn check_parameters(&mut self, text: &[u8], parameters: Span) -> Result<(), usize> {
+    let at = parameters.start as usize;
+    let code = std::str::from_utf8(parameters.of(text)).map_err(|_| at)?;
+    let program = format!("({code} => {{}}\n)");
+    self.allocator.reset();
+    let parsed = Self::program(&self.allocator, &program, self.source_type()).map_err(|_| at)?;
+    let Some(js::Statement::ExpressionStatement(statement)) = parsed.body.first() else {
+      return Err(at);
+    };
+    match without_parentheses(&statement.expression).0 {
+      js::Expression::ArrowFunctionExpression(_) => Ok(()),
+      _ => Err(at),
     }
+  }
 }
