@@ -237,6 +237,8 @@ pub(crate) fn code_block(
   let language = match code.lang {
     #[cfg(feature = "astro")]
     "astro" => "astro",
+    #[cfg(feature = "svelte")]
+    "svelte" => "svelte",
     lang => crate::languages::parser(lang).or(own(lang))?,
   };
   let request = Request { width: code.width, ..Request::new(code.text, language, Hole::Block) };
@@ -385,6 +387,18 @@ pub(crate) fn builtin_in(
       ..crate::astro::Options::default()
     };
     let formatted = crate::astro::format(request.code, &options, &mut Verbatim).ok()?;
+    return Some(formatted.trim_end().to_owned());
+  }
+  #[cfg(feature = "svelte")]
+  if parser == "svelte" && request.indent == 0 {
+    let options = crate::svelte::Options {
+      width: request.width,
+      tab_width,
+      tabs,
+      js: scripts.clone(),
+      ..crate::svelte::Options::default()
+    };
+    let formatted = crate::svelte::format(request.code, &options, &mut Verbatim).ok()?;
     return Some(formatted.trim_end().to_owned());
   }
   if parser == "markdown" && request.indent == 0 {

@@ -185,3 +185,15 @@ fn takes_another_ignore_directive() {
     "<!-- tidy-ignore -->\n<p   a=\"b\">c</p>\n<!-- prettier-ignore -->\n<p a=\"b\">c</p>\n"
   );
 }
+
+#[test]
+fn formats_svelte_code_blocks_in_markdown() {
+  let block = |text: &str| format!("# a\n\n```svelte\n{text}```\n");
+  let options = tidy::Options::default();
+  let markdown = |text: &str| {
+    tidy::format(&block(text), tidy::Language::Markdown, &options, None, &mut Verbatim).unwrap()
+  };
+  let formatted = "<script>\n  let a;\n</script>\n\n<p>a</p>\n";
+  assert_eq!(markdown("<p   >a</p>\n<script>let  a</script>\n"), block(formatted));
+  assert_eq!(markdown("<p   >{a +}</p>\n"), block("<p   >{a +}</p>\n"));
+}
