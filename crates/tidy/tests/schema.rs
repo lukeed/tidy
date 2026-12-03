@@ -52,11 +52,24 @@ fn schema_keys() -> BTreeSet<String> {
   let root = document["properties"].as_object().expect("the schema has properties");
   let mut keys: BTreeSet<String> = root.keys().cloned().collect();
   for value in root.values() {
-    if let Some(inner) = value["properties"].as_object() {
-      keys.extend(inner.keys().cloned());
-    }
+    nested_keys(value, &mut keys);
   }
   keys
+}
+
+/// The names of the properties of `value`, at any depth: an option's own settings are in an `anyOf`.
+#[cfg(all(feature = "js", feature = "astro"))]
+fn nested_keys(value: &serde_json::Value, keys: &mut BTreeSet<String>) {
+  match value {
+    serde_json::Value::Object(map) => {
+      if let Some(properties) = map.get("properties").and_then(|it| it.as_object()) {
+        keys.extend(properties.keys().cloned());
+      }
+      map.values().for_each(|it| nested_keys(it, keys));
+    }
+    serde_json::Value::Array(items) => items.iter().for_each(|it| nested_keys(it, keys)),
+    _ => {}
+  }
 }
 
 /// `key` set to `value` in the section `name`, with the `sortImports` that the option needs.

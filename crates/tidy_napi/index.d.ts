@@ -130,6 +130,15 @@ export namespace Options {
     tabs?: boolean;
 
     /**
+     * Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML,
+     * Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's
+     * settings override the top-level ones one by one.
+     *
+     * @default false
+     */
+    tailwind?: boolean | Tailwind;
+
+    /**
      * Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays
      * and JS.
      *
@@ -739,6 +748,36 @@ export namespace Options {
     };
   };
 
+  /** Sort classes as `true` does, with these settings. */
+  export type Tailwind = {
+    /**
+     * More attributes whose values are classes, besides `class`, `className`
+     * and each framework's own. An entry in slashes is a regular expression:
+     * `"/^data-/"`.
+     */
+    attributes?: string[];
+
+    /**
+     * Functions whose arguments are classes, like `clsx` or `cn`. An entry in
+     * slashes is a regular expression.
+     */
+    functions?: string[];
+
+    /**
+     * Keep whitespace and duplicate classes: `true` for both.
+     *
+     * @default false
+     */
+    preserve?: boolean | TailwindPreserve;
+
+    /**
+     * The project's Tailwind CSS 4 entry style sheet, from the config's folder.
+     * It decides the theme, the custom utilities and the custom variants.
+     * Without it, Tailwind's own theme.
+     */
+    stylesheet?: string;
+  };
+
   /** Sort as `true` does, with these options. */
   export type SortImports = {
     /**
@@ -756,7 +795,7 @@ export namespace Options {
      *
      * @default ["builtin", "external", ["internal", "subpath"], ["parent", "sibling", "index"], "style", "unknown"]
      */
-    groups?: (string | string[] | { newlinesBetween?: boolean })[];
+    groups?: (string | string[] | TailwindPreserve)[];
 
     /**
      * Ignore case when sorting.
@@ -806,6 +845,10 @@ export namespace Options {
      * @default false
      */
     sortSideEffects?: boolean;
+  };
+
+  export type TailwindPreserve = {
+    newlinesBetween?: boolean;
   };
 
   /** A group of your own. */

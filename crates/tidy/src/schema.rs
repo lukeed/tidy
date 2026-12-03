@@ -76,7 +76,7 @@ fn sort_imports() -> Opt {
         "items": { "anyOf": [
           { "type": "string" },
           strings,
-          { "type": "object", "properties": { "newlinesBetween": { "type": "boolean" } }, "additionalProperties": false },
+          { "type": "object", "title": "TailwindPreserve", "properties": { "newlinesBetween": { "type": "boolean" } }, "additionalProperties": false },
         ] },
         "default": ["builtin", "external", ["internal", "subpath"], ["parent", "sibling", "index"], "style", "unknown"],
       },
@@ -177,7 +177,38 @@ pub fn shared() -> Vec<Opt> {
       "The name of the ignore directive. A comment with this name skips the next node. It can list the tools it applies to after the name, as `prettier-ignore format,lint`, and then applies only when `format` is one of them.",
     ),
     flag("embedded", true, "Format the code of other languages inside a file."),
+    tailwind(),
   ]
+}
+
+/// `tailwind`: Tailwind CSS class sorting, `true`, `false` or its settings.
+fn tailwind() -> Opt {
+  let strings = |about: &str| json!({ "type": "array", "items": { "type": "string" }, "description": about, "default": [] });
+  let flag = |about: &str| json!({ "type": "boolean", "description": about, "default": false });
+  let options = json!({
+    "type": "object",
+    "title": "Tailwind",
+    "description": "Sort classes as `true` does, with these settings.",
+    "properties": {
+      "stylesheet": { "type": "string", "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme." },
+      "attributes": strings("More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`."),
+      "functions": strings("Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression."),
+      "preserve": { "anyOf": [
+        { "type": "boolean" },
+        { "type": "object", "title": "TailwindPreserve", "properties": {
+          "whitespace": flag("Keep the whitespace around and between classes."),
+          "duplicates": flag("Keep duplicate classes."),
+        }, "additionalProperties": false },
+      ], "description": "Keep whitespace and duplicate classes: `true` for both.", "default": false },
+    },
+    "additionalProperties": false,
+  });
+  opt(
+    "tailwind",
+    Kind::Schema(json!({ "anyOf": [{ "type": "boolean" }, options] })),
+    Value::Bool(false),
+    "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one.",
+  )
 }
 
 /// The options of one language, beyond the shared ones.

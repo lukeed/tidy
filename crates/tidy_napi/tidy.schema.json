@@ -80,6 +80,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -162,6 +225,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -233,6 +359,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -315,6 +504,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -399,6 +651,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -477,6 +792,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -548,6 +926,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -636,6 +1077,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -935,6 +1439,7 @@
                             "type": "boolean"
                           }
                         },
+                        "title": "TailwindPreserve",
                         "type": "object"
                       }
                     ]
@@ -991,6 +1496,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "anyOf": [
@@ -1082,6 +1650,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -1203,6 +1834,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -1292,6 +1986,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -1412,6 +2169,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -1436,6 +2256,69 @@
       "default": false,
       "description": "Indent with tabs.",
       "type": "boolean"
+    },
+    "tailwind": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sort classes as `true` does, with these settings.",
+          "properties": {
+            "attributes": {
+              "default": [],
+              "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "functions": {
+              "default": [],
+              "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "preserve": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "duplicates": {
+                      "default": false,
+                      "description": "Keep duplicate classes.",
+                      "type": "boolean"
+                    },
+                    "whitespace": {
+                      "default": false,
+                      "description": "Keep the whitespace around and between classes.",
+                      "type": "boolean"
+                    }
+                  },
+                  "title": "TailwindPreserve",
+                  "type": "object"
+                }
+              ],
+              "default": false,
+              "description": "Keep whitespace and duplicate classes: `true` for both."
+            },
+            "stylesheet": {
+              "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+              "type": "string"
+            }
+          },
+          "title": "Tailwind",
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
     },
     "toml": {
       "additionalProperties": false,
@@ -1565,6 +2448,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -1651,6 +2597,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
@@ -1752,6 +2761,69 @@
           "description": "Indent with tabs.",
           "type": "boolean"
         },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
+        },
         "trailingComma": {
           "default": true,
           "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
@@ -1823,6 +2895,69 @@
           "default": false,
           "description": "Indent with tabs.",
           "type": "boolean"
+        },
+        "tailwind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Sort classes as `true` does, with these settings.",
+              "properties": {
+                "attributes": {
+                  "default": [],
+                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "default": [],
+                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preserve": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "duplicates": {
+                          "default": false,
+                          "description": "Keep duplicate classes.",
+                          "type": "boolean"
+                        },
+                        "whitespace": {
+                          "default": false,
+                          "description": "Keep the whitespace around and between classes.",
+                          "type": "boolean"
+                        }
+                      },
+                      "title": "TailwindPreserve",
+                      "type": "object"
+                    }
+                  ],
+                  "default": false,
+                  "description": "Keep whitespace and duplicate classes: `true` for both."
+                },
+                "stylesheet": {
+                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
+                  "type": "string"
+                }
+              },
+              "title": "Tailwind",
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
         },
         "trailingComma": {
           "default": true,
