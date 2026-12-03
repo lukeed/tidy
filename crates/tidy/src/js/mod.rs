@@ -315,6 +315,8 @@ impl From<&Options> for FormatOptions {
         crate::Whitespace::Auto => crate::js::options::HtmlWhitespaceSensitivity::Css,
         crate::Whitespace::Ignore => crate::js::options::HtmlWhitespaceSensitivity::Ignore,
       },
+      #[cfg(feature = "tailwind")]
+      tailwind: options.tailwind.clone(),
       ..FormatOptions::default()
     }
   }

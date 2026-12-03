@@ -19,6 +19,14 @@ pub(crate) fn write_string_literal<'a>(e: Expr<'a>, f: &mut Formatter<'a>) {
   {
     source = written.as_bytes();
   }
+  #[cfg(feature = "tailwind")]
+  if crate::js::utils::tailwindcss::context_of_string(source, f).is_some()
+    && let location = (e.span(), e.ast_parent())
+    && let Some(printed) =
+      crate::js::utils::tailwindcss::sorted_string_literal(source, is_jsx, location, f)
+  {
+    return write!(f, text(&printed));
+  }
   write!(f, FormatLiteralStringToken::new(source, is_jsx, StringLiteralParentKind::Expression));
 }
 

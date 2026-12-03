@@ -46,6 +46,9 @@ pub(crate) struct JsFormatContext<'a> {
   pub(crate) line_start: Cell<(u32, u32)>,
   /// True if the `a | b` being written is a Vue value and filter.
   pub(crate) is_vue_filter_sequence: Cell<bool>,
+  /// See `utils/tailwindcss.rs`. The last one is active.
+  #[cfg(feature = "tailwind")]
+  tailwind_contexts: Vec<super::utils::tailwindcss::TailwindContext>,
 }
 
 impl<'a> JsFormatContext<'a> {
@@ -64,6 +67,13 @@ impl<'a> JsFormatContext<'a> {
 
   /// For a document in another language. Nothing that writes it calls [`file`](JsFormatContext::file).
   pub(crate) fn without_file(options: FormatOptions, comments: &'a FileComments) -> Self {
+    #[cfg(feature = "tailwind")]
+    let tailwind_contexts = options
+      .tailwind
+      .as_ref()
+      .map(super::utils::tailwindcss::TailwindContext::new)
+      .into_iter()
+      .collect();
     Self {
       file: None,
       has_babel_tree: false,
@@ -79,6 +89,8 @@ impl<'a> JsFormatContext<'a> {
       line_start: Cell::new((0, 0)),
       long_member_chain: Cell::new(None),
       is_vue_filter_sequence: Cell::new(false),
+      #[cfg(feature = "tailwind")]
+      tailwind_contexts,
     }
   }
 
@@ -107,6 +119,25 @@ impl<'a> JsFormatContext<'a> {
   #[inline]
   pub(crate) fn options(&self) -> &FormatOptions {
     &self.options
+  }
+
+  #[cfg(feature = "tailwind")]
+  pub(crate) fn push_tailwind_context(
+    &mut self,
+    context: super::utils::tailwindcss::TailwindContext,
+  ) {
+    self.tailwind_contexts.push(context);
+  }
+
+  #[cfg(feature = "tailwind")]
+  pub(crate) fn pop_tailwind_context(&mut self) {
+    self.tailwind_contexts.pop();
+  }
+
+  #[cfg(feature = "tailwind")]
+  #[inline]
+  pub(crate) fn tailwind_context(&self) -> Option<super::utils::tailwindcss::TailwindContext> {
+    self.tailwind_contexts.last().copied()
   }
 
   #[inline]

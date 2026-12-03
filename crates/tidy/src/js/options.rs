@@ -69,6 +69,9 @@ pub struct FormatOptions {
   pub sort_imports: Option<std::sync::Arc<crate::js::sort_imports::SortImports>>,
   /// oxfmt's `jsdoc`: how to format JSDoc comments, if at all.
   pub jsdoc: Option<JsdocOptions>,
+  /// How to sort Tailwind CSS classes, if at all.
+  #[cfg(feature = "tailwind")]
+  pub tailwind: Option<crate::tailwind::Sort>,
   /// The ignore directive.
   pub ignore: Ignore,
   /// For tests: what to output instead of the formatted text.

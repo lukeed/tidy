@@ -114,6 +114,36 @@ fn with_normalized_newlines(text: Cow<'_, [u8]>) -> Cow<'_, [u8]> {
   Cow::Owned(normalized)
 }
 
+/// The printed form of a string or template `key` with its classes sorted, if they are.
+#[cfg(feature = "tailwind")]
+fn sorted_key<'a>(
+  key: Key<'a>,
+  source: &'a [u8],
+  span: Span,
+  parent: AstNodes<'a>,
+  f: &Formatter<'a>,
+) -> Option<Cow<'a, [u8]>> {
+  use crate::js::utils::tailwindcss::{
+    context_of_string, has_white_space, sorted_string_literal, sorted_template_text,
+  };
+  if matches!(key.kind(), KeyKind::String(_) | KeyKind::ComputedString(_))
+    && !source.starts_with(b"`")
+  {
+    context_of_string(source, f)?;
+    return sorted_string_literal(source, false, (span, parent), f).map(Cow::Owned);
+  }
+  let (KeyKind::ComputedString(_), [b'`', text @ .., b'`']) = (key.kind(), source) else {
+    return None;
+  };
+  let context = f
+    .context()
+    .tailwind_context()
+    .filter(|_| has_white_space(text))?
+    .in_template_at(span, parent, f);
+  let sorted = sorted_template_text(text, (true, true), context, f.options().tailwind.as_ref()?)?;
+  Some(with_normalized_newlines(Cow::Owned([&b"`"[..], &sorted, b"`"].concat())))
+}
+
 /// The printed form of `key`, which is at `span` and isn't an expression in brackets.
 fn printed_key<'a>(
   key: Key<'a>,
@@ -127,6 +157,10 @@ fn printed_key<'a>(
       .clean_text(f)
       .into_text()
   };
+  #[cfg(feature = "tailwind")]
+  if let Some(sorted) = sorted_key(key, source, span, parent, f) {
+    return sorted;
+  }
   match key.kind() {
     KeyKind::Ident(name) if should_quote_keys(parent, f) => quoted(name.bytes(), f),
     KeyKind::Ident(_) | KeyKind::Private(_) | KeyKind::Computed(_) => Cow::Borrowed(source),

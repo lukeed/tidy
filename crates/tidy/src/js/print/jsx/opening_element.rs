@@ -19,7 +19,14 @@ fn as_string_literal_attribute_value(attribute: Prop<'_>) -> Option<Expr<'_>> {
   })
 }
 
-fn has_line_break(string: Expr<'_>) -> bool {
+/// True if the string has a line break when Prettier sees it, which the plugin may already have joined away.
+fn has_line_break<'a>(string: Expr<'a>, f: &Formatter<'a>) -> bool {
+  #[cfg(feature = "tailwind")]
+  if crate::js::utils::tailwindcss::loses_line_breaks(string, f) {
+    return false;
+  }
+  #[cfg(not(feature = "tailwind"))]
+  let _ = f;
   crate::js::strings::index_of_any(string.text(), b"\r\n").is_some()
 }
 
@@ -75,7 +82,7 @@ impl<'a> FormatOpeningElement<'a> {
       && attributes
         .first()
         .and_then(as_string_literal_attribute_value)
-        .is_some_and(|it| !has_line_break(it))
+        .is_some_and(|it| !has_line_break(it, f))
     {
       OpeningElementLayout::SingleStringAttribute
     } else {
@@ -165,8 +172,10 @@ impl<'a> Format<'a> for FormatOpeningElement<'a> {
           }
         });
 
-        let has_multiline_string_attribute =
-          attributes.iter().filter_map(as_string_literal_attribute_value).any(has_line_break);
+        let has_multiline_string_attribute = attributes
+          .iter()
+          .filter_map(as_string_literal_attribute_value)
+          .any(|it| has_line_break(it, f));
         write!(f, group(&format_inner).should_expand(has_multiline_string_attribute));
       }
     }

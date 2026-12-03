@@ -45,14 +45,23 @@ pub(crate) fn write_template_literal<'a>(
   if is_jest_each_template_literal(e, template) {
     return EachTemplateTable::from_template(template, f).fmt(f);
   }
-  if !may_have_embedded_language(e, f)
-    || (!css::write_template(e, template, f)
-      && !crate::js::embed::graphql::write_template(e, template, f)
-      && !crate::js::embed::html::write_template(e, template, f)
-      && !crate::js::embed::markdown::write_template(e, template, f))
+  let content = format_with(|f| {
+    if !may_have_embedded_language(e, f)
+      || (!css::write_template(e, template, f)
+        && !crate::js::embed::graphql::write_template(e, template, f)
+        && !crate::js::embed::html::write_template(e, template, f)
+        && !crate::js::embed::markdown::write_template(e, template, f))
+    {
+      TemplateLike::TemplateLiteral(template).fmt(f);
+    }
+  });
+  #[cfg(feature = "tailwind")]
   {
-    TemplateLike::TemplateLiteral(template).fmt(f);
+    let context = f.context().tailwind_context().map(|it| it.in_template(e, f));
+    crate::js::utils::tailwindcss::InTailwindContext(context, content).fmt(f);
   }
+  #[cfg(not(feature = "tailwind"))]
+  content.fmt(f);
 }
 
 /// `${e}` at `i` in a template that's printed as its embedded language. Prettier's `printEmbeddedTemplateExpressions`.
@@ -221,14 +230,49 @@ impl<'a> TemplateLike<'a> {
 impl<'a> Format<'a> for TemplateLike<'a> {
   fn fmt(&self, f: &mut Formatter<'a>) {
     write!(f, [line_suffix_boundary(), "`"]);
-    let mut expressions = self.expressions(false, f);
+    #[cfg(feature = "tailwind")]
+    let context = f.context().tailwind_context();
+    #[cfg(feature = "tailwind")]
+    let collapses_line_breaks = context.is_some_and(|it| it.collapses_line_breaks());
+    #[cfg(not(feature = "tailwind"))]
+    let collapses_line_breaks = false;
+    // The line breaks between classes are removed, so they can't tell where a `${` ends up.
+    let mut expressions = self.expressions(false, f).map(|it| match collapses_line_breaks {
+      true => FormatTemplateExpression {
+        line_position: LinePosition::After(TemplateElementIndention::default()),
+        ..it
+      },
+      false => it,
+    });
     let count = self.quasi_count();
     for i in 0..count {
-      let raw = self.raw(i);
+      let source = self.raw(i);
+      #[cfg(feature = "tailwind")]
+      let sorted = context
+        .filter(|_| crate::js::utils::tailwindcss::has_white_space(source))
+        .and_then(|context| {
+          let sort = f.options().tailwind.as_ref()?;
+          crate::js::utils::tailwindcss::sorted_template_text(
+            source,
+            (i == 0, i + 1 == count),
+            context,
+            sort,
+          )
+        });
+      #[cfg(feature = "tailwind")]
+      let raw = sorted.as_deref().unwrap_or(source);
+      #[cfg(not(feature = "tailwind"))]
+      let raw = source;
       match crate::js::strings::contains_char(raw, b'\r') {
         true => f.write_built_text(|out| crate::js::strings::push_crlf_as_lf(out, raw)),
         false => write!(f, text(raw)),
       }
+      #[cfg(feature = "tailwind")]
+      {
+        let inner = context.filter(|_| i + 1 < count).map(|it| it.in_template_expression());
+        write!(f, crate::js::utils::tailwindcss::InTailwindContext(inner, expressions.next()));
+      }
+      #[cfg(not(feature = "tailwind"))]
       write!(f, expressions.next());
     }
     write!(f, "`");
