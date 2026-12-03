@@ -18,6 +18,7 @@ Five other formatters cover much of the same ground: Prettier, Biome, oxfmt, dpr
 | Also lints      | no       | no         | yes     | no                | no      |
 | JS, TS, JSX     | yes      | yes        | yes     | yes               | plugin  |
 | CSS, SCSS, Less | yes      | yes        | yes     | yes               | plugin  |
+| Sass            | yes      | no         | no      | no                | plugin  |
 | HTML, Vue       | yes      | yes        | partial | partial           | plugin  |
 | Astro           | yes      | plugin     | partial | plugin            | plugin  |
 | Markdown        | yes      | yes        | yes     | yes               | plugin  |

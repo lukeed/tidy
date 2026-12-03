@@ -61,7 +61,7 @@ These are valid at the top level and inside any language section.
 
 - `whitespace`: HTML, Vue, Handlebars, Astro and XML.
 - `quote`: Handlebars, style sheets, JSON5, YAML and JS.
-- `trailingComma`: SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.
+- `trailingComma`: SCSS, Sass, JSONC, JSON5, YAML flow collections, TOML arrays and JS.
 - `bracketSpacing`: JSON and JS objects, and YAML flow mappings.
 - `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, Astro, XML and JSX.
 
@@ -217,6 +217,14 @@ Covers JSON, JSONC, JSON5 and `package.json`.
 
 Unset, `shorthand` keeps each attribute as it is written: `true` writes `name={name}` as `{name}`, and `false` the other way. Set `compress` to your project's `compressHTML`, since it decides which whitespace Astro renders. `indentBlocks: false` starts the content of a top-level `<script>` or `<style>` at the margin, as Vue's does.
 
+### `sass`
+
+| Option    | Type                   | Default    | What it sets                   |
+| --------- | ---------------------- | ---------- | ------------------------------ |
+| `dialect` | `"modern"`, `"legacy"` | `"modern"` | The Sass compilers to support. |
+
+`"modern"` is Dart Sass 1.84.0 and later, which let a map, list or call that is a whole value break inside its brackets. `"legacy"` keeps each statement on one line, for older Dart Sass and LibSass. The section also takes the shared options, which override those of `css` for Sass. See [Sass](/docs/languages/#sass).
+
 ### `handlebars`
 
 | Option    | Type                                  | Default  | What it sets                     |
@@ -264,7 +272,7 @@ Covers `.ini`, `.cfg`, `.editorconfig`, `.npmrc`, `.gitconfig` and the rest.
 
 ### `html`, `css`, `graphql`
 
-Shared options only. `css` covers SCSS and Less.
+Shared options only. `css` covers SCSS, Less and Sass.
 
 ## Prettier options with no equivalent
 

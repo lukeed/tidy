@@ -764,7 +764,7 @@ Only visible when the embed hook formats JavaScript, so `tests/deviations.json` 
 ### astro-sass-style
 
 - Status: approved 2026-12-02
-- Why: tidy formats Sass in the style of its SCSS output, with the same rules for values, as `.sass` files are formatted: double quotes (or `quote`), lowercase hex colors, spaces around operators, and a map, list or call that breaks inside its brackets at the width. The plugin's `sass-formatter` only fixes indentation and keeps the rest of each line as written, and it guesses how deep a line is, which changes what some files mean. The structure, the `=` and `+` shorthands and the comments print as the plugin prints them.
+- Why: tidy formats Sass in the style of its SCSS output, with the same rules for values, as `.sass` files are formatted: double quotes (or `quote`), lowercase hex colors, spaces around operators, and a map, list or call that is a whole value breaking inside its brackets, as it does in SCSS. The plugin's `sass-formatter` only fixes indentation and keeps the rest of each line as written, and it guesses how deep a line is, which changes what some files mean. The structure, the `=` and `+` shorthands and the comments print as the plugin prints them.
 - Where: crates/tidy/src/astro/facts.rs (`style`), crates/tidy/src/css/sass.rs
 - Parser: astro
 
@@ -1249,7 +1249,7 @@ Prettier has no parser for Sass's indented syntax: it rejects a `.sass` file, an
 
 - Status: approved 2026-12-02
 - Sass prints in the style of tidy's SCSS output, without braces and semicolons. The `css` section of a config reaches Sass, and a `sass` section overrides it.
-- A line breaks only where Sass allows it. With `sass.dialect` `"modern"`, the default, a map, list or call that is a whole value can break inside its brackets, which Dart Sass 1.84.0 and later read. With `"legacy"`, only a selector list breaks, after its commas, so older Dart Sass and LibSass read the output too.
+- A line breaks only where Sass allows it. With `sass.dialect` `"modern"`, the default, a map, list or call that is a whole value breaks inside its brackets as it does in SCSS, which Dart Sass 1.84.0 and later read. With `"legacy"`, only a selector list breaks, after its commas, so older Dart Sass and LibSass read the output too.
 - The `=` and `+` shorthands, a `\` before a selector, and comments over several lines print as written.
 - `mise run oracle:sass` checks that Dart Sass compiles each output to the same CSS as its input, that legacy output compiles on Dart Sass 1.83.4, and that a second run changes nothing.
 

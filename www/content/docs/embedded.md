@@ -11,7 +11,7 @@ A `<style>` block in an HTML file is CSS. A fenced block in Markdown is whatever
 
 | Host                   | Embedded                                                    |
 | ---------------------- | ----------------------------------------------------------- |
-| HTML, Vue              | `<style>`, `<script>`, `style=""` attributes                |
+| HTML, Vue              | `<style>`, `<style lang="sass">`, `<script>`, `style=""`    |
 | Astro                  | front matter, `<style>`, `<script>`, expressions            |
 | Markdown               | fenced code blocks, YAML and TOML front matter              |
 | JavaScript, TypeScript | CSS, GraphQL, HTML and Markdown in tagged template literals |
@@ -89,7 +89,7 @@ The [benchmark](/docs/benchmarks/) numbers on this site exclude embedded code, s
 
 ## Per-language options still apply
 
-Embedded code uses the options of its own language, from the same config. CSS inside HTML takes the `css` section:
+Embedded code uses the options of its own language, from the same config. CSS inside HTML takes the `css` section, and Sass the `sass` section too:
 
 ```json [tidy.json]
 {

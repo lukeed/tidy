@@ -13,6 +13,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | HTML, Vue, Handlebars, MJML                  | Prettier                 |
 | Astro                                        | `prettier-plugin-astro`  |
 | CSS, SCSS, Less                              | Prettier                 |
+| Sass                                         | tidy's SCSS style        |
 | JSON, JSONC, JSON5                           | Prettier                 |
 | YAML                                         | Prettier                 |
 | GraphQL                                      | Prettier                 |
@@ -23,7 +24,7 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | INI, `.editorconfig`, `.npmrc`, `.gitconfig` | `prettier-plugin-ini`    |
 | C#                                           | CSharpier                |
 
-Five of those are separate plugins in Prettier: Astro, XML, TOML, Dockerfiles and INI. Prettier doesn't format C#.
+Five of those are separate plugins in Prettier: Astro, XML, TOML, Dockerfiles and INI. Prettier doesn't format C# or Sass. tidy prints Sass's indented syntax the way it prints SCSS, without braces and semicolons: see [Sass](#sass).
 
 ## File names
 
@@ -36,7 +37,7 @@ Walking a folder, tidy picks up:
 | Vue                    | `.vue`                                                                                                             |
 | Astro                  | `.astro`                                                                                                           |
 | Handlebars             | `.hbs`, `.handlebars`                                                                                              |
-| Style sheets           | `.css`, `.scss`, `.less`                                                                                           |
+| Style sheets           | `.css`, `.scss`, `.sass`, `.less`                                                                                  |
 | JSON                   | `.json`, `.jsonc`, `.json5`, `package.json`, and the rest Prettier formats                                         |
 | YAML                   | `.yml`, `.yaml`                                                                                                    |
 | TOML                   | `.toml`                                                                                                            |
@@ -61,7 +62,7 @@ $ cat config | tidy up --stdin --lang ini
 
 `--lang` takes the name you would put on a code fence, the same names tidy reads from the code blocks of Markdown:
 
-`css`, `scss`, `less`, `html`, `vue`, `astro`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`, `cs`.
+`css`, `scss`, `sass`, `less`, `html`, `vue`, `astro`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`, `cs`.
 
 Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars`, `markdown` and `csharp`. So does a file extension, such as `xml`, `svg` or `mts`: tidy takes the language a file with that extension would get.
 
@@ -71,11 +72,22 @@ Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars`, `
 
 Some languages have variants that change parsing but share a config section:
 
-- **`css`** covers CSS, SCSS and Less. The dialect comes from the file extension.
+- **`css`** covers CSS, SCSS, Less and Sass. The dialect comes from the file extension. Sass also has a `sass` section, which overrides `css` for Sass.
 - **`json`** covers JSON, JSONC and JSON5.
 - **`js`** covers JavaScript, TypeScript, JSX and TSX.
 - **`ini`** covers plain INI and git's config dialect, which differ in how sections and values are written.
 - **`handlebars`** has a `dialect` option: `auto`, `handlebars` or `tempura`.
+
+## Sass
+
+Sass prints in the style of tidy's SCSS output: the same quotes, numbers and spacing in values, with indentation for blocks and line breaks for statements. The `=` and `+` shorthands, and comments over several lines, stay as written.
+
+A line can break only where Sass allows it, and that depends on the compiler, so `sass.dialect` names it:
+
+- `"modern"`, the default, is Dart Sass 1.84.0 or later. A map, list or call that is a whole value breaks inside its brackets as it does in SCSS: a map in a variable always, and the rest when they don't fit the width.
+- `"legacy"` is older Dart Sass and LibSass. Each statement stays on one line, and only a selector list breaks, after its commas.
+
+tidy reads indentation as Dart Sass does, and rejects what Dart Sass rejects there: a first line that is indented, children that are not indented the same, and tabs mixed with spaces.
 
 ## Not formatted
 

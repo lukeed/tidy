@@ -26,6 +26,7 @@ const NAMES: Record<string, string> = {
   pkl: "Pkl",
   rs: "Rust",
   rust: "Rust",
+  sass: "Sass",
   scss: "SCSS",
   sh: "Shell",
   toml: "TOML",

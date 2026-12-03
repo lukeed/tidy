@@ -26,6 +26,7 @@ Each language needs a tree shaped the way Prettier's printer expects, which usua
 | Astro                  | its own scanner, which rewrites the template as TSX for oxc              |
 | Handlebars             | the Handlebars parser, simple-html-tokenizer and `@glimmer/syntax`       |
 | CSS, SCSS, Less        | PostCSS, postcss-scss, postcss-less and their value and selector parsers |
+| Sass                   | its own reader, which rewrites the indented syntax as SCSS for the above |
 | YAML                   | the `yaml` package's lexer and CST parser, plus yaml-unist-parser's tree |
 | GraphQL                | graphql-js, through Bun's port                                           |
 | TOML                   | taplo                                                                    |

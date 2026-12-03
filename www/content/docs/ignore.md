@@ -26,6 +26,7 @@ The array keeps its shape. The line after it is formatted as usual.
 | ------------------------ | -------------------------- |
 | JavaScript, TypeScript   | `// prettier-ignore`       |
 | CSS, SCSS, Less          | `/* prettier-ignore */`    |
+| Sass                     | `// prettier-ignore`       |
 | HTML, Vue, XML, Markdown | `<!-- prettier-ignore -->` |
 | Astro                    | `<!-- prettier-ignore -->` |
 | YAML                     | `# prettier-ignore`        |
