@@ -1,6 +1,11 @@
 //! Tailwind's `Utilities`: the registry of utilities, and the declarations that each one compiles a candidate to.
 
 mod create;
+mod css;
+mod helpers;
+mod legacy;
+mod part1;
+mod part2;
 
 use super::ast::Node;
 use super::candidate::{Candidate, Kind, Modifier};
