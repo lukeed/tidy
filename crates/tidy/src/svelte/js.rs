@@ -331,12 +331,6 @@ impl<'t> FromParser<'t> {
       return self.text.get(at..at + len).map(str::to_owned).ok_or(at);
     }
   }
-
-  /// True if `text[..at]` ends with a token that `as` can follow.
-  fn is_end_of_token(text: &[u8], at: usize) -> bool {
-    let previous = at.checked_sub(1).and_then(|it| text.get(it));
-    !previous.is_some_and(|&it| it.is_ascii_alphanumeric() || matches!(it, b'_' | b'$' | 0x80..))
-  }
 }
 
 impl<'t> Js for FromParser<'t> {
@@ -378,17 +372,8 @@ impl<'t> Js for FromParser<'t> {
 
   fn ends_of_expressions(&mut self, text: &[u8], at: usize, until: usize) -> Vec<usize> {
     // Svelte cuts the text off at the last `as` before the error and parses what's left, until it parses.
-    let mut end = until;
-    while let Some(found) =
-      text.get(at..end).and_then(|it| crate::strings::last_index_of(it, b"as"))
-    {
-      end = at + found;
-      if !Self::is_end_of_token(text, end) {
-        continue;
-      }
-      let Some(source) = self.text.get(at..end) else {
-        continue;
-      };
+    for end in candidates(text.get(..until).unwrap_or_default(), at).into_iter().rev() {
+      let Some(source) = self.text.get(at..end) else { continue };
       self.allocator.reset();
       let parser = Parser::new(&self.allocator, source, self.source_type()).with_options(options());
       if let Ok(e) = parser.parse_expression() {
@@ -469,4 +454,104 @@ impl<'t> Js for FromParser<'t> {
       _ => Err(at),
     }
   }
+}
+
+fn is_name_byte(byte: u8) -> bool {
+  byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$' | 0x80..)
+}
+
+/// The offsets of the words `as` in `text` from `at` on that an expression can end before: outside brackets, strings
+/// and comments, after a name, a literal or a closing bracket. They are found as Svelte's `match_bracket` finds the
+/// end of a pattern, so that the expression isn't parsed again for each `as`.
+fn candidates(text: &[u8], at: usize) -> Vec<usize> {
+  let mut found = Vec::new();
+  let (mut depth, mut templates, mut last) = (0usize, Vec::new(), 0u8);
+  let mut i = at;
+  // Scans template text from `i`, after a backtick or a `}`. Returns where it ends, and true at a `${`.
+  let template = |mut i: usize| {
+    while let Some(&byte) = text.get(i) {
+      i += 1;
+      match byte {
+        b'\\' => i += 1,
+        b'`' => return (i, false),
+        b'$' if text.get(i) == Some(&b'{') => return (i + 1, true),
+        _ => {}
+      }
+    }
+    (i, false)
+  };
+  while let Some(&byte) = text.get(i) {
+    match byte {
+      b'\'' | b'"' => {
+        i += 1;
+        while let Some(&it) = text.get(i) {
+          i += if it == b'\\' { 2 } else { 1 };
+          if it == byte {
+            break;
+          }
+        }
+        last = byte;
+        continue;
+      }
+      b'`' => {
+        let opened;
+        (i, opened) = template(i + 1);
+        match opened {
+          true => {
+            templates.push(depth);
+            depth += 1;
+          }
+          false => last = byte,
+        }
+        continue;
+      }
+      b'/' if text.get(i + 1) == Some(&b'*') => {
+        let rest = text.get(i + 2..).unwrap_or_default();
+        i += crate::strings::index_of(rest, b"*/").map_or(text.len(), |it| it + 4);
+        continue;
+      }
+      b'/' if text.get(i + 1) == Some(&b'/') => {
+        let rest = text.get(i..).unwrap_or_default();
+        i += crate::strings::index_of_char_usize(rest, b'\n').unwrap_or(rest.len());
+        continue;
+      }
+      b'(' | b'[' | b'{' => depth += 1,
+      b'}' if depth > 0 && templates.last() == Some(&(depth - 1)) => {
+        depth -= 1;
+        templates.pop();
+        let opened;
+        (i, opened) = template(i + 1);
+        match opened {
+          true => {
+            templates.push(depth);
+            depth += 1;
+          }
+          false => last = b'`',
+        }
+        continue;
+      }
+      b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+      _ if byte.is_ascii_whitespace() => {
+        i += 1;
+        continue;
+      }
+      _ if is_name_byte(byte) => {
+        let is_word_start = i == 0 || !is_name_byte(text[i - 1]);
+        let can_end =
+          is_name_byte(last) || matches!(last, b')' | b']' | b'}' | b'\'' | b'"' | b'`');
+        if is_word_start && depth == 0 && can_end && text[i..].starts_with(b"as") {
+          found.push(i);
+        }
+        while text.get(i).is_some_and(|it| is_name_byte(*it)) {
+          i += 1;
+        }
+        last = b'a';
+        continue;
+      }
+      _ => {}
+    }
+    last = byte;
+    i += 1;
+  }
+  found
 }
