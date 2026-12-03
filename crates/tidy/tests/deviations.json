@@ -2897,6 +2897,14 @@
         "input": "<p>\n  {ok ? b : (\n    c // or else\n  )}\n</p>\n",
         "prettier": "<p>\n  {ok\n    ? b\n    : c} // or else\n</p>\n",
         "tidy": "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+      },
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "{#each [\n  \"x\",\n  \"y\"\n  /* \"z\" */\n] as it}\n  <p>{it}</p>\n{/each}\n",
+        "prettier": "{#each [\"x\", \"y\"] as it}\n  /* \"z\" */\n  <p>{it}</p>\n{/each}\n",
+        "tidy": "{#each [\"x\", \"y\"]\n/* \"z\" */\n as it}\n  <p>{it}</p>\n{/each}\n"
       }
     ]
   },

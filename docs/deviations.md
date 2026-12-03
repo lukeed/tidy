@@ -65,7 +65,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [astro-sass-margin](#astro-sass-margin)                                                   | astro                        | approved 2026-12-02 |
 | [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | approved 2026-12-02 |
 | [svelte-sass-margin](#svelte-sass-margin)                                                 | svelte                       | approved 2026-12-03 |
-| [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | proposed            |
+| [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | approved 2026-12-03 |
 | [svelte-fill-width](#svelte-fill-width)                                                   | svelte                       | approved 2026-12-03 |
 | [svelte-whitespace-children](#svelte-whitespace-children)                                 | svelte                       | approved 2026-12-03 |
 | [svelte-region-end](#svelte-region-end)                                                   | svelte                       | approved 2026-12-03 |
@@ -845,15 +845,19 @@ tidy:     "<style lang=\"sass\">\n.a\n  b: c\n</style>\n"
 
 ### svelte-stable-output
 
-- Status: proposed
-- Why: A comment in the code of the markup can sit elsewhere in the output than in the input, and attach to other code when the output is formatted again. Where the code of the markup has a comment, tidy formats its output once more, up to twice, and prints that, as `js-stable-output` does for scripts, so that a formatted component passes `tidy check`. A component without such a comment is formatted once.
-- Where: crates/tidy/src/svelte/mod.rs (`Formatter::format`), embed.rs (`with_file`)
+- Status: approved 2026-12-03
+- Why: Where only closing brackets follow a comment in an expression of the markup, the output prints the comment after the whole expression, and the next formatting attaches it there: the expression no longer breaks around it, and the comment moves to the indent of the expression. tidy attaches it there in the first run, as `js-stable-output` does for scripts, so that a formatted component passes `tidy check`. That is a comment that only `)` of parentheses follow, and in the head of a block, a block comment on its own line that only `)` and `]` follow.
+- Where: crates/tidy/src/js/ast/comments.rs (`decorate`, `closes_only`), crates/tidy/src/svelte/code.rs (`write_js_expression`)
 - Parser: svelte
 
 ```
 input:    "<p>\n  {ok ? b : (\n    c // or else\n  )}\n</p>\n"
 Prettier: "<p>\n  {ok\n    ? b\n    : c} // or else\n</p>\n"
 tidy:     "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+
+input:    "{#each [\n  \"x\",\n  \"y\"\n  /* \"z\" */\n] as it}\n  <p>{it}</p>\n{/each}\n"
+Prettier: "{#each [\"x\", \"y\"] as it}\n  /* \"z\" */\n  <p>{it}</p>\n{/each}\n"
+tidy:     "{#each [\"x\", \"y\"]\n/* \"z\" */\n as it}\n  <p>{it}</p>\n{/each}\n"
 ```
 
 ### svelte-fill-width
