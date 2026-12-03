@@ -1,0 +1,2482 @@
+[
+ {
+  "name": "text after a block element",
+  "inputs": [
+   "<p>x</p> y\n",
+   "<p>x</p>\ny\n",
+   "<p>x</p>\n y\n"
+  ],
+  "output": "<p>x</p>\ny\n"
+ },
+ {
+  "name": "text after a block element",
+  "inputs": [
+   "Hello <div>a</div> world\n",
+   "Hello <div>a</div>\nworld\n",
+   "Hello <div>a</div>\n world\n"
+  ],
+  "output": "Hello <div>a</div>\nworld\n"
+ },
+ {
+  "name": "text after a block element",
+  "inputs": [
+   "<div><p>x</p> y</div>\n",
+   "<div>\n  <p>x</p>\n  y\n</div>\n",
+   "<div>\n  <p>x</p>\n   y\n</div>\n"
+  ],
+  "output": "<div>\n  <p>x</p>\n  y\n</div>\n"
+ },
+ {
+  "name": "a quote in single quotes",
+  "inputs": [
+   "<Child   prop='\"' />\n",
+   "<Child prop='\"' />\n"
+  ],
+  "output": "<Child prop='\"' />\n"
+ },
+ {
+  "name": "an element that's void in Svelte but not in the plugin",
+  "inputs": [
+   "<keygen>\n",
+   "<keygen />\n"
+  ],
+  "output": "<keygen />\n"
+ },
+ {
+  "name": "a comment after an expression",
+  "inputs": [
+   "{a  /* b */}\n",
+   "{a /* b */}\n"
+  ],
+  "output": "{a /* b */}\n"
+ },
+ {
+  "name": "a comment before a parenthesis",
+  "inputs": [
+   "{/* b */ (a)}\n",
+   "{/* b */ a}\n"
+  ],
+  "output": "{/* b */ a}\n"
+ },
+ {
+  "name": "a line comment",
+  "inputs": [
+   "{a  + b // c\n}\n",
+   "{a + b // c\n}\n"
+  ],
+  "output": "{a + b // c\n}\n"
+ },
+ {
+  "name": "a comment in the value of an attribute",
+  "inputs": [
+   "<p a={b  /* c */}></p>\n",
+   "<p a={b /* c */}></p>\n"
+  ],
+  "output": "<p a={b /* c */}></p>\n"
+ },
+ {
+  "name": "a comment where the value is the name",
+  "inputs": [
+   "<p a={a  /* c */}></p>\n",
+   "<p a={a /* c */}></p>\n"
+  ],
+  "output": "<p a={a /* c */}></p>\n"
+ },
+ {
+  "name": "the key of a property with a default",
+  "inputs": [
+   "{#each a as { b:  c = 1 }}{c}{/each}\n",
+   "{#each a as { b: c = 1 }}{c}{/each}\n"
+  ],
+  "output": "{#each a as { b: c = 1 }}{c}{/each}\n"
+ },
+ {
+  "name": "a computed key equal to the name",
+  "inputs": [
+   "{#each a as { [b]:  b }}{b}{/each}\n",
+   "{#each a as { [b]: b }}{b}{/each}\n"
+  ],
+  "output": "{#each a as { [b]: b }}{b}{/each}\n"
+ },
+ {
+  "name": "a string key before a pattern",
+  "inputs": [
+   "{#each a as { \"b\":  { c } }}{c}{/each}\n",
+   "{#each a as { \"b\": { c } }}{c}{/each}\n"
+  ],
+  "output": "{#each a as { \"b\": { c } }}{c}{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a  /* b */}c{/if}\n",
+   "{#if a /* b */}c{/if}\n"
+  ],
+  "output": "{#if a /* b */}c{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a}c{:else if d  /* b */}e{/if}\n",
+   "{#if a}c{:else if d /* b */}e{/if}\n"
+  ],
+  "output": "{#if a}c{:else if d /* b */}e{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a  /* b */ as c}d{/each}\n",
+   "{#each a /* b */ as c}d{/each}\n"
+  ],
+  "output": "{#each a /* b */ as c}d{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a as c (c.d  /* b */)}e{/each}\n",
+   "{#each a as c (c.d /* b */)}e{/each}\n"
+  ],
+  "output": "{#each a as c (c.d /* b */)}e{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a as { c /* b */ }}d{/each}\n",
+   "{#each a as { c /* b */ }}d{/each}\n"
+  ],
+  "output": "{#each a as { c /* b */ }}d{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a as [c /* b */, d]}e{/each}\n",
+   "{#each a as [c /* b */, d]}e{/each}\n"
+  ],
+  "output": "{#each a as [c /* b */, d]}e{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a as { c, // b\n d }}e{/each}\n",
+   "{#each a as { c, // b\n d }}e{/each}\n"
+  ],
+  "output": "{#each a as { c, // b\n d }}e{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#await a  /* b */}c{/await}\n",
+   "{#await a /* b */}c{/await}\n"
+  ],
+  "output": "{#await a /* b */}c{/await}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#await a  /* b */ then c}d{/await}\n",
+   "{#await a /* b */ then c}d{/await}\n"
+  ],
+  "output": "{#await a /* b */ then c}d{/await}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#await a then { c /* b */ }}d{/await}\n",
+   "{#await a then { c /* b */ }}d{/await}\n"
+  ],
+  "output": "{#await a then { c /* b */ }}d{/await}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#key a  /* b */}c{/key}\n",
+   "{#key a /* b */}c{/key}\n"
+  ],
+  "output": "{#key a /* b */}c{/key}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{@debug a /* b */, c}\n",
+   "{@debug a /* b */, c}\n"
+  ],
+  "output": "{@debug a /* b */, c}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{@debug /* b */ a}\n",
+   "{@debug /* b */ a}\n"
+  ],
+  "output": "{@debug /* b */ a}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{@debug a // b\n}\n",
+   "{@debug a // b\n}\n"
+  ],
+  "output": "{@debug a // b\n}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p on:click={a  /* b */}>c</p>\n",
+   "<p on:click={a /* b */}>c</p>\n"
+  ],
+  "output": "<p on:click={a /* b */}>c</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p on:click={/* b */ (a)}>c</p>\n",
+   "<p on:click={/* b */ a}>c</p>\n"
+  ],
+  "output": "<p on:click={/* b */ a}>c</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p bind:a={c  /* b */}>d</p>\n",
+   "<p bind:a={c /* b */}>d</p>\n"
+  ],
+  "output": "<p bind:a={c /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p bind:a={a  /* b */}>d</p>\n",
+   "<p bind:a={a /* b */}>d</p>\n"
+  ],
+  "output": "<p bind:a={a /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p bind:a={/* b */ (() => c, d => e)}>f</p>\n",
+   "<p bind:a={/* b */ () => c, (d) => e}>f</p>\n"
+  ],
+  "output": "<p bind:a={/* b */ () => c, (d) => e}>f</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p class:a={c  /* b */}>d</p>\n",
+   "<p class:a={c /* b */}>d</p>\n"
+  ],
+  "output": "<p class:a={c /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p class:a={a  /* b */}>d</p>\n",
+   "<p class:a={a /* b */}>d</p>\n"
+  ],
+  "output": "<p class:a={a /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p let:a={a  /* b */}>d</p>\n",
+   "<p let:a={a /* b */}>d</p>\n"
+  ],
+  "output": "<p let:a={a /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p use:a={c  /* b */}>d</p>\n",
+   "<p use:a={c /* b */}>d</p>\n"
+  ],
+  "output": "<p use:a={c /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p transition:a={c  /* b */}>d</p>\n",
+   "<p transition:a={c /* b */}>d</p>\n"
+  ],
+  "output": "<p transition:a={c /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p animate:a={c  /* b */}>d</p>\n",
+   "<p animate:a={c /* b */}>d</p>\n"
+  ],
+  "output": "<p animate:a={c /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p style:a={a  /* b */}>d</p>\n",
+   "<p style:a={a /* b */}>d</p>\n"
+  ],
+  "output": "<p style:a={a /* b */}>d</p>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<svelte:element this={a  /* b */}>c</svelte:element>\n",
+   "<svelte:element this={a /* b */}>c</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={a /* b */}>c</svelte:element>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<svelte:element this={\"a\"  /* b */}>c</svelte:element>\n",
+   "<svelte:element this={\"a\" /* b */}>c</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={\"a\" /* b */}>c</svelte:element>\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<svelte:component this={A  /* b */} />\n",
+   "<svelte:component this={A /* b */} />\n"
+  ],
+  "output": "<svelte:component this={A /* b */} />\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{a  /* 1 */}\n",
+   "{a /* 1 */}\n"
+  ],
+  "output": "{a /* 1 */}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a  /* 1 */}c{/if}\n",
+   "{#if a /* 1 */}c{/if}\n"
+  ],
+  "output": "{#if a /* 1 */}c{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a  // b\n}c{/if}\n",
+   "{#if a // b\n}c{/if}\n"
+  ],
+  "output": "{#if a // b\n}c{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a // b\n && c}d{/if}\n",
+   "{#if a && // b\n  c}d{/if}\n"
+  ],
+  "output": "{#if a && // b\n  c}d{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#key a(c, // b\n d)}e{/key}\n",
+   "{#key a(\n  c, // b\n  d,\n)}e{/key}\n"
+  ],
+  "output": "{#key a(\n  c, // b\n  d,\n)}e{/key}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#each a  // b\n as c}d{/each}\n",
+   "{#each a // b\n as c}d{/each}\n"
+  ],
+  "output": "{#each a // b\n as c}d{/each}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{@const a = c // b\n}\n",
+   "{@const a = c // b\n}\n"
+  ],
+  "output": "{@const a = c // b\n}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{a // b\n/* c */\n}\n",
+   "{a // b\n/* c */\n}\n"
+  ],
+  "output": "{a // b\n/* c */\n}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{a\n/* c */\n}\n",
+   "{a\n/* c */\n}\n"
+  ],
+  "output": "{a\n/* c */\n}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "{#if a\n/* c */\n}d{/if}\n",
+   "{#if a\n/* c */\n}d{/if}\n"
+  ],
+  "output": "{#if a\n/* c */\n}d{/if}\n"
+ },
+ {
+  "name": "a comment that the plugin loses",
+  "inputs": [
+   "<p on:click={a // b\n}>c</p>\n",
+   "<p\n  on:click={a // b\n  }\n>\n  c\n</p>\n"
+  ],
+  "output": "<p\n  on:click={a // b\n  }\n>\n  c\n</p>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<script module>\n  // writes a <style> tag\n</script>\n<script>\n  let  b = 2;\n</script>\n<p>{b}</p>\n<style>\n  p{margin:0}\n</style>\n",
+   "<script module>\n  // writes a <style> tag\n</script>\n\n<script>\n  let b = 2;\n</script>\n\n<p>{b}</p>\n\n<style>\n  p {\n    margin: 0;\n  }\n</style>\n"
+  ],
+  "output": "<script module>\n  // writes a <style> tag\n</script>\n\n<script>\n  let b = 2;\n</script>\n\n<p>{b}</p>\n\n<style>\n  p {\n    margin: 0;\n  }\n</style>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<script lang= \"ts\">\n  let b:  string = \"\"\n</script>\n<p>{b}</p>\n",
+   "<script lang=\"ts\">\n  let b: string = \"\";\n</script>\n\n<p>{b}</p>\n"
+  ],
+  "output": "<script lang=\"ts\">\n  let b: string = \"\";\n</script>\n\n<p>{b}</p>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<p>{\"<!--\"}</p>\n<script>let  b=2</script>\n<!-- z -->\n",
+   "<script>\n  let b = 2;\n</script>\n\n<p>{\"<!--\"}</p>\n<!-- z -->\n"
+  ],
+  "output": "<script>\n  let b = 2;\n</script>\n\n<p>{\"<!--\"}</p>\n<!-- z -->\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<style>b{content:\"<script>\"}</style>\n<p>y</p>\n<script>let  b = 2;</script>\n",
+   "<script>\n  let b = 2;\n</script>\n\n<p>y</p>\n\n<style>\n  b {\n    content: \"<script>\";\n  }\n</style>\n"
+  ],
+  "output": "<script>\n  let b = 2;\n</script>\n\n<p>y</p>\n\n<style>\n  b {\n    content: \"<script>\";\n  }\n</style>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<div><script type = \"module\">let  b = 2</script></div>\n",
+   "<div>\n  <script type=\"module\">\n    let b = 2;\n  </script>\n</div>\n"
+  ],
+  "output": "<div>\n  <script type=\"module\">\n    let b = 2;\n  </script>\n</div>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<svelte:head><style media = \"screen\">b{c:d}</style></svelte:head>\n",
+   "<svelte:head\n  ><style media=\"screen\">\n    b {\n      c: d;\n    }\n  </style></svelte:head\n>\n"
+  ],
+  "output": "<svelte:head\n  ><style media=\"screen\">\n    b {\n      c: d;\n    }\n  </style></svelte:head\n>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<!-- prettier-ignore -->\n<svelte:head>\n  <script\n    src=\"y\"\n    async>let b = 2;</script>\n</svelte:head>\n",
+   "<!-- prettier-ignore -->\n<svelte:head>\n  <script\n    src=\"y\"\n    async>let b = 2;</script>\n</svelte:head>\n"
+  ],
+  "output": "<!-- prettier-ignore -->\n<svelte:head>\n  <script\n    src=\"y\"\n    async>let b = 2;</script>\n</svelte:head>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "{@html `<script\n  type=\"application/ld+json\">${JSON.stringify(data)}</script>`}\n",
+   "{@html `<script\n  type=\"application/ld+json\">${JSON.stringify(data)}</script>`}\n"
+  ],
+  "output": "{@html `<script\n  type=\"application/ld+json\">${JSON.stringify(data)}</script>`}\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<textarea><style>b</style></textarea>\n",
+   "<textarea><style>b</style></textarea>\n"
+  ],
+  "output": "<textarea><style>b</style></textarea>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<div /* <script>y</script> */ b>y</div>\n",
+   "<div /* <script>y</script> */ b>y</div>\n"
+  ],
+  "output": "<div /* <script>y</script> */ b>y</div>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<template lang=\"pug\">\np\n  <script>b</script>\n</template>\n",
+   "<template lang=\"pug\">\np\n  <script>b</script>\n</template>\n"
+  ],
+  "output": "<template lang=\"pug\">\np\n  <script>b</script>\n</template>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "{`<script>y</script\n>`}\n",
+   "{`<script>y</script\n>`}\n"
+  ],
+  "output": "{`<script>y</script\n>`}\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<p>{'<script>b</script>'}</p>\n",
+   "<p>{\"<script>b</script>\"}</p>\n"
+  ],
+  "output": "<p>{\"<script>b</script>\"}</p>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "{@html \"<style>\" + css + \"</style>\"}\n",
+   "{@html \"<style>\" + css + \"</style>\"}\n"
+  ],
+  "output": "{@html \"<style>\" + css + \"</style>\"}\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<iframe srcdoc=\"<style>b</style><p>y</p>\" title=\"u\"></iframe>\n",
+   "<iframe srcdoc=\"<style>b</style><p>y</p>\" title=\"u\"></iframe>\n"
+  ],
+  "output": "<iframe srcdoc=\"<style>b</style><p>y</p>\" title=\"u\"></iframe>\n"
+ },
+ {
+  "name": "finds scripts and style sheets where the parser does",
+  "inputs": [
+   "<style lang= \"scss\">b{c:d}</style>\n",
+   "<style lang=\"scss\">\n  b {\n    c: d;\n  }\n</style>\n"
+  ],
+  "output": "<style lang=\"scss\">\n  b {\n    c: d;\n  }\n</style>\n"
+ },
+ {
+  "name": "a comment next to a script doesn't remove its neighbors",
+  "inputs": [
+   "<!-- d --><script>let b</script>\n<div>kept</div>\n",
+   "<!-- d -->\n<script>\n  let b;\n</script>\n\n<div>kept</div>\n"
+  ],
+  "output": "<!-- d -->\n<script>\n  let b;\n</script>\n\n<div>kept</div>\n"
+ },
+ {
+  "name": "a comment next to a script doesn't remove its neighbors",
+  "inputs": [
+   "<h1>first</h1>\n<p>second</p><!-- d --><style>b{c:d}</style>\n",
+   "<h1>first</h1>\n<p>second</p>\n\n<!-- d -->\n<style>\n  b {\n    c: d;\n  }\n</style>\n"
+  ],
+  "output": "<h1>first</h1>\n<p>second</p>\n\n<!-- d -->\n<style>\n  b {\n    c: d;\n  }\n</style>\n"
+ },
+ {
+  "name": "a comment next to a script doesn't remove its neighbors",
+  "inputs": [
+   "kept <!-- d --><script></script>\n",
+   "<!-- d -->\n<script></script>\n\nkept\n"
+  ],
+  "output": "<!-- d -->\n<script></script>\n\nkept\n"
+ },
+ {
+  "name": "a comment next to a script doesn't remove its neighbors",
+  "inputs": [
+   "<p>first</p>\n<p>second</p>\n<!-- d --><!-- e --><script></script>\n",
+   "<!-- d -->\n<!-- e -->\n<script></script>\n\n<p>first</p>\n<p>second</p>\n"
+  ],
+  "output": "<!-- d -->\n<!-- e -->\n<script></script>\n\n<p>first</p>\n<p>second</p>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<div>y</div>\nsome <b>words</b>\n",
+   "<div>y</div>\nsome <b>words</b>\n"
+  ],
+  "output": "<div>y</div>\nsome <b>words</b>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<div>\n  <p>y</p>\n  See <a href=\"z\">that</a>.\n</div>\n",
+   "<div>\n  <p>y</p>\n  See <a href=\"z\">that</a>.\n</div>\n"
+  ],
+  "output": "<div>\n  <p>y</p>\n  See <a href=\"z\">that</a>.\n</div>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<hr>some <i>words</i>\n",
+   "<hr />\nsome <i>words</i>\n"
+  ],
+  "output": "<hr />\nsome <i>words</i>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <script>let y</script>c\n",
+   "<script>\n  let y;\n</script>\n\nb c\n"
+  ],
+  "output": "<script>\n  let y;\n</script>\n\nb c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <style></style>c\n",
+   "b c\n\n<style></style>\n"
+  ],
+  "output": "b c\n\n<style></style>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <svelte:options runes />c\n",
+   "<svelte:options runes />\n\nb c\n"
+  ],
+  "output": "<svelte:options runes />\n\nb c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<b>y</b> <script></script>c\n",
+   "<script></script>\n\n<b>y</b> c\n"
+  ],
+  "output": "<script></script>\n\n<b>y</b> c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   " b\n",
+   " b\n"
+  ],
+  "output": " b\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   " b\n",
+   " b\n"
+  ],
+  "output": " b\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <script></script>\n",
+   "<script></script>\n\nb&nbsp;\n"
+  ],
+  "output": "<script></script>\n\nb&nbsp;\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <script></script>\n",
+   "<script></script>\n\nb&#x2028;\n"
+  ],
+  "output": "<script></script>\n\nb&#x2028;\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b <style></style>\n",
+   "b \n\n<style></style>\n"
+  ],
+  "output": "b \n\n<style></style>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "\n﻿b\n",
+   "&#xFEFF;b\n"
+  ],
+  "output": "&#xFEFF;b\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b<!-- d -->\n<script></script>c\n",
+   "<!-- d -->\n<script></script>\n\nb c\n"
+  ],
+  "output": "<!-- d -->\n<script></script>\n\nb c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<b>y</b><!-- d -->\n<script></script><i>z</i>\n",
+   "<!-- d -->\n<script></script>\n\n<b>y</b>\n<i>z</i>\n"
+  ],
+  "output": "<!-- d -->\n<script></script>\n\n<b>y</b>\n<i>z</i>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b<script></script> <!-- #endregion -->c\n",
+   "<script></script>\n\n<!-- #endregion -->\n\nb c\n"
+  ],
+  "output": "<script></script>\n\n<!-- #endregion -->\n\nb c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "b<!-- d --> <svelte:options runes />c\n",
+   "<!-- d -->\n<svelte:options runes />\n\nb c\n"
+  ],
+  "output": "<!-- d -->\n<svelte:options runes />\n\nb c\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<pre><span>let</span><span> </span><span>y</span></pre>\n",
+   "<pre><span>let</span><span> </span><span>y</span></pre>\n"
+  ],
+  "output": "<pre><span>let</span><span> </span><span>y</span></pre>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<pre>{#each rows as row}\n{row}\n{/each}</pre>\n",
+   "<pre>{#each rows as row}\n{row}\n{/each}</pre>\n"
+  ],
+  "output": "<pre>{#each rows as row}\n{row}\n{/each}</pre>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<pre>{#if b}\n  c\n{:else}\n  d\n{/if}</pre>\n",
+   "<pre>{#if b}\n  c\n{:else}\n  d\n{/if}</pre>\n"
+  ],
+  "output": "<pre>{#if b}\n  c\n{:else}\n  d\n{/if}</pre>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<pre> </pre>\n",
+   "<pre> </pre>\n"
+  ],
+  "output": "<pre> </pre>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<textarea> </textarea>\n",
+   "<textarea> </textarea>\n"
+  ],
+  "output": "<textarea> </textarea>\n"
+ },
+ {
+  "name": "keeps significant whitespace",
+  "inputs": [
+   "<pre>\n\n</pre>\n",
+   "<pre>\n\n</pre>\n"
+  ],
+  "output": "<pre>\n\n</pre>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<!-- prettier-ignore -->\nwords\n<style>b{c:d}</style>\n<p>behind</p>\n",
+   "<!-- prettier-ignore -->\nwords\n<p>behind</p>\n\n<style>\n  b {\n    c: d;\n  }\n</style>\n"
+  ],
+  "output": "<!-- prettier-ignore -->\nwords\n<p>behind</p>\n\n<style>\n  b {\n    c: d;\n  }\n</style>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<p>\n  <!-- prettier-ignore -->\n  two   words\n</p>\n",
+   "<p>\n  <!-- prettier-ignore -->\n  two   words\n</p>\n"
+  ],
+  "output": "<p>\n  <!-- prettier-ignore -->\n  two   words\n</p>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "{#if b}\n  <!-- prettier-ignore -->\n  two   words\n{/if}\n",
+   "{#if b}\n  <!-- prettier-ignore -->\n  two   words\n{/if}\n"
+  ],
+  "output": "{#if b}\n  <!-- prettier-ignore -->\n  two   words\n{/if}\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<!-- prettier-ignore -->words <b>y</b>\n",
+   "<!-- prettier-ignore -->words <b>y</b>\n"
+  ],
+  "output": "<!-- prettier-ignore -->words <b>y</b>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<p><!-- prettier-ignore --><script>b</script>y</p>\n",
+   "<p>\n  <!-- prettier-ignore --><script>\nb\n  </script>y\n</p>\n"
+  ],
+  "output": "<p>\n  <!-- prettier-ignore --><script>\nb\n  </script>y\n</p>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<table>\n<tr><td>b\n<tr><td>c\n</table>\n",
+   "<table>\n  <tr><td>b\n<tr><td>c\n</table>\n"
+  ],
+  "output": "<table>\n  <tr><td>b\n<tr><td>c\n</table>\n"
+ },
+ {
+  "name": "prettier-ignored content is printed once and is stable across runs",
+  "inputs": [
+   "<ul>\n<!-- prettier-ignore -->\n<li>b\n<li>c\n</ul>\n",
+   "<ul>\n  <!-- prettier-ignore -->\n  <li>b\n  <li>c</li>\n</ul>\n"
+  ],
+  "output": "<ul>\n  <!-- prettier-ignore -->\n  <li>b\n  <li>c</li>\n</ul>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<div /* d */>y</div>\n",
+   "<div /* d */>y</div>\n"
+  ],
+  "output": "<div /* d */>y</div>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<B\n  // d\n/>\n",
+   "<B\n  // d\n/>\n"
+  ],
+  "output": "<B\n  // d\n/>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<div\n  b=\"c\"\n  // y > z\n>y</div>\n",
+   "<div\n  b=\"c\"\n  // y > z\n>\n  y\n</div>\n"
+  ],
+  "output": "<div\n  b=\"c\"\n  // y > z\n>\n  y\n</div>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<svelte:options runes /* d */ />\n",
+   "<svelte:options runes /* d */ />\n"
+  ],
+  "output": "<svelte:options runes /* d */ />\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<span b=\"c\" // d\n>y</span>\n",
+   "<span\n  b=\"c\" // d\n>y</span\n>\n"
+  ],
+  "output": "<span\n  b=\"c\" // d\n>y</span\n>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<pre b=\"c\" // d\n>y</pre>\n",
+   "<pre\n  b=\"c\" // d\n>y</pre>\n"
+  ],
+  "output": "<pre\n  b=\"c\" // d\n>y</pre>\n"
+ },
+ {
+  "name": "keeps comments in a start tag",
+  "inputs": [
+   "<span // d\n>y</span>\n",
+   "<span\n  // d\n>y</span\n>\n"
+  ],
+  "output": "<span\n  // d\n>y</span\n>\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "<svelte:element this=\"h{level}\">y</svelte:element>\n",
+   "<svelte:element this=\"h{level}\">y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this=\"h{level}\">y</svelte:element>\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "<div use:b|c={d} bind:e|f={g} class:h|i={j} let:k|l={m} animate:n|o={p}></div>\n",
+   "<div use:b|c={d} bind:e|f={g} class:h|i={j} let:k|l={m} animate:n|o={p}></div>\n"
+  ],
+  "output": "<div use:b|c={d} bind:e|f={g} class:h|i={j} let:k|l={m} animate:n|o={p}></div>\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "<input bind:value|b />\n",
+   "<input bind:value|b />\n"
+  ],
+  "output": "<input bind:value|b />\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "{#await b}c{:catch}{/await}\n",
+   "{#await b}c{:catch}{/await}\n"
+  ],
+  "output": "{#await b}c{:catch}{/await}\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "{#await b}c{:catch d} {/await}\n",
+   "{#await b}c{:catch d}{/await}\n"
+  ],
+  "output": "{#await b}c{:catch d}{/await}\n"
+ },
+ {
+  "name": "doesn't drop parts of the source",
+  "inputs": [
+   "{#await b catch d}{/await}\n",
+   "{#await b catch d}{/await}\n"
+  ],
+  "output": "{#await b catch d}{/await}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(/b/).test(c)}\n",
+   "{(/b/.test(c))}\n"
+  ],
+  "output": "{(/b/.test(c))}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(/b/g)}\n",
+   "{(/b/g)}\n"
+  ],
+  "output": "{(/b/g)}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(/b/c)}\n",
+   "{(/b/c)}\n"
+  ],
+  "output": "{(/b/c)}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "<script data-lang=\"ts\"></script>\n\n{f<string>(a)}\n",
+   "<script data-lang=\"ts\"></script>\n\n{f<string>(a)}\n"
+  ],
+  "output": "<script data-lang=\"ts\"></script>\n\n{f<string>(a)}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(/b/).test(c) ? 1 : 2}\n",
+   "{(/b/.test(c) ? 1 : 2)}\n"
+  ],
+  "output": "{(/b/.test(c) ? 1 : 2)}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(@b class {})}\n",
+   "{(@b\nclass {})}\n"
+  ],
+  "output": "{(@b\nclass {})}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{(let)[0]}\n",
+   "{(let[0])}\n"
+  ],
+  "output": "{(let[0])}\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "<a bind:b={/* d */ () => c, (v) => c = v} />\n",
+   "<a bind:b={/* d */ () => c, (v) => (c = v)} />\n"
+  ],
+  "output": "<a bind:b={/* d */ () => c, (v) => (c = v)} />\n"
+ },
+ {
+  "name": "prints output that can be parsed",
+  "inputs": [
+   "{#each  b=1}y{/each}\n",
+   "{#each b = 1}y{/each}\n"
+  ],
+  "output": "{#each b = 1}y{/each}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#each b as { c = -1 }}{c}{/each}\n",
+   "{#each b as { c = -1 }}{c}{/each}\n"
+  ],
+  "output": "{#each b as { c = -1 }}{c}{/each}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#each b as { c = d() }}{c}{/each}\n",
+   "{#each b as { c = d() }}{c}{/each}\n"
+  ],
+  "output": "{#each b as { c = d() }}{c}{/each}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#each b as [c  =  d.e, f = !g]}{c}{/each}\n",
+   "{#each b as [c = d.e, f = !g]}{c}{/each}\n"
+  ],
+  "output": "{#each b as [c = d.e, f = !g]}{c}{/each}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#await b then { c = `d` }}{c}{/await}\n",
+   "{#await b then { c = `d` }}{c}{/await}\n"
+  ],
+  "output": "{#await b then { c = `d` }}{c}{/await}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#await b}y{:catch { c = d ?? e }}{c}{/await}\n",
+   "{#await b}y{:catch { c = d ?? e }}{c}{/await}\n"
+  ],
+  "output": "{#await b}y{:catch { c = d ?? e }}{c}{/await}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#each b as { c = [-1], d = { e: f() } }}{c}{/each}\n",
+   "{#each b as { c = [-1], d = { e: f() } }}{c}{/each}\n"
+  ],
+  "output": "{#each b as { c = [-1], d = { e: f() } }}{c}{/each}\n"
+ },
+ {
+  "name": "formats a default value that makes the plugin throw",
+  "inputs": [
+   "{#each b as { c = (d, e) }}{c}{/each}\n",
+   "{#each b as { c = (d, e) }}{c}{/each}\n"
+  ],
+  "output": "{#each b as { c = (d, e) }}{c}{/each}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{const sum = (b // c\n)}\n",
+   "{const sum = (b // c\n)}\n"
+  ],
+  "output": "{const sum = (b // c\n)}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{const sum = // c\n  1}\n",
+   "{const sum = // c\n  1}\n"
+  ],
+  "output": "{const sum = // c\n  1}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{let sum = (b /* c */)}\n",
+   "{let sum = (b /* c */)}\n"
+  ],
+  "output": "{let sum = (b /* c */)}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{const sum = b + (c /* d */)}\n",
+   "{const sum = b + (c /* d */)}\n"
+  ],
+  "output": "{const sum = b + (c /* d */)}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{let sum /* c */;}\n",
+   "{let sum /* c */;}\n"
+  ],
+  "output": "{let sum /* c */;}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{const sum = b as C[/* d */]}\n",
+   "<script lang=\"ts\"></script>\n\n{const sum = b as C[/* d */]}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{const sum = b as C[/* d */]}\n"
+ },
+ {
+  "name": "never puts a comment after a declaration",
+  "inputs": [
+   "{const  sum = [1 /* c */,2]}\n",
+   "{const sum = [1 /* c */, 2]}\n"
+  ],
+  "output": "{const sum = [1 /* c */, 2]}\n"
+ },
+ {
+  "name": "never puts a comment after the expression of an each block without `as`",
+  "inputs": [
+   "{#each rows[0 // c\n]}y{/each}\n",
+   "{#each rows[0 // c\n]}y{/each}\n"
+  ],
+  "output": "{#each rows[0 // c\n]}y{/each}\n"
+ },
+ {
+  "name": "never puts a comment after the expression of an each block without `as`",
+  "inputs": [
+   "{#each rows[0 // c\n], i}y{/each}\n",
+   "{#each rows[0 // c\n], i}y{/each}\n"
+  ],
+  "output": "{#each rows[0 // c\n], i}y{/each}\n"
+ },
+ {
+  "name": "never puts a comment after the expression of an each block without `as`",
+  "inputs": [
+   "{#each b + (c /* d */)}y{/each}\n",
+   "{#each b + (c /* d */)}y{/each}\n"
+  ],
+  "output": "{#each b + (c /* d */)}y{/each}\n"
+ },
+ {
+  "name": "never puts a comment after the expression of an each block without `as`",
+  "inputs": [
+   "{#each  f(b /* c */)}y{/each}\n",
+   "{#each f(b /* c */)}y{/each}\n"
+  ],
+  "output": "{#each f(b /* c */)}y{/each}\n"
+ },
+ {
+  "name": "never adds an `as` to an each block without one",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each (b: C) => (b as D)}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each (b: C) => (b as D)}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each (b: C) => (b as D)}y{/each}\n"
+ },
+ {
+  "name": "never adds an `as` to an each block without one",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each b = (c as D), i}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each b = (c as D), i}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each b = (c as D), i}y{/each}\n"
+ },
+ {
+  "name": "never adds an `as` to an each block without one",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each (b: C) => (b as D) as e}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each (b: C) => b as D as e}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each (b: C) => b as D as e}y{/each}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet row(/* c */\n  b)}y{/snippet}\n",
+   "{#snippet row(/* c */\n  b)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(/* c */\n  b)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row</* c */\n  T>(b: T)}y{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row</* c */\n  T>(b: T)}y{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row</* c */\n  T>(b: T)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet row(/* c */ // d\n  b)}y{/snippet}\n",
+   "{#snippet row(/* c */ // d\n  b)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(/* c */ // d\n  b)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet  row(b   /* c */)}y{/snippet}\n",
+   "{#snippet row(b /* c */)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(b /* c */)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet row(\n  /* c */\n  b)}y{/snippet}\n",
+   "{#snippet row(\n  /* c */\n  b,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  /* c */\n  b,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet row(\n  /** c */\n  b, d)}y{/snippet}\n",
+   "{#snippet row(\n  /** c */\n  b,\n  d,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  /** c */\n  b,\n  d,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's name",
+  "inputs": [
+   "{#snippet row(\n/* c */ // d\n b)}y{/snippet}\n",
+   "{#snippet row(\n  /* c */ // d\n  b,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  /* c */ // d\n  b,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row({ b } // c\n = {})}y{/snippet}\n",
+   "{#snippet row({ b } // c\n = {})}y{/snippet}\n"
+  ],
+  "output": "{#snippet row({ b } // c\n = {})}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row([b] = // c\n [])}y{/snippet}\n",
+   "{#snippet row([b] = // c\n [])}y{/snippet}\n"
+  ],
+  "output": "{#snippet row([b] = // c\n [])}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b } // c\n : D)}y{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b } // c\n : D)}y{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row({ b } // c\n : D)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b }: D[E // c\n])}y{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b }: D[E // c\n])}y{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row({ b }: D[E // c\n])}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row(\n  { b }   = {}, // c\n  d,\n)}y{/snippet}\n",
+   "{#snippet row(\n  { b } = {}, // c\n  d,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  { b } = {}, // c\n  d,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row({ b } // c\n)}y{/snippet}\n",
+   "{#snippet row(\n  { b }, // c\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  { b }, // c\n)}y{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row({\n  id,   // the id\n  name,\n})}\n<p>y</p>\n{/snippet}\n",
+   "{#snippet row({\n  id, // the id\n  name,\n})}\n  <p>y</p>\n{/snippet}\n"
+  ],
+  "output": "{#snippet row({\n  id, // the id\n  name,\n})}\n  <p>y</p>\n{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row({\n  /** The id. */\n  id,\n    name,\n})}\n<p>y</p>\n{/snippet}\n",
+   "{#snippet row({\n  /** The id. */\n  id,\n  name,\n})}\n  <p>y</p>\n{/snippet}\n"
+  ],
+  "output": "{#snippet row({\n  /** The id. */\n  id,\n  name,\n})}\n  <p>y</p>\n{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "{#snippet row([\n  id,   // the id\n  name,\n])}\n<p>y</p>\n{/snippet}\n",
+   "{#snippet row([\n  id, // the id\n  name,\n])}\n  <p>y</p>\n{/snippet}\n"
+  ],
+  "output": "{#snippet row([\n  id, // the id\n  name,\n])}\n  <p>y</p>\n{/snippet}\n"
+ },
+ {
+  "name": "never puts a comment after a snippet's parameters",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ id, name }: {\n  id: string;   // the id\n  name: string;\n})}\n<p>y</p>\n{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row({\n  id,\n  name,\n}: {\n  id: string; // the id\n  name: string;\n})}\n  <p>y</p>\n{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row({\n  id,\n  name,\n}: {\n  id: string; // the id\n  name: string;\n})}\n  <p>y</p>\n{/snippet}\n"
+ },
+ {
+  "name": "a comment that Prettier moves on every run stays put in a snippet's head",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row(b = // c\n(d as E).f)}y{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row(b = // c\n(d as E).f)}y{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row(b = // c\n(d as E).f)}y{/snippet}\n"
+ },
+ {
+  "name": "a comment that Prettier moves on every run stays put in a snippet's head",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b = // c\n(d as E)[0] })}y{/snippet}\n",
+   "<script lang=\"ts\"></script>\n\n{#snippet row({ b = // c\n(d as E)[0] })}y{/snippet}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#snippet row({ b = // c\n(d as E)[0] })}y{/snippet}\n"
+ },
+ {
+  "name": "a comment that Prettier moves on every run stays put in a snippet's head",
+  "inputs": [
+   "{#snippet row(b = // c\n (1))}y{/snippet}\n",
+   "{#snippet row(\n  b = 1, // c\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  b = 1, // c\n)}y{/snippet}\n"
+ },
+ {
+  "name": "a comment that Prettier moves on every run stays put in a snippet's head",
+  "inputs": [
+   "{#snippet row(b = c == // d\n (1))}y{/snippet}\n",
+   "{#snippet row(\n  b = c == // d\n    1,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(\n  b = c == // d\n    1,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "a vertical tab next to a comment is whitespace",
+  "inputs": [
+   "{#snippet row(b\u000b/* c */)}y{/snippet}\n",
+   "{#snippet row(b /* c */)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(b /* c */)}y{/snippet}\n"
+ },
+ {
+  "name": "a vertical tab next to a comment is whitespace",
+  "inputs": [
+   "{#snippet row(/* c */\u000bb)}y{/snippet}\n",
+   "{#snippet row(/* c */ b)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(/* c */ b)}y{/snippet}\n"
+ },
+ {
+  "name": "a vertical tab next to a comment is whitespace",
+  "inputs": [
+   "{#if b}{@const c = /* d */\u000be}{/if}\n",
+   "{#if b}{@const c = /* d */ e}{/if}\n"
+  ],
+  "output": "{#if b}{@const c = /* d */ e}{/if}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b}wait{:then { c /* d */ }}{/await}\n",
+   "{#await b}wait{:then { c /* d */ }}{/await}\n"
+  ],
+  "output": "{#await b}wait{:then { c /* d */ }}{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b then { c /* d */ }}{/await}\n",
+   "{#await b then { c /* d */ }}{/await}\n"
+  ],
+  "output": "{#await b then { c /* d */ }}{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b then { c /* d */ }}  {:catch e}y{/await}\n",
+   "{#await b then { c /* d */ }}{:catch e}y{/await}\n"
+  ],
+  "output": "{#await b then { c /* d */ }}{:catch e}y{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: /* d */ E}{/await}\n",
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: /* d */ E}{/await}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: /* d */ E}{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: E</* d */ F>}{/await}\n",
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: E</* d */ F>}{/await}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: E</* d */ F>}{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b}wait{:then c}{/await}\n",
+   "{#await b}wait{/await}\n"
+  ],
+  "output": "{#await b}wait{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b}wait{:then { c = 1 / 2 }}{/await}\n",
+   "{#await b}wait{/await}\n"
+  ],
+  "output": "{#await b}wait{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b}wait{:then { c = /d/ }}{/await}\n",
+   "{#await b}wait{/await}\n"
+  ],
+  "output": "{#await b}wait{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b}wait{:then { c = \"/* d */\" }}{/await}\n",
+   "{#await b}wait{/await}\n"
+  ],
+  "output": "{#await b}wait{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "{#await b then { c = `// d` }}{/await}\n",
+   "{#await b}{/await}\n"
+  ],
+  "output": "{#await b}{/await}\n"
+ },
+ {
+  "name": "keeps an empty `{:then}` if there's a comment in its head",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{:then c: \"d/e\"}{/await}\n",
+   "<script lang=\"ts\"></script>\n\n{#await b}wait{/await}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#await b}wait{/await}\n"
+ },
+ {
+  "name": "a snippet's parameters end at their closing parenthesis",
+  "inputs": [
+   "{#snippet row(b /* () */)}y{/snippet}\n",
+   "{#snippet row(b /* () */)}y{/snippet}\n"
+  ],
+  "output": "{#snippet row(b /* () */)}y{/snippet}\n"
+ },
+ {
+  "name": "keeps a comment before a type",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each rows as row : /* c */ T}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each rows as row: /* c */ T}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each rows as row: /* c */ T}y{/each}\n"
+ },
+ {
+  "name": "keeps a comment before a type",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each rows as row : // c\n  T}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each rows as row: // c\n  T}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each rows as row: // c\n  T}y{/each}\n"
+ },
+ {
+  "name": "keeps a comment before a type",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each rows as { b } : /* c */ T}y{/each}\n",
+   "<script lang=\"ts\"></script>\n\n{#each rows as { b }: /* c */ T}y{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each rows as { b }: /* c */ T}y{/each}\n"
+ },
+ {
+  "name": "keeps a comment before a type",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#await b then row : /* c */ T}y{/await}\n",
+   "<script lang=\"ts\"></script>\n\n{#await b then row: /* c */ T}y{/await}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#await b then row: /* c */ T}y{/await}\n"
+ },
+ {
+  "name": "keeps a comment before a type",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#await b}y{:then row : /* c */ T}z{:catch e : /* d */ U}w{/await}\n",
+   "<script lang=\"ts\"></script>\n\n{#await b}y{:then row: /* c */ T}z{:catch e: /* d */ U}w{/await}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#await b}y{:then row: /* c */ T}z{:catch e: /* d */ U}w{/await}\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={'b\"c'}>y</svelte:element>\n",
+   "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={'b\\'c'}>y</svelte:element>\n",
+   "<svelte:element this={\"b'c\"}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={\"b'c\"}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this='b\"c'>y</svelte:element>\n",
+   "<svelte:element this='b\"c'>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this='b\"c'>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={'b'}>y</svelte:element>\n",
+   "<svelte:element this={\"b\"}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={\"b\"}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={ 'b' }>y</svelte:element>\n",
+   "<svelte:element this=\"b\">y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this=\"b\">y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={ 'b\"c' }>y</svelte:element>\n",
+   "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={('b\"c')}>y</svelte:element>\n",
+   "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={\n  'b\"c'}>y</svelte:element>\n",
+   "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={'b\"c'}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={ \"b\\\\c\" }>y</svelte:element>\n",
+   "<svelte:element this={\"b\\\\c\"}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={\"b\\\\c\"}>y</svelte:element>\n"
+ },
+ {
+  "name": "a string in `this` keeps its quotes",
+  "inputs": [
+   "<svelte:element this={ \"b&amp;c\" }>y</svelte:element>\n",
+   "<svelte:element this={\"b&amp;c\"}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={\"b&amp;c\"}>y</svelte:element>\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row item={/* keep */ item} />\n",
+   "<Row item={/* keep */ item} />\n"
+  ],
+  "output": "<Row item={/* keep */ item} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row\n  item={\n    // keep this\n    item\n  }\n/>\n",
+   "<Row\n  item={// keep this\n  item}\n/>\n"
+  ],
+  "output": "<Row\n  item={// keep this\n  item}\n/>\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row item={/** @type {Item} */ item} />\n",
+   "<Row item={/** @type {Item} */ item} />\n"
+  ],
+  "output": "<Row item={/** @type {Item} */ item} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row item=\"{/* c */ item}\" />\n",
+   "<Row item={/* c */ item} />\n"
+  ],
+  "output": "<Row item={/* c */ item} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<input bind:value={/* c */ value} />\n",
+   "<input bind:value={/* c */ value} />\n"
+  ],
+  "output": "<input bind:value={/* c */ value} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<p class:on={/* c */ on} style:top={/* d */ top}>y</p>\n",
+   "<p class:on={/* c */ on} style:top={/* d */ top}>y</p>\n"
+  ],
+  "output": "<p class:on={/* c */ on} style:top={/* d */ top}>y</p>\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row let:item={/* c */ item} />\n",
+   "<Row let:item={/* c */ item} />\n"
+  ],
+  "output": "<Row let:item={/* c */ item} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<svelte:element this={/* c */ \"b\"}>y</svelte:element>\n",
+   "<svelte:element this={/* c */ \"b\"}>y</svelte:element>\n"
+  ],
+  "output": "<svelte:element this={/* c */ \"b\"}>y</svelte:element>\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row item={/* c */ (item)} />\n",
+   "<Row item={/* c */ item} />\n"
+  ],
+  "output": "<Row item={/* c */ item} />\n"
+ },
+ {
+  "name": "doesn't use the shorthand for a value with a comment in it",
+  "inputs": [
+   "<Row item={ (item) } />\n",
+   "<Row {item} />\n"
+  ],
+  "output": "<Row {item} />\n"
+ },
+ {
+  "name": "a declaration ends after its `;`",
+  "inputs": [
+   "{const sum = 1;}\n",
+   "{const sum = 1}\n"
+  ],
+  "output": "{const sum = 1}\n"
+ },
+ {
+  "name": "a declaration ends after its `;`",
+  "inputs": [
+   "{let sum ;}\n",
+   "{let sum}\n"
+  ],
+  "output": "{let sum}\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/template\"><p   >{{b}}</p></script>\n",
+   "<script type=\"text/template\"><p   >{{b}}</p></script>\n"
+  ],
+  "output": "<script type=\"text/template\"><p   >{{b}}</p></script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<div><script type=\"text/x-template\">\n  <b   >{{c}}</b>\n</script></div>\n",
+   "<div>\n  <script type=\"text/x-template\">\n  <b   >{{c}}</b>\n</script>\n</div>\n"
+  ],
+  "output": "<div>\n  <script type=\"text/x-template\">\n  <b   >{{c}}</b>\n</script>\n</div>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"math/tex\">x^2 + y^2</script>\n",
+   "<script type=\"math/tex\">x^2 + y^2</script>\n"
+  ],
+  "output": "<script type=\"math/tex\">x^2 + y^2</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/yaml\">a: 1\nb: 2</script>\n",
+   "<script type=\"text/yaml\">a: 1\nb: 2</script>\n"
+  ],
+  "output": "<script type=\"text/yaml\">a: 1\nb: 2</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/x-mustache\">{{x}}</script>\n",
+   "<script type=\"text/x-mustache\">{{x}}</script>\n"
+  ],
+  "output": "<script type=\"text/x-mustache\">{{x}}</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/plain\">hello</script>\n",
+   "<script type=\"text/plain\">hello</script>\n"
+  ],
+  "output": "<script type=\"text/plain\">hello</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"x-shader/x-vertex\">attribute vec4 b;</script>\n",
+   "<script type=\"x-shader/x-vertex\">attribute vec4 b;</script>\n"
+  ],
+  "output": "<script type=\"x-shader/x-vertex\">attribute vec4 b;</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"speculationrules\">{\"prerender\":[]}</script>\n",
+   "<script type=\"speculationrules\">{\"prerender\":[]}</script>\n"
+  ],
+  "output": "<script type=\"speculationrules\">{\"prerender\":[]}</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"\">let  b=1</script>\n",
+   "<script type=\"\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"module\">let  b=1</script>\n",
+   "<script type=\"module\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"module\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/javascript\">let  b=1</script>\n",
+   "<script type=\"text/javascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/javascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"TEXT/JavaScript\">let  b=1</script>\n",
+   "<script type=\"TEXT/JavaScript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"TEXT/JavaScript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/javascript; charset=utf-8\">let  b=1</script>\n",
+   "<script type=\"text/javascript; charset=utf-8\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/javascript; charset=utf-8\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\" text/javascript1.5 \">let  b=1</script>\n",
+   "<script type=\" text/javascript1.5 \">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\" text/javascript1.5 \">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/babel\">let  b=1</script>\n",
+   "<script type=\"text/babel\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/babel\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/jsx\">let  b=1</script>\n",
+   "<script type=\"text/jsx\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/jsx\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/javascript\">let  b=1</script>\n",
+   "<script type=\"application/javascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/javascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/x-javascript\">let  b=1</script>\n",
+   "<script type=\"application/x-javascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/x-javascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/ecmascript\">let  b=1</script>\n",
+   "<script type=\"application/ecmascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/ecmascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/x-ecmascript\">let  b=1</script>\n",
+   "<script type=\"application/x-ecmascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/x-ecmascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/ecmascript\">let  b=1</script>\n",
+   "<script type=\"text/ecmascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/ecmascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/x-ecmascript\">let  b=1</script>\n",
+   "<script type=\"text/x-ecmascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/x-ecmascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/x-javascript\">let  b=1</script>\n",
+   "<script type=\"text/x-javascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/x-javascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/jscript\">let  b=1</script>\n",
+   "<script type=\"text/jscript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/jscript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/livescript\">let  b=1</script>\n",
+   "<script type=\"text/livescript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/livescript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/partytown\">let  b=1</script>\n",
+   "<script type=\"text/partytown\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/partytown\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/x-typescript\">let  b=1</script>\n",
+   "<script type=\"application/x-typescript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/x-typescript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/typescript\">let  b=1</script>\n",
+   "<script type=\"application/typescript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"application/typescript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"Text/TypeScript\">let  b=1</script>\n",
+   "<script type=\"Text/TypeScript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"Text/TypeScript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"TS\">let  b=1</script>\n",
+   "<script type=\"TS\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"TS\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"text/ts; charset=utf-8\">let  b=1</script>\n",
+   "<script type=\"text/ts; charset=utf-8\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"text/ts; charset=utf-8\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"js\">let  b=1</script>\n",
+   "<script type=\"js\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"js\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"javascript\">let  b=1</script>\n",
+   "<script type=\"javascript\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"javascript\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"jsx\">let  b=1</script>\n",
+   "<script type=\"jsx\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"jsx\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script TYPE=\"math/tex\">x^2 + y^2</script>\n",
+   "<script TYPE=\"math/tex\">x^2 + y^2</script>\n"
+  ],
+  "output": "<script TYPE=\"math/tex\">x^2 + y^2</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<p><script TYPE=\"math/tex\">x^2 + y^2</script></p>\n",
+   "<p><script TYPE=\"math/tex\">x^2 + y^2</script></p>\n"
+  ],
+  "output": "<p><script TYPE=\"math/tex\">x^2 + y^2</script></p>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type={\"math/tex\"}>x^2 + y^2</script>\n",
+   "<script type={\"math/tex\"}>x^2 + y^2</script>\n"
+  ],
+  "output": "<script type={\"math/tex\"}>x^2 + y^2</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<p><script type={\"math/tex\"}>x^2 + y^2</script></p>\n",
+   "<p><script type={\"math/tex\"}>x^2 + y^2</script></p>\n"
+  ],
+  "output": "<p><script type={\"math/tex\"}>x^2 + y^2</script></p>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<p><script TYPE=\"module\">let  b=1</script></p>\n",
+   "<p>\n  <script TYPE=\"module\">\n    let b = 1;\n  </script>\n</p>\n"
+  ],
+  "output": "<p>\n  <script TYPE=\"module\">\n    let b = 1;\n  </script>\n</p>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<p><script type={\"module\"}>let  b=1</script></p>\n",
+   "<p>\n  <script type={\"module\"}>\n    let b = 1;\n  </script>\n</p>\n"
+  ],
+  "output": "<p>\n  <script type={\"module\"}>\n    let b = 1;\n  </script>\n</p>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<p><script type={kind}>let  b=1</script></p>\n",
+   "<p>\n  <script type={kind}>\n    let b = 1;\n  </script>\n</p>\n"
+  ],
+  "output": "<p>\n  <script type={kind}>\n    let b = 1;\n  </script>\n</p>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"math/tex\" lang=\"js\">let  b=1</script>\n",
+   "<script type=\"math/tex\" lang=\"js\">\n  let b = 1;\n</script>\n"
+  ],
+  "output": "<script type=\"math/tex\" lang=\"js\">\n  let b = 1;\n</script>\n"
+ },
+ {
+  "name": "leaves a script that isn't code unchanged",
+  "inputs": [
+   "<script type=\"application/ld+json\">{\"a\":1}</script>\n",
+   "<script type=\"application/ld+json\">\n  { \"a\": 1 }\n</script>\n"
+  ],
+  "output": "<script type=\"application/ld+json\">\n  { \"a\": 1 }\n</script>\n"
+ },
+ {
+  "name": "a `</style>` in a string, a comment or `url()` doesn't end the style sheet",
+  "inputs": [
+   "<style>p::after{content:\"</style>\"}</style>\n",
+   "<style>\n  p::after {\n    content: \"</style>\";\n  }\n</style>\n"
+  ],
+  "output": "<style>\n  p::after {\n    content: \"</style>\";\n  }\n</style>\n"
+ },
+ {
+  "name": "a `</style>` in a string, a comment or `url()` doesn't end the style sheet",
+  "inputs": [
+   "<style>/* </style> */p{margin:0}</style>\n",
+   "<style>\n  /* </style> */\n  p {\n    margin: 0;\n  }\n</style>\n"
+  ],
+  "output": "<style>\n  /* </style> */\n  p {\n    margin: 0;\n  }\n</style>\n"
+ },
+ {
+  "name": "a `</style>` in a string, a comment or `url()` doesn't end the style sheet",
+  "inputs": [
+   "<style>p[title=\"</style>\"]{margin:0}</style>\n",
+   "<style>\n  p[title=\"</style>\"] {\n    margin: 0;\n  }\n</style>\n"
+  ],
+  "output": "<style>\n  p[title=\"</style>\"] {\n    margin: 0;\n  }\n</style>\n"
+ },
+ {
+  "name": "a `</style>` in a string, a comment or `url()` doesn't end the style sheet",
+  "inputs": [
+   "<style>@import \"</style>\";</style>\n",
+   "<style>\n  @import \"</style>\";\n</style>\n"
+  ],
+  "output": "<style>\n  @import \"</style>\";\n</style>\n"
+ },
+ {
+  "name": "a `</style>` in a string, a comment or `url()` doesn't end the style sheet",
+  "inputs": [
+   "<style>p{background:url(</style>)}</style>\n",
+   "<style>\n  p {\n    background: url(</style>);\n  }\n</style>\n"
+  ],
+  "output": "<style>\n  p {\n    background: url(</style>);\n  }\n</style>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<button onclick={() => (\n  total += 1 // one more\n)}>+</button>\n",
+   "<button\n  onclick={() =>\n    (total += 1) // one more\n  }>+</button\n>\n",
+   "<button\n  onclick={() => (total += 1) // one more\n  }>+</button\n>\n"
+  ],
+  "output": "<button\n  onclick={() => (total += 1) // one more\n  }>+</button\n>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<button onclick={() => (\n  open = true\n  // and more\n)}>Open</button>\n",
+   "<button\n  onclick={() =>\n    (open = true)\n    // and more\n  }>Open</button\n>\n",
+   "<button\n  onclick={() => (open = true)\n  // and more\n  }>Open</button\n>\n"
+  ],
+  "output": "<button\n  onclick={() => (open = true)\n  // and more\n  }>Open</button\n>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#each [\n  \"x\",\n  \"y\"\n  /* \"z\" */\n] as it}\n  <p>{it}</p>\n{/each}\n",
+   "{#each [\"x\", \"y\"]\n  /* \"z\" */\n as it}\n  <p>{it}</p>\n{/each}\n",
+   "{#each [\"x\", \"y\"]\n/* \"z\" */\n as it}\n  <p>{it}</p>\n{/each}\n"
+  ],
+  "output": "{#each [\"x\", \"y\"]\n/* \"z\" */\n as it}\n  <p>{it}</p>\n{/each}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#if test(\n  b\n  /* , c */\n)}\n  <p>y</p>\n{/if}\n",
+   "{#if test(b)\n  /* , c */\n}\n  <p>y</p>\n{/if}\n",
+   "{#if test(b)\n/* , c */\n}\n  <p>y</p>\n{/if}\n"
+  ],
+  "output": "{#if test(b)\n/* , c */\n}\n  <p>y</p>\n{/if}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<p>\n  {ok ? b : (\n    c // or else\n  )}\n</p>\n",
+   "<p>\n  {ok\n    ? b\n    : c // or else\n  }\n</p>\n",
+   "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+  ],
+  "output": "<p>\n  {ok ? b : c // or else\n  }\n</p>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<B value={ok ? b : (\n  c // or else\n)} />\n",
+   "<B\n  value={ok\n    ? b\n    : c // or else\n  }\n/>\n",
+   "<B\n  value={ok ? b : c // or else\n  }\n/>\n"
+  ],
+  "output": "<B\n  value={ok ? b : c // or else\n  }\n/>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#each rows as row}\n  {@const sum = (\n    row.b * row.c // both\n  )}\n  <p>{sum}</p>\n{/each}\n",
+   "{#each rows as row}\n  {@const sum =\n    row.b *\n    row.c // both\n  }\n  <p>{sum}</p>\n{/each}\n",
+   "{#each rows as row}\n  {@const sum = row.b * row.c // both\n  }\n  <p>{sum}</p>\n{/each}\n"
+  ],
+  "output": "{#each rows as row}\n  {@const sum = row.b * row.c // both\n  }\n  <p>{sum}</p>\n{/each}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#if q}\n  {@const z = // why\n    b + c}\n  <p>{z}</p>\n{/if}\n",
+   "{#if q}\n  {@const z = // why\n    b + c}\n  <p>{z}</p>\n{/if}\n",
+   "{#if q}\n  {@const z = // why\n    b + c}\n  <p>{z}</p>\n{/if}\n"
+  ],
+  "output": "{#if q}\n  {@const z = // why\n    b + c}\n  <p>{z}</p>\n{/if}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<p>\n  {list[\n    0 // the first\n  ]}\n</p>\n",
+   "<p>\n  {list[0] // the first\n  }\n</p>\n",
+   "<p>\n  {list[0] // the first\n  }\n</p>\n"
+  ],
+  "output": "<p>\n  {list[0] // the first\n  }\n</p>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#snippet f(// c\n b)}y{/snippet}\n",
+   "{#snippet f( // c\n  b,\n)}y{/snippet}\n",
+   "{#snippet f( // c\n  b,\n)}y{/snippet}\n"
+  ],
+  "output": "{#snippet f( // c\n  b,\n)}y{/snippet}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "{#await (\n  p // q\n) then v}y{/await}\n",
+   "{#await p // q\n then v}y{/await}\n",
+   "{#await p // q\n then v}y{/await}\n"
+  ],
+  "output": "{#await p // q\n then v}y{/await}\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<p title=\"y {(\n  b // c\n)} z\">w</p>\n",
+   "<p\n  title=\"y {b // c\n  } z\"\n>\n  w\n</p>\n",
+   "<p\n  title=\"y {b // c\n  } z\"\n>\n  w\n</p>\n"
+  ],
+  "output": "<p\n  title=\"y {b // c\n  } z\"\n>\n  w\n</p>\n"
+ },
+ {
+  "name": "a comment deferred to the end of the line",
+  "inputs": [
+   "<pre>{(\n  b // c\n)}</pre>\n",
+   "<pre>{b // c\n  }</pre>\n",
+   "<pre>{b // c\n  }</pre>\n"
+  ],
+  "output": "<pre>{b // c\n  }</pre>\n"
+ },
+ {
+  "name": "lang=ts in double quotes",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts in single quotes",
+  "inputs": [
+   "<script lang='ts'></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts without quotes",
+  "inputs": [
+   "<script lang=ts></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts after a value in double quotes with a > in it",
+  "inputs": [
+   "<script generics=\"T extends Map<string, unknown>\" lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script generics=\"T extends Map<string, unknown>\" lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts before a value in double quotes with a > in it",
+  "inputs": [
+   "<script lang=\"ts\" generics=\"T extends Map<string, unknown>\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=\"ts\" generics=\"T extends Map<string, unknown>\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts after a value in single quotes with a > in it",
+  "inputs": [
+   "<script generics='T extends Array<string>' lang='ts'></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script generics=\"T extends Array<string>\" lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts after a value with a lone >",
+  "inputs": [
+   "<script data-b=\"c>d\" lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script data-b=\"c>d\" lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts after an attribute without a value and one with a >",
+  "inputs": [
+   "<script module data-b=\">\" lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script module data-b=\">\" lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts on its own line",
+  "inputs": [
+   "<script\n  generics=\"T extends A<B>\"\n  lang=\"ts\"\n></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script generics=\"T extends A<B>\" lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts on the module script",
+  "inputs": [
+   "<script module lang=\"ts\"></script>\n<script></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script module lang=\"ts\"></script>\n\n<script></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts on the instance script",
+  "inputs": [
+   "<script module></script>\n<script lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script module></script>\n\n<script lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts on the first of two scripts with different languages",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n<script module lang=\"js\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script module lang=\"js\"></script>\n\n<script lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts in the value of another attribute",
+  "inputs": [
+   "<script data-b='lang=\"ts\"'></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script data-b='lang=\"ts\"'></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts at the end of another name",
+  "inputs": [
+   "<script data-lang=\"ts\"></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script data-lang=\"ts\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts with a quote after it",
+  "inputs": [
+   "<script lang=ts'></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=ts'></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "lang=ts next to a value with a quote in it",
+  "inputs": [
+   "<script lang=ts b=c'd></script>\n{(e  as number)}\n"
+  ],
+  "output": "<script lang=\"ts\" b=\"c'd\"></script>\n\n{e as number}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a  as { b = c }}d{/each}\n"
+  ],
+  "output": "{#each a as { b = c }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a  as [b = c]}d{/each}\n"
+  ],
+  "output": "{#each a as [b = c]}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a  as { b = c }, i (b)}d{/each}\n"
+  ],
+  "output": "{#each a as { b = c }, i (b)}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a.b(c)  as { b: { c = d } }}e{/each}\n"
+  ],
+  "output": "{#each a.b(c) as { b: { c = d } }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a /* as */  as { b = c }}d{/each}\n"
+  ],
+  "output": "{#each a /* as */ as { b = c }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each assets  as { as = has }}d{/each}\n"
+  ],
+  "output": "{#each assets as { as = has }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each a ? as : b  as { c = d }}e{/each}\n"
+  ],
+  "output": "{#each a ? as : b as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each [as, b]  as { c = d }}e{/each}\n"
+  ],
+  "output": "{#each [as, b] as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in JavaScript",
+  "inputs": [
+   "{#each \" as \"  as { c = d }}e{/each}\n"
+  ],
+  "output": "{#each \" as \" as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a  as { b = c }}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as { b = c }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a  as [b = c]}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as [b = c]}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a  as { b = c }, i (b)}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as { b = c }, i (b)}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a.b(c)  as { b: { c = d } }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a.b(c) as { b: { c = d } }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a /* as */  as { b = c }}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a /* as */ as { b = c }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each assets  as { as = has }}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each assets as { as = has }}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a ? as : b  as { c = d }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a ? as : b as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each [as, b]  as { c = d }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each [as, b] as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each \" as \"  as { c = d }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each \" as \" as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a  as b as c}d{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as b as c}d{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each a  as b as { c = d }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as b as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each (a as b)  as { c = d }}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each a as b as { c = d }}e{/each}\n",
+  "once": true
+ },
+ {
+  "name": "the end of an each expression in TypeScript",
+  "inputs": [
+   "<script lang=\"ts\"></script>\n\n{#each f(a as b)  as { c = d }: T}e{/each}\n"
+  ],
+  "output": "<script lang=\"ts\"></script>\n\n{#each f(a as b) as { c = d }: T}e{/each}\n",
+  "once": true
+ }
+]

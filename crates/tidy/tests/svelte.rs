@@ -1,6 +1,8 @@
 //! Svelte components, each with what Prettier 3.9.9 and prettier-plugin-svelte 4.1.1 print for it: bun's
 //! `test/cli/format/svelte/cases.json`. Where the plugin's output is another component, `output` is what bun prints
-//! instead. A case without `output` is one that the plugin rejects.
+//! instead. A case without `output` is one that the plugin rejects. `svelte_rows.json` has the rows of bun's
+//! `svelte.test.ts`: texts that all print as `output`, mostly where the plugin prints something else, and so does
+//! `output` itself unless the row is `once`.
 
 #![cfg(feature = "svelte")]
 
@@ -111,6 +113,28 @@ fn formats_its_output_the_same() {
     }
   }
   assert!(failures.is_empty(), "{} cases:\n{}", failures.len(), failures.join("\n"));
+}
+
+#[test]
+fn prints_what_bun_prints() {
+  let rows: Vec<Value> = serde_json::from_str(include_str!("svelte_rows.json")).unwrap();
+  let mut failures = Vec::new();
+  for row in &rows {
+    let name = row["name"].as_str().unwrap();
+    let expected = row["output"].as_str().unwrap();
+    let inputs = row["inputs"].as_array().unwrap().iter().filter_map(Value::as_str);
+    // The output of a `once` row reads otherwise: a JavaScript script that sorting puts first makes the markup so.
+    let again = row.get("once").is_none().then_some(expected);
+    for input in inputs.chain(again) {
+      let printed = format(input, &Options::default(), &mut Verbatim)
+        .unwrap_or_else(|error| format!("!error {error:?}"));
+      if printed != expected {
+        failures
+          .push(format!("{name}: {input:?}\n  expected {expected:?}\n  printed  {printed:?}"));
+      }
+    }
+  }
+  assert!(failures.is_empty(), "{} rows:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]
