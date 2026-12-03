@@ -332,14 +332,11 @@ pub(crate) fn sorted_template_text(
 
 /// The language around an expression whose strings and templates hold classes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(
-  dead_code,
-  reason = "the markup languages call `sorted_in_expression` and `sorted_in_file`"
-)]
 pub(crate) enum Host {
   /// A Vue binding: the plugin's `transformDynamicJsAttribute`.
   Vue,
   /// A Svelte expression: `transformSvelte`, which sorts every string and template and changes nothing else.
+  #[cfg(feature = "svelte")]
   Svelte,
 }
 
@@ -368,6 +365,7 @@ impl ClassSorter<'_> {
       Host::Vue => {
         (collapse_among(enclosing, whole, self.sort, (false, Texts::Unseen)), self.sort.tidies())
       }
+      #[cfg(feature = "svelte")]
       Host::Svelte => {
         let tidies =
           crate::tailwind::Tidies { collapses_white_space: false, removes_duplicates: false };
@@ -458,7 +456,6 @@ pub(crate) fn sorted_in_file<'a>(
 
 /// Does what `prettier-plugin-tailwindcss` does to `code`, an expression in markup: in a Vue binding, its
 /// `transformDynamicJsAttribute`. Returns `None` if nothing changes or it doesn't parse.
-#[allow(dead_code, reason = "the markup languages call it")]
 pub(crate) fn sorted_in_expression(code: &str, sort: &Sort, host: Host) -> Option<String> {
   use crate::js::template::{SourceType, Syntax, parse, paths_of};
   const BEFORE: &str = "let __prettier_temp__ = ";
@@ -508,6 +505,7 @@ mod tests {
   }
 
   #[test]
+  #[cfg(feature = "svelte")]
   fn keeps_the_white_space_of_a_svelte_expression() {
     assert_eq!(sorted("'p-4  m-2 m-2'", Host::Svelte).as_deref(), Some("'m-2  m-2 p-4'"));
   }

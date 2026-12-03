@@ -8,7 +8,9 @@ pub(crate) enum Host {
   Html,
   Vue,
   Handlebars,
+  #[cfg(feature = "svelte")]
   Svelte,
+  #[cfg(feature = "astro")]
   Astro,
 }
 
@@ -34,8 +36,11 @@ fn name_from_dynamic(name: &str, host: Host) -> Option<&str> {
 impl<'s> Matcher<'s> {
   pub(crate) fn new(sort: &'s Sort, host: Host) -> Matcher<'s> {
     let (statics, dynamics): (&[&str], &[&str]) = match host {
-      Host::Html | Host::Handlebars | Host::Svelte => (&["class"], &[]),
+      Host::Html | Host::Handlebars => (&["class"], &[]),
+      #[cfg(feature = "svelte")]
+      Host::Svelte => (&["class"], &[]),
       Host::Vue => (&["class"], &[":class", "v-bind:class"]),
+      #[cfg(feature = "astro")]
       Host::Astro => (&["class", "className"], &["class:list", "className"]),
     };
     let mut statics: Vec<String> = statics.iter().map(|it| (*it).to_owned()).collect();
