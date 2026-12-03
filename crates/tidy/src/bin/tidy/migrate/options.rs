@@ -21,9 +21,13 @@ pub(super) fn migrate(options: &Map<String, Value>, tool: Tool) -> (Draft, Vec<S
   for (key, value) in options {
     migration.option(None, key, value, tool, sorter);
   }
+  if let Some(tailwind) = tailwind(options, tool, &plugins, &mut migration) {
+    migration.draft.set(None, "tailwind", tailwind);
+  }
   for plugin in &plugins {
-    let known =
-      SORTERS.iter().any(|it| plugin.ends_with(it.0)) || plugin.ends_with("prettier-plugin-jsdoc");
+    let known = SORTERS.iter().any(|it| plugin.ends_with(it.0))
+      || plugin.ends_with("prettier-plugin-jsdoc")
+      || plugin.ends_with("prettier-plugin-tailwindcss");
     if !known {
       migration.note(format!("the plugin `{plugin}`: tidy runs no plugins"));
     }
@@ -48,6 +52,67 @@ pub(super) fn migrate(options: &Map<String, Value>, tool: Tool) -> (Draft, Vec<S
     }
   }
   (migration.draft, migration.notes)
+}
+
+/// `tailwind`, from prettier-plugin-tailwindcss's options or oxfmt's `sortTailwindcss`.
+fn tailwind(
+  options: &Map<String, Value>,
+  tool: Tool,
+  plugins: &[String],
+  migration: &mut Migration,
+) -> Option<Value> {
+  let settings: Vec<(&str, &Value)> = match tool {
+    Tool::Prettier => {
+      let keys = options.iter().filter(|(key, _)| key.starts_with("tailwind"));
+      if !plugins.iter().any(|it| it.ends_with("prettier-plugin-tailwindcss")) {
+        for (key, _) in keys {
+          migration.note(format!("`{key}`: no plugin in `plugins` reads it"));
+        }
+        return None;
+      }
+      keys.map(|(key, value)| (key.strip_prefix("tailwind").unwrap_or(key), value)).collect()
+    }
+    Tool::Oxfmt => match options.get("sortTailwindcss")? {
+      Value::Object(map) => map.iter().map(|(key, value)| (key.as_str(), value)).collect(),
+      Value::Bool(true) => Vec::new(),
+      _ => return None,
+    },
+  };
+  let mut tailwind = Map::new();
+  let mut preserve = Map::new();
+  for (key, value) in settings {
+    match key {
+      "Stylesheet" | "stylesheet" | "EntryPoint" => {
+        tailwind.insert("stylesheet".into(), value.clone());
+      }
+      "Config" | "config" if value.as_str().is_some_and(|it| it.ends_with(".css")) => {
+        tailwind.insert("stylesheet".into(), value.clone());
+      }
+      "Config" | "config" => migration.note(format!(
+        "`{key}`: tidy reads the style sheet of Tailwind CSS 4, not a JavaScript config; set `tailwind.stylesheet`"
+      )),
+      "Attributes" | "attributes" => {
+        tailwind.insert("attributes".into(), value.clone());
+      }
+      "Functions" | "functions" => {
+        tailwind.insert("functions".into(), value.clone());
+      }
+      "PreserveWhitespace" | "preserveWhitespace" => {
+        preserve.insert("whitespace".into(), value.clone());
+      }
+      "PreserveDuplicates" | "preserveDuplicates" => {
+        preserve.insert("duplicates".into(), value.clone());
+      }
+      _ => migration.note(format!("`tailwind{key}`: tidy has no such option")),
+    }
+  }
+  if !preserve.is_empty() {
+    tailwind.insert("preserve".into(), Value::Object(preserve));
+  }
+  Some(match tailwind.is_empty() {
+    true => Value::Bool(true),
+    false => Value::Object(tailwind),
+  })
 }
 
 struct Migration {
@@ -134,6 +199,12 @@ impl Migration {
         return self.set(section, Some("astro"), "compress", compress, key);
       }
       "overrides" => return self.overrides(value, tool, sorter),
+      _ if section.is_some() && (key.starts_with("tailwind") || key == "sortTailwindcss") => {
+        return self
+          .note(format!("`{key}` in an override: set `tailwind` in the section of tidy's config"));
+      }
+      _ if tool == Tool::Prettier && key.starts_with("tailwind") => return,
+      "sortTailwindcss" if tool == Tool::Oxfmt => return,
       "sortImports" if tool == Tool::Oxfmt && value == &Value::Bool(false) => return,
       "sortImports" if tool == Tool::Oxfmt => {
         self.note("`sortImports`: tidy sorts as `bun fmt` does: also the names inside braces, merging the imports of a module, and never across a side-effect import".into());

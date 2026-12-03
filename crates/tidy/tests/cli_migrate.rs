@@ -76,7 +76,6 @@ fn migrates_a_prettier_config() {
     "tidy: wrote tidy.json from .prettierrc.json
 tidy: .prettierrc.json: `semi` in the override for markdown: it is for js only
 tidy: .prettierrc.json: the override for `src/**`: tidy's sections are per language, not per file
-tidy: .prettierrc.json: the plugin `prettier-plugin-tailwindcss`: tidy runs no plugins
 "
   );
   let expected = format!(
@@ -84,6 +83,7 @@ tidy: .prettierrc.json: the plugin `prettier-plugin-tailwindcss`: tidy runs no p
   "$schema": "{}",
   "width": 100,
   "quote": "single",
+  "tailwind": true,
   "yaml": {{
     "wrap": "always"
   }},
@@ -192,6 +192,44 @@ tidy: prettier.config.mjs: `tabWidth`: line 5: tidy can't read a computed number
     "tidy: .prettierrc.cjs: line 1: tidy can't read a spread without running the file; set it by hand\n"
   ));
   assert!(config.contains("\"semi\": false"), "{config}");
+}
+
+#[test]
+fn migrates_the_options_of_tailwind_sorting() {
+  let prettierrc = r#"{
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "tailwindStylesheet": "./src/app.css",
+  "tailwindFunctions": ["clsx", "cn"],
+  "tailwindAttributes": ["/^data-/"],
+  "tailwindPreserveWhitespace": true
+}
+"#;
+  let (said, config) =
+    migrate("prettier-tailwind", &[(".prettierrc.json", prettierrc)], &["--json"], "tidy.json");
+  assert_eq!(said, "tidy: wrote tidy.json from .prettierrc.json\n");
+  assert!(
+    config.contains(
+      r#""tailwind": {
+    "attributes": ["/^data-/"],
+    "functions": ["clsx", "cn"],
+    "preserve": { "whitespace": true },
+    "stylesheet": "./src/app.css"
+  }"#
+    ),
+    "{config}"
+  );
+
+  let prettierrc = "{ \"tailwindFunctions\": [\"clsx\"] }\n";
+  let (said, _) =
+    migrate("prettier-no-plugin", &[(".prettierrc.json", prettierrc)], &[], "tidy.jsonc");
+  assert!(said.contains("`tailwindFunctions`: no plugin in `plugins` reads it"), "{said}");
+
+  let oxfmtrc =
+    "{ \"sortTailwindcss\": { \"config\": \"./tailwind.config.js\", \"functions\": [\"tw\"] } }\n";
+  let (said, config) =
+    migrate("oxfmt-tailwind", &[(".oxfmtrc.json", oxfmtrc)], &["--json"], "tidy.json");
+  assert!(said.contains("`config`: tidy reads the style sheet of Tailwind CSS 4"), "{said}");
+  assert!(config.contains("\"tailwind\": { \"functions\": [\"tw\"] }"), "{config}");
 }
 
 #[test]
