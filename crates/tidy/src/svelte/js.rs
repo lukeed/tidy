@@ -19,15 +19,19 @@ use oxc_span::{GetSpan, SourceType};
 const BEFORE_TYPE: &str = "type _=";
 
 pub(crate) struct FromParser<'t> {
-  /// The component.
-  text: &'t str,
+  /// The component, with the flags of regular expressions that oxc rejects replaced. See [`FromParser::repair`].
+  text: std::borrow::Cow<'t, str>,
   allocator: Allocator,
   is_typescript: bool,
 }
 
 impl<'t> FromParser<'t> {
   pub(crate) fn new(text: &'t str) -> FromParser<'t> {
-    FromParser { text, allocator: Allocator::default(), is_typescript: false }
+    FromParser {
+      text: std::borrow::Cow::Borrowed(text),
+      allocator: Allocator::default(),
+      is_typescript: false,
+    }
   }
 }
 
@@ -42,6 +46,15 @@ fn offset(error: &OxcDiagnostic) -> u32 {
 /// The offset of the first error among `errors`.
 fn first_error(errors: &[OxcDiagnostic]) -> u32 {
   errors.iter().map(offset).min().unwrap_or(0)
+}
+
+/// The offset of a flag of a regular expression that oxc rejects, if that is among `errors`.
+fn flag_error(errors: &[OxcDiagnostic]) -> Option<u32> {
+  let is_flag = |message: &str| {
+    message.starts_with("Unexpected flag ")
+      || (message.starts_with("Flag ") && message.ends_with("in regular expression literal"))
+  };
+  errors.iter().find(|it| is_flag(&it.message)).map(offset)
 }
 
 /// Where oxc stopped reading: the last of `errors`, one of which is fatal.
@@ -230,18 +243,51 @@ impl<'t> FromParser<'t> {
 
   /// The length of the part at the start of `source` and the trivia after it, if `source` is read as an expression
   /// or as a program.
-  fn part_len(&mut self, source: &str, is_expression: bool) -> usize {
-    self.allocator.reset();
-    let source_type = self.source_type();
-    let parser = Parser::new(&self.allocator, source, source_type).with_options(options());
-    let error = match is_expression {
-      true => parser.parse_expression().err().map(|it| stop(&it)),
+  /// `Err` is the offset of a flag of a regular expression that oxc rejects.
+  fn part_len(
+    allocator: &mut Allocator,
+    source: &str,
+    source_type: SourceType,
+    is_expression: bool,
+  ) -> Result<usize, u32> {
+    allocator.reset();
+    let parser = Parser::new(allocator, source, source_type).with_options(options());
+    let errors = match is_expression {
+      true => parser.parse_expression().err().map(|it| it.to_vec()),
       false => {
         let parsed = parser.parse();
-        parsed.fatal_error.then(|| stop(&parsed.diagnostics))
+        parsed.fatal_error.then(|| parsed.diagnostics.to_vec())
       }
     };
-    error.map_or(source.len(), |it| (it as usize).min(source.len()))
+    let Some(errors) = errors else { return Ok(source.len()) };
+    // In an expression, oxc reports bad flags as an unexpected token where the regular expression starts.
+    if is_expression && source.as_bytes().get(stop(&errors) as usize) == Some(&b'/') {
+      allocator.reset();
+      let parsed = Parser::new(allocator, source, source_type).with_options(options()).parse();
+      if let Some(flag) = flag_error(&parsed.diagnostics) {
+        return Err(flag);
+      }
+    }
+    match flag_error(&errors) {
+      Some(flag) => Err(flag),
+      None => Ok((stop(&errors) as usize).min(source.len())),
+    }
+  }
+
+  /// Replaces the flag of a regular expression at `at`, which oxc rejects, with one that it takes, and returns true.
+  /// Svelte reads any letter there, and the code is printed as it is written anyway.
+  fn repair(&mut self, at: usize) -> bool {
+    let bytes = self.text.as_bytes();
+    if !bytes.get(at).is_some_and(u8::is_ascii_alphanumeric) {
+      return false;
+    }
+    let is_flag = u8::is_ascii_alphanumeric;
+    let start = bytes[..at].iter().rposition(|it| !is_flag(it)).map_or(0, |it| it + 1);
+    let end = bytes[at..].iter().position(|it| !is_flag(it)).map_or(bytes.len(), |it| at + it);
+    let flags = &bytes[start..end];
+    let Some(&free) = b"dgimsy".iter().find(|it| !flags.contains(it)) else { return false };
+    self.text.to_mut().replace_range(at..at + 1, &char::from(free).to_string());
+    true
   }
 
   /// The part at `at` and the trivia after it, as `wrap` wraps it, which puts `shift` bytes before it. oxc reads
@@ -253,7 +299,7 @@ impl<'t> FromParser<'t> {
     (wrap, shift): (fn(&str) -> String, usize),
   ) -> Result<String, usize> {
     loop {
-      let wrapped = wrap(self.part(at, until, is_expression)?);
+      let wrapped = wrap(&self.part(at, until, is_expression)?);
       if self.is_typescript {
         return Ok(wrapped);
       }
@@ -273,10 +319,17 @@ impl<'t> FromParser<'t> {
   }
 
   /// The part of the component at `at`, up to `until`, with the trivia after it.
-  fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<&'t str, usize> {
-    let source = self.text.get(at..until).ok_or(at)?;
-    let len = self.part_len(source, is_expression);
-    source.get(..len).ok_or(at)
+  fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<String, usize> {
+    loop {
+      let source_type = self.source_type();
+      let source = self.text.get(at..until).ok_or(at)?;
+      let len = match Self::part_len(&mut self.allocator, source, source_type, is_expression) {
+        Ok(len) => len,
+        Err(flag) if self.repair(at + flag as usize) => continue,
+        Err(flag) => flag as usize,
+      };
+      return self.text.get(at..at + len).map(str::to_owned).ok_or(at);
+    }
   }
 
   /// True if `text[..at]` ends with a token that `as` can follow.
@@ -324,8 +377,7 @@ impl<'t> Js for FromParser<'t> {
   }
 
   fn ends_of_expressions(&mut self, text: &[u8], at: usize, until: usize) -> Vec<usize> {
-    // Svelte cuts the text off at the last `as` before the error and parses what's left, until it parses. That
-    // is where an expression that is in nothing else ends.
+    // Svelte cuts the text off at the last `as` before the error and parses what's left, until it parses.
     let mut end = until;
     while let Some(found) =
       text.get(at..end).and_then(|it| crate::strings::last_index_of(it, b"as"))
@@ -380,7 +432,8 @@ impl<'t> Js for FromParser<'t> {
     let rest = self.text.get(at..text.len()).ok_or(at)?;
     let source = format!("{BEFORE_TYPE}{rest}");
     let before = BEFORE_TYPE.len();
-    let len = self.part_len(&source, false).max(before);
+    let len = Self::part_len(&mut self.allocator, &source, SourceType::ts(), false);
+    let len = len.unwrap_or_else(|it| it as usize).max(before);
     let code = source.get(..len).ok_or(at)?;
     self.allocator.reset();
     let program = Self::program(&self.allocator, code, SourceType::ts())

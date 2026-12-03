@@ -137,8 +137,7 @@ impl Formatter {
   ) -> Result<&str, Error> {
     let given = text;
     self.component(text, options, embed).map_err(|error| crate::located(error, given, true))?;
-    // The plugin prints some components so that formatting them again prints something else, so `check` would fail
-    // after `up`. As in `js::Formatter::format`, that next output stays.
+    // The plugin formats some of its outputs otherwise again; as in `js::Formatter::format`, that output stays.
     for _ in 0..2 {
       if self.output == given {
         break;
