@@ -2813,15 +2813,28 @@
     ]
   },
   {
-    "id": "astro-sass-kept",
+    "id": "astro-sass-style",
     "rows": [
       {
         "parsers": [
           "astro"
         ],
-        "input": "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n",
-        "prettier": "<style lang=\"sass\">\n  $color: red\n  h1\n    color: $color\n</style>\n",
-        "tidy": "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
+        "input": "<style lang=\"sass\">\n@import 'a.sass'\n.a\n  color: #FFF\n  margin: $b*2\n</style>\n",
+        "prettier": "<style lang=\"sass\">\n  @import 'a.sass'\n  .a\n    color: #FFF\n    margin: $b*2\n</style>\n",
+        "tidy": "<style lang=\"sass\">\n  @import \"a.sass\"\n  .a\n    color: #fff\n    margin: $b * 2\n</style>\n"
+      }
+    ]
+  },
+  {
+    "id": "astro-sass-invalid",
+    "rows": [
+      {
+        "parsers": [
+          "astro"
+        ],
+        "input": "<style lang=\"sass\">\n  .a\n    color: red\n.b\n  color: blue\n</style>\n",
+        "prettier": "<style lang=\"sass\">\n  .a\n    color: red\n  .b\n    color: blue\n</style>\n",
+        "tidy": "!error Indenting at the beginning of the document is illegal"
       }
     ]
   },

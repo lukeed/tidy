@@ -42,6 +42,8 @@ pub struct Options {
   /// as Vue's `indentBlocks` leaves it.
   pub indent_blocks: bool,
   pub compress: Compress,
+  /// The compilers that the Sass of a `<style lang="sass">` must work with.
+  pub sass: crate::css::SassDialect,
   /// How the front matter, scripts and the template's expressions are formatted, in the width and indent above.
   pub js: crate::js::Options,
 }
@@ -62,6 +64,7 @@ impl Default for Options {
       front_matter: true,
       indent_blocks: true,
       compress: Compress::Jsx,
+      sass: crate::css::SassDialect::Modern,
       js: crate::js::Options::default(),
     }
   }

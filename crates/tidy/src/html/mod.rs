@@ -56,6 +56,7 @@ pub(crate) struct Context<'o> {
   pub(crate) typescript: bool,
   /// `embeddedLanguageFormatting` is `"auto"`.
   pub(crate) formats_embedded: bool,
+  pub(crate) sass: crate::css::SassDialect,
   pub(crate) scripts: &'o crate::embed::Scripts,
 }
 
@@ -79,6 +80,8 @@ pub struct Options {
   /// Prettier's `embeddedLanguageFormatting`: `"auto"` if true, `"off"` if false. Off, neither the embed hook nor
   /// tidy's own formatters see the code of other languages, which stays as it is written.
   pub format_embedded: bool,
+  /// The compilers that the Sass of a `<style lang="sass">` must work with.
+  pub sass: crate::css::SassDialect,
   /// How tidy formats scripts and the expressions of templates, inside the width and indent of the markup.
   #[cfg(feature = "js")]
   pub js: crate::js::Options,
@@ -99,6 +102,7 @@ impl Default for Options {
       ignore: "prettier-ignore".into(),
       filepath: None,
       format_embedded: true,
+      sass: crate::css::SassDialect::Modern,
       #[cfg(feature = "js")]
       js: crate::js::Options::default(),
     }
@@ -224,6 +228,7 @@ fn run<'a>(
     embedded: false,
     typescript,
     formats_embedded: options.format_embedded,
+    sass: options.sass,
     #[cfg(feature = "js")]
     scripts: &scripts,
     #[cfg(not(feature = "js"))]
@@ -357,6 +362,7 @@ pub(crate) fn template<'a>(
     embedded: true,
     typescript: false,
     formats_embedded: options.format_embedded,
+    sass: options.sass,
     scripts: &scripts,
   };
   if !preprocess::preprocess(&mut tree, &context) {

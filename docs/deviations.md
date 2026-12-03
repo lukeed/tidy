@@ -61,7 +61,8 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [html-ignored-void-without-slash](#html-ignored-void-without-slash)                       | html                         | approved 2026-11-01 |
 | [html-text-after-nul](#html-text-after-nul)                                               | html/vue                     | approved 2026-11-01 |
 | [vue-v-pre-interpolation](#vue-v-pre-interpolation)                                       | vue                          | approved 2026-11-01 |
-| [astro-sass-kept](#astro-sass-kept)                                                       | astro                        | approved 2026-12-02 |
+| [astro-sass-style](#astro-sass-style)                                                     | astro                        | approved 2026-12-02 |
+| [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | proposed            |
 | [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
@@ -760,17 +761,30 @@ Only visible when the embed hook formats JavaScript, so `tests/deviations.json` 
 
 ## Astro
 
-### astro-sass-kept
+### astro-sass-style
 
 - Status: approved 2026-12-02
-- Why: tidy has no formatter for Sass's indented syntax, so the content of `<style lang="sass">` stays as it is written. The plugin formats it with `sass-formatter`. The other style languages are formatted.
-- Where: crates/tidy/src/astro/facts.rs:479
+- Why: tidy formats Sass in the style of its SCSS output, with the same rules for values, as `.sass` files are formatted: double quotes (or `quote`), lowercase hex colors, spaces around operators, and a map, list or call that breaks inside its brackets at the width. The plugin's `sass-formatter` only fixes indentation and keeps the rest of each line as written, and it guesses how deep a line is, which changes what some files mean. The structure, the `=` and `+` shorthands and the comments print as the plugin prints them.
+- Where: crates/tidy/src/astro/facts.rs (`style`), crates/tidy/src/css/sass.rs
 - Parser: astro
 
 ```
-input:    "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
-Prettier: "<style lang=\"sass\">\n  $color: red\n  h1\n    color: $color\n</style>\n"
-tidy:     "<style lang=\"sass\">\n$color: red\nh1\n    color: $color\n</style>\n"
+input:    "<style lang=\"sass\">\n@import 'a.sass'\n.a\n  color: #FFF\n  margin: $b*2\n</style>\n"
+Prettier: "<style lang=\"sass\">\n  @import 'a.sass'\n  .a\n    color: #FFF\n    margin: $b*2\n</style>\n"
+tidy:     "<style lang=\"sass\">\n  @import \"a.sass\"\n  .a\n    color: #fff\n    margin: $b * 2\n</style>\n"
+```
+
+### astro-sass-invalid
+
+- Status: proposed
+- Why: tidy rejects Sass whose indentation Dart Sass rejects: a first line that is indented, children that are not indented the same, or tabs mixed with spaces. The plugin's `sass-formatter` guesses a structure and prints it, which can mean something else than the author wrote, since Dart Sass gives the input no meaning at all.
+- Where: crates/tidy/src/css/sass.rs (`blocks`)
+- Parser: astro
+
+```
+input:    "<style lang=\"sass\">\n  .a\n    color: red\n.b\n  color: blue\n</style>\n"
+Prettier: "<style lang=\"sass\">\n  .a\n    color: red\n  .b\n    color: blue\n</style>\n"
+tidy:     "!error Indenting at the beginning of the document is illegal"
 ```
 
 ### astro-unclosed-comment
@@ -1230,6 +1244,14 @@ Prettier rejects tempura templates, and formats a template of another language a
 - `#each` names print as `as item, index`, without parentheses, with a space after the comma.
 - Tempura comments print as written. Handlebars' rule for `{{!-- --}}` applies to Handlebars only.
 - A template of another language than HTML (`robots.txt.hbs`, `sitemap.xml.hbs`) keeps its text as written. Only the block tags that are alone on their lines are indented by depth, which doesn't change what renders.
+
+Prettier has no parser for Sass's indented syntax: it rejects a `.sass` file, and keeps `<style lang="sass">` in Vue and HTML and a `sass` code block in Markdown as written. tidy formats all of them. These decisions are Luke's, from 2026-12-02.
+
+- Status: approved 2026-12-02
+- Sass prints in the style of tidy's SCSS output, without braces and semicolons. The `css` section of a config reaches Sass, and a `sass` section overrides it.
+- A line breaks only where Sass allows it. With `sass.dialect` `"modern"`, the default, a map, list or call that is a whole value can break inside its brackets, which Dart Sass 1.84.0 and later read. With `"legacy"`, only a selector list breaks, after its commas, so older Dart Sass and LibSass read the output too.
+- The `=` and `+` shorthands, a `\` before a selector, and comments over several lines print as written.
+- `mise run oracle:sass` checks that Dart Sass compiles each output to the same CSS as its input, that legacy output compiles on Dart Sass 1.83.4, and that a second run changes nothing.
 
 ## Raised, not in the code
 

@@ -503,12 +503,14 @@ impl<'a> Walker<'_, '_, 'a> {
       None | Some("css") => crate::css::Dialect::Css,
       Some("scss") => crate::css::Dialect::Scss,
       Some("less") => crate::css::Dialect::Less,
+      Some("sass") => crate::css::Dialect::Sass,
       _ => return Ok(Content::Verbatim { group: true }),
     };
     let code = manual_dedent(source);
     let parser = match dialect {
       crate::css::Dialect::Scss => "scss",
       crate::css::Dialect::Less => "less",
+      crate::css::Dialect::Sass => "sass",
       _ => "css",
     };
     if let Some(text) = self.embed.format(self.request(&code, parser)) {
@@ -519,6 +521,7 @@ impl<'a> Walker<'_, '_, 'a> {
       width: self.options.width,
       tab_width: self.options.tab_width,
       tabs: self.options.tabs,
+      sass: self.options.sass,
       ..crate::css::Options::default()
     };
     crate::css::document(&code, &options, false, false, &mut *self.embed)
