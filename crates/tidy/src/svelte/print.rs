@@ -1057,13 +1057,15 @@ impl<'a, 'o> Printer<'a, 'o> {
       "script" if lang.ends_with(b"json") || lang.ends_with(b"importmap") => Some(Parser::Json),
       "script" => Some(Parser::BabelTs),
       "style" if lang == b"less" => Some(Parser::Less),
-      "style" if matches!(lang, b"sass" | b"scss") => Some(Parser::Scss),
+      "style" if lang == b"sass" => Some(Parser::Sass),
+      "style" if lang == b"scss" => Some(Parser::Scss),
       "style" => Some(Parser::Css),
       // There is no plugin for Pug.
       _ => None,
     };
     let is_ignored = comments.last().is_some_and(|it| self.is_ignore_directive(it.0));
-    let body = match parser.filter(|_| self.is_supported_language(attributes) && !is_ignored) {
+    let is_supported = self.is_supported_language(attributes) || parser == Some(Parser::Sass);
+    let body = match parser.filter(|_| is_supported && !is_ignored) {
       // The plugin parses every script as JavaScript: `<p>{{a}}</p>` in a `text/template` is JSX, which gets a
       // `;`, and `x^2 + y^2` in a `math/tex` becomes `x ^ (2 + y) ^ 2;`.
       Some(Parser::BabelTs) if !self.has_code_type(attributes) => {

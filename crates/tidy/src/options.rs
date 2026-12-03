@@ -575,6 +575,7 @@ impl Formatter {
       Language::Svelte => {
         let options = svelte::Options {
           css: options.css.clone(),
+          sass: options.sass.clone(),
           js: options.js.clone(),
           ..options.svelte.clone()
         };

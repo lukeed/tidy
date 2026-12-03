@@ -204,3 +204,14 @@ fn removes_line_breaks_in_a_head_unless_a_comment_would_move() {
   assert_eq!(svelte("{#each f(//c\n d) as k}{k}{/each}\n"), "{#each f(//c\n  d) as k}{k}{/each}\n");
   assert_eq!(svelte("{#if a && // c\n b}x{/if}\n"), "{#if a && // c\n  b}x{/if}\n");
 }
+
+#[test]
+fn formats_sass_at_the_margin() {
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  let top = "<style lang=\"sass\">\n  $n: 4px\n  .a\n      margin: 0 $n*2\n</style>\n";
+  assert_eq!(svelte(top), "<style lang=\"sass\">\n$n: 4px\n.a\n  margin: 0 $n * 2\n</style>\n");
+  let nested = "<div><style lang=\"sass\">\n.a\n  b:   c\n</style></div>\n";
+  assert_eq!(svelte(nested), "<div>\n  <style lang=\"sass\">\n.a\n  b: c\n  </style>\n</div>\n");
+  let invalid = "<style lang=\"sass\">\n  .a\n b: c\n</style>\n";
+  assert_eq!(svelte(invalid), invalid);
+}

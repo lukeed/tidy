@@ -25,6 +25,8 @@ pub(crate) enum Parser {
   Css,
   Scss,
   Less,
+  /// Sass's indented syntax, which prints at the margin.
+  Sass,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]

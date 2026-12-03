@@ -376,6 +376,7 @@ fn names_of(parser: Parser) -> (&'static str, &'static str) {
     Parser::Css => ("css", "css"),
     Parser::Scss => ("scss", "scss"),
     Parser::Less => ("less", "less"),
+    Parser::Sass => ("sass", "sass"),
   }
 }
 
@@ -422,6 +423,7 @@ fn body<'a>(
     Parser::Css => crate::css::Dialect::Css,
     Parser::Scss => crate::css::Dialect::Scss,
     Parser::Less => crate::css::Dialect::Less,
+    Parser::Sass => return None,
   };
   let css = crate::css::Options {
     dialect,
@@ -448,6 +450,42 @@ fn write_printed_body(body: &Body<'_>, f: &mut Formatter<'_>) {
   }
 }
 
+/// The Sass of `content` without the indent its lines share, formatted by the hook or by tidy at the margin: Vite hands
+/// it to Sass as it is written, and Sass rejects an indented first line. `None` if it doesn't parse.
+fn sass(content: &str, settings: &CodeSettings<'_>, embed: &mut dyn Embed) -> Option<String> {
+  let code = dedented(content);
+  let options = settings.options;
+  let request = Request {
+    code: &code,
+    lang: "sass",
+    kind: Hole::Block,
+    host: Some("svelte"),
+    attribute: false,
+    indent: 0,
+    prefix: 0,
+    suffix: 0,
+    width: options.width,
+    module: true,
+  };
+  if let Some(text) = embed.format(request) {
+    return Some(text);
+  }
+  let sass = crate::css::Options {
+    tab_width: options.tab_width,
+    tabs: options.tabs,
+    ..options.sass.clone()
+  };
+  crate::css::format(&code, &sass, embed).ok()
+}
+
+/// `text` without the white space that its lines that aren't blank start with in common.
+fn dedented(text: &str) -> String {
+  let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
+  let shared = text.lines().filter(|it| !it.trim().is_empty()).map(indent).min().unwrap_or(0);
+  let lines = text.lines().map(|line| line.get(shared.min(indent(line))..).unwrap_or_default());
+  lines.collect::<Vec<_>>().join("\n")
+}
+
 /// `formatBodyContent`
 fn write_body(
   content: &[u8],
@@ -456,6 +494,12 @@ fn write_body(
   settings: &CodeSettings<'_>,
   (embed, allocator): (&mut dyn Embed, &mut Allocator),
 ) {
+  if parser == Parser::Sass {
+    let sass = std::str::from_utf8(content).ok().and_then(|it| sass(it, settings, embed));
+    let mut write = doc::Write { code: &mut |_, _| {}, stack: settings.stack };
+    let body = sass.as_deref().map_or(content, str::as_bytes);
+    return doc::write(preformatted_body(body), out, &mut write);
+  }
   let indents = settings.options.indent_blocks;
   let level = out.indent_level().map(|it| it as usize + usize::from(indents));
   allocator.reset();

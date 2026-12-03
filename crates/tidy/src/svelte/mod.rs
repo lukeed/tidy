@@ -72,6 +72,8 @@ pub struct Options {
   pub js: crate::js::Options,
   /// The style sheets of `<style>`, in the component's width and indent.
   pub css: crate::css::Options,
+  /// The Sass of `<style lang="sass">`, which prints at the margin.
+  pub sass: crate::css::Options,
 }
 
 impl Default for Options {
@@ -92,6 +94,7 @@ impl Default for Options {
       indent_blocks: true,
       js: crate::js::Options::default(),
       css: crate::css::Options::default(),
+      sass: crate::css::Options { dialect: crate::css::Dialect::Sass, ..Default::default() },
     }
   }
 }
