@@ -218,12 +218,22 @@ fn statements(text: &[u8]) -> Result<Vec<Statement>, SyntaxError> {
     }
     let mut scan = Scan::default();
     let (mut line_end, mut code_end) = (end, scan.line(text, content, end));
-    while scan.continues(text, code_end) {
+    let header = Header::of(&text[content..code_end]);
+    let is_childless = cannot_have_children(&text[content..code_end]);
+    loop {
       let Some((start, end)) =
         lines(text, next).find(|&(start, end)| !text[start..end].trim_ascii().is_empty())
       else {
         break;
       };
+      // Since Dart Sass 1.84.0, a more indented line goes on with a statement that can't have children.
+      let is_deeper = || {
+        text[start..end].iter().take_while(|it| matches!(it, b' ' | b'\t')).count()
+          > indent as usize
+      };
+      if !scan.continues(header, &text[content..code_end]) && !(is_childless && is_deeper()) {
+        break;
+      }
       next = end + 1;
       line_end = end;
       code_end = scan.line(text, start, end);
@@ -361,10 +371,67 @@ impl Scan {
     start + text[start..code_end.min(end)].trim_ascii_end().len()
   }
 
-  /// True if the statement goes on after its line, whose code ends at `code_end`: inside brackets or a comment, or after
-  /// the comma of a selector list.
-  fn continues(&self, text: &[u8], code_end: usize) -> bool {
-    self.depth > 0 || self.in_comment || text[..code_end].ends_with(b",")
+  /// True if the statement whose code so far is `code` goes on after its line: inside brackets or a comment, after the
+  /// comma of a selector list, or before the header of an `@each` or `@for` has its last part.
+  fn continues(&self, header: Header, code: &[u8]) -> bool {
+    if self.depth > 0 || self.in_comment {
+      return true;
+    }
+    let words: Vec<&[u8]> =
+      code.split(u8::is_ascii_whitespace).filter(|it| !it.is_empty()).collect();
+    let after = |names: &[&[u8]]| words.iter().rposition(|it| names.contains(it));
+    match header {
+      Header::Selector => code.ends_with(b","),
+      Header::Each => after(&[b"in"]).is_none_or(|it| it + 1 == words.len()),
+      Header::For => after(&[b"through", b"to"]).is_none_or(|it| it + 1 == words.len()),
+      Header::Expression(keyword) => {
+        words.len() <= keyword || words.last().is_some_and(|it| OPERATORS.contains(it))
+      }
+      Header::Other => false,
+    }
+  }
+}
+
+/// What kind of statement goes on after a line where its grammar asks for more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Header {
+  /// A style rule, whose selector list goes on after a comma.
+  Selector,
+  Each,
+  For,
+  /// `@if`, `@else if`, `@while` and `@return`, whose expression follows that many words, and goes on after an operator.
+  Expression(usize),
+  Other,
+}
+
+/// The operators that an expression can't end with.
+const OPERATORS: &[&[u8]] =
+  &[b"and", b"or", b"not", b"==", b"!=", b"<", b">", b"<=", b">=", b"+", b"-", b"*", b"/", b"%"];
+
+impl Header {
+  /// The kind of the statement whose first line's code is `code`.
+  fn of(code: &[u8]) -> Header {
+    let name = |name: &[u8]| {
+      code.strip_prefix(name).is_some_and(|rest| rest.first().is_none_or(u8::is_ascii_whitespace))
+    };
+    match code.first() {
+      _ if name(b"@each") => Header::Each,
+      _ if name(b"@for") => Header::For,
+      _ if name(b"@if") || name(b"@while") || name(b"@return") => Header::Expression(1),
+      _ if code.starts_with(b"@else") => {
+        let words = code.split(u8::is_ascii_whitespace).filter(|it| !it.is_empty());
+        match words.clone().nth(1) == Some(b"if") {
+          true => Header::Expression(2),
+          false => Header::Other,
+        }
+      }
+      Some(b'@' | b'$' | b'=') => Header::Other,
+      Some(b'+') if is_at_identifier(&code[1..]) => Header::Other,
+      _ if code.starts_with(b"--") || !is_style_rule(code.strip_suffix(b",").unwrap_or(code)) => {
+        Header::Other
+      }
+      _ => Header::Selector,
+    }
   }
 }
 
@@ -540,10 +607,11 @@ impl Rewrite<'_> {
     }
     self.copy_to(statement.code_end);
     let code = &text[statement.start..statement.code_end];
+    let has_form = self.forms.last().is_some_and(|it| it.0 == start);
     if opens {
       self.insert(b" {");
     } else if !code.ends_with(b";") {
-      let is_rule = !matches!(code.first(), Some(b'@' | b'$' | b'=' | b'+')) && is_style_rule(code);
+      let is_rule = !has_form && !matches!(code.first(), Some(b'@' | b'$')) && is_style_rule(code);
       self.insert(if is_rule { b" {}" } else { b";" });
     }
   }
@@ -618,6 +686,23 @@ mod tests {
   }
 
   #[test]
+  fn continues_only_what_dart_sass_does() {
+    assert_eq!(scss("g\n  @extend a,\n  d\n"), "g {\n  @extend a,;\n  d {}}\n");
+    assert_eq!(scss("@each $a\n  in b,\n c\n  x: $a\n"), "@each $a\n  in b, {\n c {\n  x: $a;}}\n");
+    assert_eq!(scss("@for $i from 1\n  to 3\n  x: $i\n"), "@for $i from 1\n  to 3 {\n  x: $i;}\n");
+  }
+
+  #[test]
+  fn continues_what_dart_sass_1_84_does() {
+    assert_eq!(scss("$a:\n  b\n"), "$a:\n  b;\n");
+    assert_eq!(
+      scss("a\n  @if\n    $a == b and\n    $c\n    e: f\n"),
+      "a {\n  @if\n    $a == b and\n    $c {\n    e: f;}}\n"
+    );
+    assert_eq!(scss("d\n  + a\n"), "d {\n  + a {}}\n");
+  }
+
+  #[test]
   fn closes_comments() {
     assert_eq!(scss("// a\n  b */\n.c\n  x: y // z\n"), "/* a\n  b *  */\n.c {\n  x: y; // z\n}\n");
   }
@@ -644,6 +729,6 @@ mod tests {
     assert!(to_scss(b"  .a\n").is_err());
     assert!(to_scss(b".a\n    x: y\n  z: w\n").is_err());
     assert!(to_scss(b".a\n\tx: y\n.b\n  z: w\n").is_err());
-    assert!(to_scss(b"$a: 1\n  b: c\n").is_err());
+    assert!(to_scss(b"@media a\n  $b: 1\n    c: d\n").is_ok());
   }
 }

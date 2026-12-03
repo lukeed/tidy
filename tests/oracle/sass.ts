@@ -147,12 +147,18 @@ function loadPaths(path: string): string[] {
 
 /**
  * Compiles `text` as the indented file at `path`, so that its loads resolve
- * next to it.
+ * next to it, in `style`.
  */
-function compile(compiler: Compiler, path: string, text: string): Result {
+function compile(
+  compiler: Compiler,
+  path: string,
+  text: string,
+  style: "expanded" | "compressed" = "expanded",
+): Result {
   try {
     var css = compiler.compileString(text, {
       syntax: "indented",
+      style,
       url: pathToFileURL(path),
       loadPaths: loadPaths(path),
       logger: compiler.Logger.silent,
@@ -161,6 +167,20 @@ function compile(compiler: Compiler, path: string, text: string): Result {
     return { error: error instanceof Error ? error.message : String(error) };
   }
   return { text: css };
+}
+
+/**
+ * What the CSS of `text` means: compressed, where the layout of a selector list
+ * doesn't show, with each string in double quotes, and without the white space
+ * that plain CSS at-rules pass through inside brackets.
+ */
+function meaning(compiler: Compiler, path: string, text: string) {
+  let css = compile(compiler, path, text, "compressed").text ?? "";
+  return css
+    .replace(/'([^'"\\\n]*)'/g, '"$1"')
+    .replace(/\s+/g, " ")
+    .replace(/([(,]) /g, "$1")
+    .replace(/ \)/g, ")");
 }
 
 /** The first lines where `a` and `b` differ, with two lines of context. */
@@ -215,7 +235,9 @@ function check(label: string, compiler: Compiler, outputs: Result[]) {
         ? "tidy rejects"
         : css?.error !== undefined
           ? "breaks"
-          : css?.text === input.text
+          : css?.text === input.text ||
+              meaning(compiler, path, sources[at]) ===
+                meaning(compiler, path, output.text!)
             ? "same"
             : "changed";
     counts[kind]++;
