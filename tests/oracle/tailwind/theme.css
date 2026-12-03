@@ -1,0 +1,19 @@
+/* classes: bg-brand text-brand-light p-huge font-display 3xl:flex xs:flex max-xs:block text-tiny animate-wiggle bg-red-500 shadow-glow rounded-blob ease-snappy tracking-mega leading-airy */
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #f00;
+  --color-brand-light: #faa;
+  --spacing-huge: 10rem;
+  --font-display: Inter, sans-serif;
+  --breakpoint-3xl: 120rem;
+  --breakpoint-xs: 30rem;
+  --text-tiny: 0.5rem;
+  --text-tiny--line-height: 1;
+  --animate-wiggle: wiggle 1s ease-in-out infinite;
+  --shadow-glow: 0 0 4px red;
+  --radius-blob: 40%;
+  --ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+  --tracking-mega: 1em;
+  --leading-airy: 3;
+}

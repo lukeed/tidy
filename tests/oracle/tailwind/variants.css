@@ -1,0 +1,12 @@
+/* classes: midnight:bg-red-500 hocus:underline coarse:p-4 p-2 hover:p-1 group-hocus:flex not-hocus:flex flex dark:text-white */
+@import "tailwindcss";
+
+@custom-variant midnight (&:where([data-theme=midnight], [data-theme=midnight] *));
+@custom-variant hocus {
+  &:hover,
+  &:focus {
+    @slot;
+  }
+}
+@custom-variant coarse (@media (pointer: coarse));
+@custom-variant dark (&:where(.dark, .dark *));

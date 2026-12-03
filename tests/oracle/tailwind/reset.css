@@ -1,0 +1,9 @@
+/* classes: bg-red-500 bg-ink text-ink p-4 sm:flex tablet:flex m-2 */
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-ink: #111;
+  --breakpoint-*: initial;
+  --breakpoint-tablet: 40rem;
+}

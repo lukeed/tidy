@@ -51,16 +51,18 @@ fn oracle() {
     };
     let sort = Sort::new(Arc::new(tailwind));
     let mut different = Vec::new();
+    let mut reordered = 0;
     let all = group["cases"].as_array().unwrap();
     for case in all {
       let (input, expected) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
+      reordered += usize::from(input != expected);
       let printed = sort.sorted(input);
       if printed != expected {
         different.push((input, expected, printed.into_owned()));
       }
     }
     println!(
-      "{}: {} of {} lists the same",
+      "{}: {} of {} lists the same, {reordered} of them changed by the plugin",
       group["name"].as_str().unwrap(),
       all.len() - different.len(),
       all.len()

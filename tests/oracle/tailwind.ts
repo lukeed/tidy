@@ -142,22 +142,34 @@ function classLists(design: Design, next: () => number): string[] {
     "from-red-500",
     "via-50%",
   ];
+  let prefix = design.theme.prefix ? `${design.theme.prefix}:` : "";
   let lists: string[] = [];
   let shuffled = [...classes].sort(() => next() - 0.5);
   for (let at = 0; at < shuffled.length; at += 8)
-    lists.push(shuffled.slice(at, at + 8).join(" "));
+    lists.push(
+      shuffled
+        .slice(at, at + 8)
+        .map((it) => prefix + it)
+        .join(" "),
+    );
   for (let variant of variants) {
-    let list = Array.from({ length: 6 }, () => `${variant}:${pick(classes)}`);
-    list.push(pick(classes), `${pick(variants)}:${variant}:${pick(classes)}`);
+    let list = Array.from(
+      { length: 6 },
+      () => `${prefix}${variant}:${pick(classes)}`,
+    );
+    list.push(
+      prefix + pick(classes),
+      `${prefix}${pick(variants)}:${variant}:${pick(classes)}`,
+    );
     lists.push(list.join(" "));
   }
   for (let count = 0; count < 2000; count++) {
     let list = Array.from({ length: 2 + Math.floor(next() * 10) }, () => {
-      let prefix = Array.from(
+      let stack = Array.from(
         { length: Math.floor(next() * 3) },
         () => `${pick(variants)}:`,
       ).join("");
-      return prefix + (next() < 0.15 ? pick(arbitrary) : pick(classes));
+      return prefix + stack + (next() < 0.15 ? pick(arbitrary) : pick(classes));
     });
     lists.push(list.join(" "));
   }

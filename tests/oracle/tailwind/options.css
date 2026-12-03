@@ -1,0 +1,14 @@
+/* classes: bg-brand bg-accent text-ref p-4 */
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand: red;
+}
+
+@theme reference {
+  --color-accent: blue;
+}
+
+@theme static {
+  --color-ref: green;
+}
