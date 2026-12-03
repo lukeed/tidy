@@ -1,6 +1,6 @@
 //! Tailwind's `inferDataType` and `isColor`: what kind of CSS value an arbitrary value is.
 
-use super::value::{has_math_fn, segment};
+use super::value::{has_math_fn, is_js_space, segment};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DataType {
@@ -184,10 +184,6 @@ fn is_number(value: &str) -> bool {
 
 fn is_percentage(value: &str) -> bool {
   matches_number_then(value, |rest| rest == "%") || has_math_fn(value)
-}
-
-fn is_js_space(char: char) -> bool {
-  char.is_whitespace() || char == '\u{feff}'
 }
 
 fn is_fraction(value: &str) -> bool {
@@ -525,4 +521,49 @@ mod tests {
   fn sorts_named_colors() {
     assert!(NAMED_COLORS.is_sorted());
   }
+}
+
+/// JavaScript's `Number(value)`: NaN for text that isn't a number.
+pub(crate) fn js_to_number(value: &str) -> f64 {
+  let value = value.trim_matches(super::value::is_js_space);
+  if value.is_empty() {
+    return 0.0;
+  }
+  let radix = |prefix: &[&str], radix: u32| {
+    let digits = prefix.iter().find_map(|it| value.strip_prefix(it))?;
+    (!digits.is_empty())
+      .then(|| u64::from_str_radix(digits, radix).map_or(f64::NAN, |it| it as f64))
+  };
+  if let Some(number) =
+    radix(&["0x", "0X"], 16).or_else(|| radix(&["0o", "0O"], 8)).or_else(|| radix(&["0b", "0B"], 2))
+  {
+    return number;
+  }
+  let unsigned = value.strip_prefix(['+', '-']).unwrap_or(value);
+  if unsigned == "Infinity" {
+    return if value.starts_with('-') { f64::NEG_INFINITY } else { f64::INFINITY };
+  }
+  let is_decimal = !unsigned.is_empty()
+    && unsigned
+      .bytes()
+      .all(|it| it.is_ascii_digit() || matches!(it, b'.' | b'e' | b'E' | b'+' | b'-'))
+    && unsigned.bytes().any(|it| it.is_ascii_digit());
+  match is_decimal {
+    true => value.parse::<f64>().unwrap_or(f64::NAN),
+    false => f64::NAN,
+  }
+}
+
+/// JavaScript's `String(number)`, for the numbers that CSS values hold.
+pub(crate) fn js_number_text(number: f64) -> String {
+  if number.is_nan() {
+    return "NaN".into();
+  }
+  if number.is_infinite() {
+    return if number > 0.0 { "Infinity" } else { "-Infinity" }.into();
+  }
+  if number == 0.0 {
+    return "0".into();
+  }
+  format!("{number}")
 }

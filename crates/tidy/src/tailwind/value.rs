@@ -18,6 +18,15 @@ impl Node {
   }
 }
 
+/// What JavaScript's `\\s` and `trim()` count as white space.
+pub(crate) fn is_js_space(char: char) -> bool {
+  matches!(
+    char,
+    '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+      ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+  )
+}
+
 fn text(bytes: Vec<u8>) -> String {
   String::from_utf8(bytes)
     .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
