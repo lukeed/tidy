@@ -66,14 +66,14 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | approved 2026-12-02 |
 | [svelte-sass-margin](#svelte-sass-margin)                                                 | svelte                       | approved 2026-12-03 |
 | [svelte-stable-output](#svelte-stable-output)                                             | svelte                       | approved 2026-12-03 |
-| [svelte-pre-whitespace](#svelte-pre-whitespace)                                           | svelte                       | proposed            |
-| [svelte-expression-comments](#svelte-expression-comments)                                 | svelte                       | proposed            |
-| [svelte-pattern-keys](#svelte-pattern-keys)                                               | svelte                       | proposed            |
-| [svelte-attribute-quotes](#svelte-attribute-quotes)                                       | svelte                       | proposed            |
-| [svelte-void-elements](#svelte-void-elements)                                             | svelte                       | proposed            |
-| [svelte-this-parts](#svelte-this-parts)                                                   | svelte                       | proposed            |
-| [svelte-pattern-defaults](#svelte-pattern-defaults)                                       | svelte                       | proposed            |
-| [svelte-script-regexes](#svelte-script-regexes)                                           | svelte                       | proposed            |
+| [svelte-pre-whitespace](#svelte-pre-whitespace)                                           | svelte                       | approved 2026-12-03 |
+| [svelte-expression-comments](#svelte-expression-comments)                                 | svelte                       | approved 2026-12-03 |
+| [svelte-pattern-keys](#svelte-pattern-keys)                                               | svelte                       | approved 2026-12-03 |
+| [svelte-attribute-quotes](#svelte-attribute-quotes)                                       | svelte                       | approved 2026-12-03 |
+| [svelte-void-elements](#svelte-void-elements)                                             | svelte                       | approved 2026-12-03 |
+| [svelte-this-parts](#svelte-this-parts)                                                   | svelte                       | approved 2026-12-03 |
+| [svelte-pattern-defaults](#svelte-pattern-defaults)                                       | svelte                       | approved 2026-12-03 |
+| [svelte-script-regexes](#svelte-script-regexes)                                           | svelte                       | approved 2026-12-03 |
 | [svelte-script-parsing](#svelte-script-parsing)                                           | svelte                       | proposed            |
 | [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
@@ -855,7 +855,7 @@ tidy:     "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}
 
 ### svelte-pre-whitespace
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: White space in `<pre>` and `<textarea>` is content, also in a block of Svelte inside them. The plugin indents the content of the block, which changes the text that shows. tidy keeps it as it is written.
 - Where: crates/tidy/src/svelte/print.rs
 - Parser: svelte
@@ -868,7 +868,7 @@ tidy:     "<pre>{#if a}  b{/if}</pre>\n"
 
 ### svelte-expression-comments
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin loses a comment around an expression, or keeps a `(` of the parentheses it removes from the two functions of a `bind:`, which Svelte then rejects. tidy keeps the comment, and both parentheses or neither.
 - Where: crates/tidy/src/svelte/code.rs (`write_js_expression`)
 - Parser: svelte
@@ -885,7 +885,7 @@ tidy:     "{a // b\n}\n"
 
 ### svelte-pattern-keys
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin prints `{ x: b = 1 }` as `{ b = 1 }`, which reads another property. tidy keeps the key.
 - Where: crates/tidy/src/svelte/pattern.rs
 - Parser: svelte
@@ -898,7 +898,7 @@ tidy:     "{#await p then { x: b = 1 }}{b}{/await}\n"
 
 ### svelte-attribute-quotes
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin puts double quotes around a value that has a double quote in it, which ends the value early. tidy keeps the quotes the value is written in.
 - Where: crates/tidy/src/svelte/print.rs
 - Parser: svelte
@@ -911,7 +911,7 @@ tidy:     "<Child prop='\"' />\n"
 
 ### svelte-void-elements
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin gives `<keygen>` an end tag, which Svelte rejects for a void element. tidy writes it as `<keygen />`.
 - Where: crates/tidy/src/svelte/print.rs
 - Parser: svelte
@@ -924,7 +924,7 @@ tidy:     "<keygen />\n"
 
 ### svelte-this-parts
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin keeps only the first text of `this="h{n}"` on `<svelte:element>`, which loses the expression. tidy keeps all of its parts.
 - Where: crates/tidy/src/svelte/print.rs
 - Parser: svelte
@@ -937,7 +937,7 @@ tidy:     "<svelte:element this=\"h{n}\" />\n"
 
 ### svelte-pattern-defaults
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin throws on a default value that is a call or a template in a pattern of `{#each}` or `{:then}`. tidy formats the component and keeps the pattern as it is written.
 - Where: crates/tidy/src/svelte/pattern.rs
 - Parser: svelte
@@ -950,7 +950,7 @@ tidy:     "{#each a as { b = f() }}{b}{/each}\n"
 
 ### svelte-script-regexes
 
-- Status: proposed
+- Status: approved 2026-12-03
 - Why: The plugin finds `<script>` and `<style>` with regular expressions, before Svelte parses the component. They don't know attributes, comments or strings, so a `<script>` inside an attribute's value makes the plugin throw, or empty a script. tidy parses the component as Svelte does.
 - Where: crates/tidy/src/svelte/parser.rs
 - Parser: svelte
