@@ -525,10 +525,16 @@ impl<'p, 'a> Printer<'p, 'a> {
   /// A Vue root `<script>`, `<style>` or custom block, whose contents aren't indented.
   fn is_unindented_vue_block(&self, id: Id) -> bool {
     let node = &self.tree[id];
+    // Vite hands the Sass of a `<style lang="sass">` to Sass as it is written, and Sass rejects an indented first line.
+    let is_sass = &node.name[..] == b"style"
+      && (self.tree.attribute(id, b"lang").flatten())
+        .is_some_and(|it| it.eq_ignore_ascii_case(b"sass"));
     self.options.parser == Parser::Vue
-      && !self.options.vue_indent_script_and_style
       && self.tree.parent(id) == Some(self.tree.root)
-      && (is_script_like_tag(node, self.options) || self.tree.is_vue_custom_block(id, self.options))
+      && (is_sass
+        || (!self.options.vue_indent_script_and_style
+          && (is_script_like_tag(node, self.options)
+            || self.tree.is_vue_custom_block(id, self.options))))
   }
 
   fn line_after_children(&mut self, id: Id, last: Id, hug: bool, attr_group: crate::doc::GroupId) {

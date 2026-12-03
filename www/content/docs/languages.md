@@ -87,6 +87,8 @@ A line can break only where Sass allows it, and that depends on the compiler, so
 - `"modern"`, the default, is Dart Sass 1.84.0 or later. A map, list or call that is a whole value breaks inside its brackets as it does in SCSS: a map in a variable always, and the rest when they don't fit the width.
 - `"legacy"` is older Dart Sass and LibSass. Each statement stays on one line, and only a selector list breaks, after its commas.
 
+In Vue and Astro, a `<style lang="sass">` starts at the margin, whatever `indentBlocks` says: Vite hands it to Sass as it is written, and Sass rejects an indented first line. tidy removes indentation that every line of the block shares, so a block indented with the markup builds after formatting.
+
 tidy reads indentation as Dart Sass does, and rejects what Dart Sass rejects there: a first line that is indented, children that are not indented the same, and tabs mixed with spaces.
 
 ## Not formatted

@@ -2821,7 +2821,20 @@
         ],
         "input": "<style lang=\"sass\">\n@import 'a.sass'\n.a\n  color: #FFF\n  margin: $b*2\n</style>\n",
         "prettier": "<style lang=\"sass\">\n  @import 'a.sass'\n  .a\n    color: #FFF\n    margin: $b*2\n</style>\n",
-        "tidy": "<style lang=\"sass\">\n  @import \"a.sass\"\n  .a\n    color: #fff\n    margin: $b * 2\n</style>\n"
+        "tidy": "<style lang=\"sass\">\n@import \"a.sass\"\n.a\n  color: #fff\n  margin: $b * 2\n</style>\n"
+      }
+    ]
+  },
+  {
+    "id": "astro-sass-margin",
+    "rows": [
+      {
+        "parsers": [
+          "astro"
+        ],
+        "input": "<div>\n<style lang=\"sass\">\n.a\n  b: c\n</style>\n</div>\n",
+        "prettier": "<div>\n  <style lang=\"sass\">\n    .a\n      b: c\n  </style>\n</div>\n",
+        "tidy": "<div>\n  <style lang=\"sass\">\n.a\n  b: c\n  </style>\n</div>\n"
       }
     ]
   },

@@ -178,7 +178,25 @@ fn formats_sass_in_astro() {
     "<h1>a</h1>\n<style lang=\"sass\">\n  $c: #FFF\n  h1\n      color: $c\n      +m\n</style>\n";
   assert_eq!(
     tidy::format(astro, Language::Astro, &All::default(), None, &mut Verbatim).unwrap(),
-    "<h1>a</h1>\n<style lang=\"sass\">\n  $c: #fff\n  h1\n    color: $c\n    +m\n</style>\n"
+    "<h1>a</h1>\n<style lang=\"sass\">\n$c: #fff\nh1\n  color: $c\n  +m\n</style>\n"
+  );
+  let nested = "<div>\n<style lang=sass>\n  .a\n    b: c\n\n  .d\n    e: f\n</style>\n</div>\n";
+  assert_eq!(
+    tidy::format(nested, Language::Astro, &All::default(), None, &mut Verbatim).unwrap(),
+    "<div>\n  <style lang=\"sass\">\n.a\n  b: c\n\n.d\n  e: f\n  </style>\n</div>\n"
+  );
+}
+
+#[test]
+fn starts_vue_sass_at_the_margin_with_indent_blocks() {
+  let options = All {
+    vue: tidy::html::Options { vue_indent_script_and_style: true, ..All::default().vue },
+    ..All::default()
+  };
+  let vue = "<template><p>a</p></template>\n<style lang=\"sass\">\n  .a\n    b: c\n</style>\n<style>\n.d{e:f}\n</style>\n";
+  assert_eq!(
+    tidy::format(vue, Language::Vue, &options, None, &mut Verbatim).unwrap(),
+    "<template><p>a</p></template>\n<style lang=\"sass\">\n.a\n  b: c\n</style>\n<style>\n  .d {\n    e: f;\n  }\n</style>\n"
   );
 }
 

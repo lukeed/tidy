@@ -106,6 +106,10 @@ fn write_content<'a>(
     }
   });
   match content {
+    Content::Margin(text) => {
+      let lines = format_with(|f| write_at_margin(text, f));
+      write!(f, [opening, lines, hard_line_break(), format_closing]);
+    }
     Content::Verbatim { group: grouped } => {
       let source = facts.text(jsx.opening_span().end, closing.start);
       let verbatim = format_with(|f| {
@@ -123,7 +127,7 @@ fn write_content<'a>(
         Content::Script(program) => program.write(f),
         Content::Sheet(sheet) => write_sheet(sheet, f),
         Content::Text(text) => write_lines(text, f),
-        Content::Verbatim { .. } => {}
+        Content::Verbatim { .. } | Content::Margin(_) => {}
       });
       match facts.is_flush(e.span().start) {
         true => write!(f, [opening, hard_line_break(), body, hard_line_break(), format_closing]),
@@ -144,6 +148,22 @@ fn write_content<'a>(
 /// Writes `text`, which another formatter or the hook printed with the indent on each line after the first.
 fn write_lines<'a>(text: &'a str, f: &mut Formatter<'a>) {
   write_text(text, f);
+}
+
+/// Writes each line of `text` on a line of its own that starts at the margin, whatever the indentation around it.
+fn write_at_margin<'a>(text: &'a str, f: &mut Formatter<'a>) {
+  let mut after_blank = false;
+  for line in text.lines() {
+    if line.trim().is_empty() {
+      after_blank = true;
+      continue;
+    }
+    let line = format_with(move |f| write_text(line, f));
+    match std::mem::take(&mut after_blank) {
+      true => write!(f, [dedent_to_root(&format_args!(empty_line(), line))]),
+      false => write!(f, [dedent_to_root(&format_args!(hard_line_break(), line))]),
+    }
+  }
 }
 
 /// The texts of a style sheet, as they are.

@@ -215,7 +215,7 @@ Covers JSON, JSONC, JSON5 and `package.json`.
 | `compress`     | `"jsx"`, `"html"`, `"none"` | `"jsx"` | `astroCompressHTML`                   |
 | `indentBlocks` | boolean                     | `true`  | none, the plugin always indents       |
 
-Unset, `shorthand` keeps each attribute as it is written: `true` writes `name={name}` as `{name}`, and `false` the other way. Set `compress` to your project's `compressHTML`, since it decides which whitespace Astro renders. `indentBlocks: false` starts the content of a top-level `<script>` or `<style>` at the margin, as Vue's does.
+Unset, `shorthand` keeps each attribute as it is written: `true` writes `name={name}` as `{name}`, and `false` the other way. Set `compress` to your project's `compressHTML`, since it decides which whitespace Astro renders. `indentBlocks: false` starts the content of a top-level `<script>` or `<style>` at the margin, as Vue's does. A `<style lang="sass">` always starts at the margin, in Vue too, since Sass rejects an indented first line.
 
 ### `sass`
 

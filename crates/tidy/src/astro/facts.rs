@@ -24,6 +24,9 @@ pub(crate) enum Content<'a> {
   Sheet(crate::css::Document),
   /// Code that another formatter or the host formatted.
   Text(String),
+  /// Sass, formatted, whose lines start at the margin: Astro hands it to Sass as it is written, and Sass rejects an
+  /// indented first line.
+  Margin(String),
 }
 
 /// How an attribute's value prints, for `compressHTML` but `"jsx"`.
@@ -425,7 +428,10 @@ impl<'a> Walker<'_, '_, 'a> {
       }
       return Ok(());
     }
-    let flush = !self.options.indent_blocks && self.depth == 0;
+    let is_sass = tag == "style"
+      && (self.tree.string_attribute(element, "lang"))
+        .is_some_and(|it| it.eq_ignore_ascii_case("sass"));
+    let flush = is_sass || (!self.options.indent_blocks && self.depth == 0);
     self.indent = if flush { 0 } else { self.depth + 1 };
     let content = match tag {
       "script" | "style" if is_blank(source) => return Ok(()),
@@ -434,7 +440,7 @@ impl<'a> Walker<'_, '_, 'a> {
       _ if raw => Content::Verbatim { group: false },
       _ => return Ok(()),
     };
-    if flush && !matches!(content, Content::Verbatim { .. }) {
+    if flush && !matches!(content, Content::Verbatim { .. } | Content::Margin(_)) {
       self.flush.insert(element.span.start);
     }
     self.contents.insert(element.span.start, content);
@@ -513,11 +519,11 @@ impl<'a> Walker<'_, '_, 'a> {
       crate::css::Dialect::Sass => "sass",
       _ => "css",
     };
+    let is_sass = dialect == crate::css::Dialect::Sass;
     if let Some(text) = self.embed.format(self.request(&code, parser)) {
-      return Ok(Content::Text(text));
+      return Ok(if is_sass { Content::Margin(text) } else { Content::Text(text) });
     }
-    let base =
-      if dialect == crate::css::Dialect::Sass { &self.options.sass } else { &self.options.css };
+    let base = if is_sass { &self.options.sass } else { &self.options.css };
     let options = crate::css::Options {
       dialect,
       width: self.options.width,
@@ -525,6 +531,11 @@ impl<'a> Walker<'_, '_, 'a> {
       tabs: self.options.tabs,
       ..base.clone()
     };
+    if is_sass {
+      return crate::css::format(&code, &options, &mut *self.embed)
+        .map(|text| Content::Margin(text.trim_end().to_owned()))
+        .map_err(|error| sheet_error(element, source, &code, error));
+    }
     crate::css::document(&code, &options, false, false, &mut *self.embed)
       .map(Content::Sheet)
       .map_err(|error| sheet_error(element, source, &code, error))

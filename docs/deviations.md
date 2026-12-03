@@ -62,7 +62,8 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [html-text-after-nul](#html-text-after-nul)                                               | html/vue                     | approved 2026-11-01 |
 | [vue-v-pre-interpolation](#vue-v-pre-interpolation)                                       | vue                          | approved 2026-11-01 |
 | [astro-sass-style](#astro-sass-style)                                                     | astro                        | approved 2026-12-02 |
-| [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | proposed            |
+| [astro-sass-margin](#astro-sass-margin)                                                   | astro                        | approved 2026-12-02 |
+| [astro-sass-invalid](#astro-sass-invalid)                                                 | astro                        | approved 2026-12-02 |
 | [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
@@ -771,13 +772,26 @@ Only visible when the embed hook formats JavaScript, so `tests/deviations.json` 
 ```
 input:    "<style lang=\"sass\">\n@import 'a.sass'\n.a\n  color: #FFF\n  margin: $b*2\n</style>\n"
 Prettier: "<style lang=\"sass\">\n  @import 'a.sass'\n  .a\n    color: #FFF\n    margin: $b*2\n</style>\n"
-tidy:     "<style lang=\"sass\">\n  @import \"a.sass\"\n  .a\n    color: #fff\n    margin: $b * 2\n</style>\n"
+tidy:     "<style lang=\"sass\">\n@import \"a.sass\"\n.a\n  color: #fff\n  margin: $b * 2\n</style>\n"
+```
+
+### astro-sass-margin
+
+- Status: approved 2026-12-02
+- Why: Astro hands the content of `<style lang="sass">` to Sass as it is written, and Dart Sass rejects a first line that is indented, so `astro build` fails on the plugin's output: "Indenting at the beginning of the document is illegal". tidy starts each line of the Sass at the margin, at any depth and whatever `indentBlocks` says. Checked with Astro 7.4.14 and Dart Sass 1.108.2.
+- Where: crates/tidy/src/astro/facts.rs (`content`, `style`), crates/tidy/src/js/print/jsx/astro.rs (`write_at_margin`)
+- Parser: astro
+
+```
+input:    "<div>\n<style lang=\"sass\">\n.a\n  b: c\n</style>\n</div>\n"
+Prettier: "<div>\n  <style lang=\"sass\">\n    .a\n      b: c\n  </style>\n</div>\n"
+tidy:     "<div>\n  <style lang=\"sass\">\n.a\n  b: c\n  </style>\n</div>\n"
 ```
 
 ### astro-sass-invalid
 
-- Status: proposed
-- Why: tidy rejects Sass whose indentation Dart Sass rejects: a first line that is indented, children that are not indented the same, or tabs mixed with spaces. The plugin's `sass-formatter` guesses a structure and prints it, which can mean something else than the author wrote, since Dart Sass gives the input no meaning at all.
+- Status: approved 2026-12-02
+- Why: tidy rejects Sass whose indentation Dart Sass rejects, as `astro build` does: a first line that is indented more than the lines after it, children that are not indented the same, or tabs mixed with spaces. The plugin's `sass-formatter` guesses a structure and prints it, which can mean something else than the author wrote, since Dart Sass gives the input no meaning at all. Indentation that every line shares is removed first, as the plugin does.
 - Where: crates/tidy/src/css/sass.rs (`blocks`)
 - Parser: astro
 
@@ -1251,6 +1265,7 @@ Prettier has no parser for Sass's indented syntax: it rejects a `.sass` file, an
 - Sass prints in the style of tidy's SCSS output, without braces and semicolons. The `css` section of a config reaches Sass, and a `sass` section overrides it.
 - A line breaks only where Sass allows it. With `sass.dialect` `"modern"`, the default, a map, list or call that is a whole value breaks inside its brackets as it does in SCSS, which Dart Sass 1.84.0 and later read. With `"legacy"`, only a selector list breaks, after its commas, so older Dart Sass and LibSass read the output too.
 - The `=` and `+` shorthands, a `\` before a selector, and comments over several lines print as written.
+- In Vue and Astro, the Sass of `<style lang="sass">` starts at the margin, whatever `indentBlocks` says: Vite hands it to Sass as it is written, and Sass rejects an indented first line. In HTML, which no Sass compiler reads, it is indented with the markup.
 - `mise run oracle:sass` checks that Dart Sass compiles each output to the same CSS as its input, that legacy output compiles on Dart Sass 1.83.4, and that a second run changes nothing.
 
 ## Raised, not in the code
