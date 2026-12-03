@@ -4,6 +4,7 @@ amends "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Config.
 exclude = List(
   "crates/tidy/tests/fixtures",
   "crates/tidy/tests/*.json",
+  "crates/tidy/src/tailwind/css",
   "tests/oracle/markdown/divergences",
   "www/samples/routes.input.ts",
 )
