@@ -2873,5 +2873,166 @@
         "tidy": "!error Unterminated comment"
       }
     ]
+  },
+  {
+    "id": "svelte-sass-margin",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<style lang=\"sass\">\n  .a\n      b:   c\n</style>\n",
+        "prettier": "<style lang=\"sass\">\n  .a\n      b:   c\n</style>\n",
+        "tidy": "<style lang=\"sass\">\n.a\n  b: c\n</style>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-stable-output",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<Comp.Sub>\n</Comp.Sub>{#each items as { a: { b }, ...c }}\n{:else}\n{/each}\n",
+        "prettier": "<Comp.Sub></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
+        "tidy": "<Comp.Sub\n></Comp.Sub>{#each items as { a: { b }, ...c }}\n\n{:else}\n\n{/each}\n",
+        "whitespace": "strict",
+        "width": 40
+      }
+    ]
+  },
+  {
+    "id": "svelte-pre-whitespace",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<pre>{#if a}  b{/if}</pre>\n",
+        "prettier": "<pre>{#if a}\n    b{/if}</pre>\n",
+        "tidy": "<pre>{#if a}  b{/if}</pre>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-expression-comments",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<input bind:value={/* c */ (a, b)} />\n",
+        "prettier": "<input bind:value={/* c */ (a, b} />\n",
+        "tidy": "<input bind:value={/* c */ a, b} />\n"
+      },
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "{a // b\n}\n",
+        "prettier": "{a}\n",
+        "tidy": "{a // b\n}\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-pattern-keys",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "{#await p then { x: b = 1 }}{b}{/await}\n",
+        "prettier": "{#await p then { b = 1 }}{b}{/await}\n",
+        "tidy": "{#await p then { x: b = 1 }}{b}{/await}\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-attribute-quotes",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<Child prop='\"' />\n",
+        "prettier": "<Child prop=\"\"\" />\n",
+        "tidy": "<Child prop='\"' />\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-void-elements",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<keygen>\n",
+        "prettier": "<keygen></keygen>\n",
+        "tidy": "<keygen />\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-this-parts",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<svelte:element this=\"h{n}\" />\n",
+        "prettier": "<svelte:element this=\"h\" />\n",
+        "tidy": "<svelte:element this=\"h{n}\" />\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-pattern-defaults",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "{#each a as { b = f() }}{b}{/each}\n",
+        "prettier": "!error unknown node type: CallExpression",
+        "tidy": "{#each a as { b = f() }}{b}{/each}\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-script-regexes",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<noscript><a href=\"</noscript><script>x()</script>\">t</a></noscript>\n",
+        "prettier": "!error Expected token =",
+        "tidy": "<noscript><a href=\"</noscript><script>x()</script>\">t</a></noscript>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-script-parsing",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<script>\nfunction f() { await g() }\n</script>\n",
+        "prettier": "<script>\nfunction f() { await g() }\n</script>\n",
+        "tidy": "<script>\n  function f() {\n    await g();\n  }\n</script>\n"
+      },
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<script>\nconst a = b::c\n</script>\n",
+        "prettier": "<script>\n  const a = b::c;\n</script>\n",
+        "tidy": "<script>\nconst a = b::c\n</script>\n"
+      }
+    ]
   }
 ]

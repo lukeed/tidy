@@ -9,7 +9,9 @@ use tidy::embed::Verbatim;
 use tidy::js;
 use tidy::{Language, css, dockerfile, graphql, handlebars, html, ini, toml, xml};
 
-fn format(parser: &str, input: &str, option: Option<&str>) -> String {
+fn format(parser: &str, input: &str, option: Option<&str>, width: Option<usize>) -> String {
+  #[cfg(not(feature = "svelte"))]
+  let _ = width;
   let whitespace = match option {
     Some("ignore") => tidy::Whitespace::Ignore,
     Some("strict") => tidy::Whitespace::Strict,
@@ -67,6 +69,13 @@ fn format(parser: &str, input: &str, option: Option<&str>) -> String {
       let options = xml::Options { whitespace, ..xml::Options::default() };
       xml::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
+    #[cfg(feature = "svelte")]
+    "svelte" => {
+      let defaults = tidy::svelte::Options::default();
+      let width = width.unwrap_or(defaults.width);
+      let options = tidy::svelte::Options { whitespace, width, ..defaults };
+      tidy::svelte::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
+    }
     #[cfg(feature = "astro")]
     "astro" => tidy::astro::format(input, &tidy::astro::Options::default(), &mut Verbatim)
       .map_err(|error| error.to_string()),
@@ -91,14 +100,16 @@ fn every_deviation_holds() {
     for row in entry["rows"].as_array().unwrap() {
       let input = row["input"].as_str().unwrap();
       let whitespace = row.get("whitespace").and_then(Value::as_str);
+      let width = row.get("width").and_then(Value::as_u64).map(|it| it as usize);
       for parser in row["parsers"].as_array().unwrap() {
         let parser = parser.as_str().unwrap();
         let skipped = (!cfg!(feature = "js") && matches!(parser, "babel" | "typescript"))
-          || (!cfg!(feature = "astro") && parser == "astro");
+          || (!cfg!(feature = "astro") && parser == "astro")
+          || (!cfg!(feature = "svelte") && parser == "svelte");
         if skipped {
           continue;
         }
-        let printed = format(parser, input, whitespace);
+        let printed = format(parser, input, whitespace, width);
         if printed != row["tidy"].as_str().unwrap() {
           failures.push(format!(
             "{id} [{parser}] {input:?}\n  expected {:?}\n  printed  {printed:?}",
