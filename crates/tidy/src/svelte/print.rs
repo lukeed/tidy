@@ -1732,10 +1732,9 @@ impl<'a, 'o> Printer<'a, 'o> {
     Doc::List(vec![quote.clone(), text(source.of(self.text)), quote])
   }
 
-  /// Prints the value of `<svelte:element this=..>` when it's a string literal. The plugin prints `{"a"}` if the
-  /// string comes right after the `{` and `"a"` otherwise, and it inserts the string's value unescaped:
-  /// `this={'a"b'}` becomes `this={"a"b"}`, and the `&amp;` in `this={ "a&amp;b" }`, which isn't an entity there,
-  /// becomes one.
+  /// Prints the value of `<svelte:element this=..>` when it's a string literal. The plugin prints it as JavaScript
+  /// if it comes right after the `{`, and `"a"` otherwise, with the string's value inserted unescaped: the `&amp;`
+  /// in `this={ "a&amp;b" }`, which isn't an entity there, becomes one.
   fn print_tag_name(&self, tag: Expression) -> Doc<'a> {
     let value = match tag.span.of(self.text) {
       [_, inner @ .., _] => inner,
@@ -1744,16 +1743,12 @@ impl<'a, 'o> Printer<'a, 'o> {
     let is_plain = |&it: &u8| {
       !it.is_ascii() || it.is_ascii_alphanumeric() || matches!(it, b'-' | b'_' | b':' | b'.')
     };
-    if !value.iter().all(is_plain) {
-      return self.print_js_in_braces(tag);
-    }
     let is_in_braces =
       (tag.span.start as usize).checked_sub(1).and_then(|at| self.text.get(at)) == Some(&b'{');
-    Doc::List(vec![
-      Doc::Token(if is_in_braces { "{\"" } else { "\"" }),
-      text(value),
-      Doc::Token(if is_in_braces { "\"}" } else { "\"" }),
-    ])
+    if is_in_braces || !value.iter().all(is_plain) {
+      return self.print_js_in_braces(tag);
+    }
+    Doc::List(vec![Doc::Token("\""), text(value), Doc::Token("\"")])
   }
 
   /// `body()`
