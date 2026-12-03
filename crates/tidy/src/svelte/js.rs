@@ -35,13 +35,18 @@ fn options() -> ParseOptions {
   ParseOptions { preserve_parens: true, ..ParseOptions::default() }
 }
 
+fn offset(error: &OxcDiagnostic) -> u32 {
+  error.labels.as_ref().first().map_or(0, |it| it.offset())
+}
+
 /// The offset of the first error among `errors`.
 fn first_error(errors: &[OxcDiagnostic]) -> u32 {
-  let offsets = errors.iter().map(|error| {
-    let label = error.labels.as_ref().first();
-    label.map_or(0, |it| it.offset())
-  });
-  offsets.min().unwrap_or(0)
+  errors.iter().map(offset).min().unwrap_or(0)
+}
+
+/// Where oxc stopped reading: the last of `errors`, one of which is fatal.
+fn stop(errors: &[OxcDiagnostic]) -> u32 {
+  errors.iter().map(offset).max().unwrap_or(0)
 }
 
 /// The expression inside the parentheses around `e`, and the innermost of them.
@@ -163,6 +168,26 @@ impl<'a> Visit<'a> for EarlyErrors {
   }
 }
 
+/// Finds where the first `as`, `satisfies` or `!` of TypeScript is, which acorn stops before.
+#[derive(Default)]
+struct TypeScriptOperators {
+  /// The end of the first one's operand.
+  first: Option<u32>,
+}
+
+impl<'a> Visit<'a> for TypeScriptOperators {
+  fn enter_node(&mut self, kind: AstKind<'a>) {
+    let operand = match kind {
+      AstKind::TSAsExpression(it) => &it.expression,
+      AstKind::TSSatisfiesExpression(it) => &it.expression,
+      AstKind::TSNonNullExpression(it) => &it.expression,
+      _ => return,
+    };
+    let end = operand.span().end;
+    self.first = Some(self.first.map_or(end, |it| it.min(end)));
+  }
+}
+
 fn early_error(program: &js::Program<'_>) -> Option<u32> {
   let mut early = EarlyErrors::default();
   early.visit_program(program);
@@ -192,9 +217,14 @@ impl<'t> FromParser<'t> {
     source_type: SourceType,
   ) -> Result<js::Program<'a>, u32> {
     let parsed = Self::parse(allocator, text, source_type);
-    match parsed.diagnostics.is_empty() && !parsed.fatal_error {
-      true => Ok(parsed.program),
-      false => Err(first_error(&parsed.diagnostics)),
+    // TypeScript's parser leaves some errors to its checker, and so does acorn-typescript.
+    let error = match source_type.is_typescript() && !parsed.fatal_error {
+      true => crate::js::rejection(&parsed).map(offset),
+      false => (!parsed.diagnostics.is_empty()).then(|| first_error(&parsed.diagnostics)),
+    };
+    match error {
+      None => Ok(parsed.program),
+      Some(error) => Err(error),
     }
   }
 
@@ -205,13 +235,41 @@ impl<'t> FromParser<'t> {
     let source_type = self.source_type();
     let parser = Parser::new(&self.allocator, source, source_type).with_options(options());
     let error = match is_expression {
-      true => parser.parse_expression().err().map(|it| first_error(&it)),
+      true => parser.parse_expression().err().map(|it| stop(&it)),
       false => {
         let parsed = parser.parse();
-        (!parsed.diagnostics.is_empty()).then(|| first_error(&parsed.diagnostics))
+        parsed.fatal_error.then(|| stop(&parsed.diagnostics))
       }
     };
     error.map_or(source.len(), |it| (it as usize).min(source.len()))
+  }
+
+  /// The part at `at` and the trivia after it, as `wrap` wraps it, which puts `shift` bytes before it. oxc reads
+  /// TypeScript's `as`, `satisfies` and `!` in JavaScript too, where acorn stops before them, so the part ends there.
+  fn wrapped_part(
+    &mut self,
+    (at, mut until): (usize, usize),
+    is_expression: bool,
+    (wrap, shift): (fn(&str) -> String, usize),
+  ) -> Result<String, usize> {
+    loop {
+      let wrapped = wrap(self.part(at, until, is_expression)?);
+      if self.is_typescript {
+        return Ok(wrapped);
+      }
+      self.allocator.reset();
+      let parsed = Self::parse(&self.allocator, &wrapped, self.source_type());
+      let mut operators = TypeScriptOperators::default();
+      if !parsed.fatal_error {
+        operators.visit_program(&parsed.program);
+      }
+      match operators.first {
+        Some(end) if (end as usize) < wrapped.len() => {
+          until = at + (end as usize).saturating_sub(shift)
+        }
+        _ => return Ok(wrapped),
+      }
+    }
   }
 
   /// The part of the component at `at`, up to `until`, with the trivia after it.
@@ -234,12 +292,12 @@ impl<'t> Js for FromParser<'t> {
   }
 
   fn expression_at(&mut self, text: &[u8], at: usize) -> Result<ParsedExpression, usize> {
-    let code = self.part(at, text.len(), true)?;
-    let wrapped = format!("({code}\n)");
+    let wrapped = self.wrapped_part((at, text.len()), true, (|it| format!("({it}\n)"), 1))?;
+    let code_len = wrapped.len() - 3;
     self.allocator.reset();
     let source_type = self.source_type();
     let program = Self::program(&self.allocator, &wrapped, source_type)
-      .map_err(|it| at + (it as usize).saturating_sub(1).min(code.len()))?;
+      .map_err(|it| at + (it as usize).saturating_sub(1).min(code_len))?;
     if let Some(error) = early_error(&program) {
       return Err(at + error as usize - 1);
     }
@@ -296,11 +354,11 @@ impl<'t> Js for FromParser<'t> {
         Err(_) => Statement::Other,
       });
     }
-    let code = self.part(at, text.len(), false)?;
+    let code = self.wrapped_part((at, text.len()), false, (str::to_owned, 0))?;
     self.allocator.reset();
     let source_type = self.source_type();
     let program =
-      Self::program(&self.allocator, code, source_type).map_err(|it| at + it as usize)?;
+      Self::program(&self.allocator, &code, source_type).map_err(|it| at + it as usize)?;
     if let Some(error) = early_error(&program) {
       return Err(at + error as usize);
     }
