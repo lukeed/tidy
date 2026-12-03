@@ -136,7 +136,20 @@ impl Formatter {
     embed: &mut dyn Embed,
   ) -> Result<&str, Error> {
     let given = text;
-    self.component(text, options, embed).map_err(|error| crate::located(error, given, true))
+    self.component(text, options, embed).map_err(|error| crate::located(error, given, true))?;
+    // The plugin prints some components so that formatting them again prints something else, so `check` would fail
+    // after `up`. As in `js::Formatter::format`, that next output stays.
+    for _ in 0..2 {
+      if self.output == given {
+        break;
+      }
+      let first = std::mem::take(&mut self.output);
+      if self.component(&first, options, embed).is_err() || self.output == first {
+        self.output = first;
+        break;
+      }
+    }
+    Ok(&self.output)
   }
 
   fn component(
@@ -144,7 +157,7 @@ impl Formatter {
     text: &str,
     options: &Options,
     embed: &mut dyn Embed,
-  ) -> Result<&str, Error> {
+  ) -> Result<(), Error> {
     let (bom, without_bom) = crate::without_bom(text);
     let normalized = crate::strings::lf(without_bom.as_bytes());
     let normalized = std::str::from_utf8(&normalized)
@@ -210,7 +223,8 @@ impl Formatter {
     if options.eol != crate::doc::Eol::Lf {
       self.output = self.output.replace('\n', options.eol.text());
     }
-    Ok(crate::with_bom(bom, &mut self.output))
+    crate::with_bom(bom, &mut self.output);
+    Ok(())
   }
 }
 
