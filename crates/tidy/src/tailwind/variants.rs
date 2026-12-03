@@ -180,13 +180,8 @@ impl Variants {
       existing.compounds = compounds;
       return;
     }
-    let order = match self.group_order {
-      Some(order) => order,
-      None => {
-        self.last_order = self.next_order();
-        self.last_order
-      }
-    };
+    self.last_order = self.next_order();
+    let order = self.last_order;
     self.variants.insert(name.to_owned(), Info { kind, order, apply, compounds_with, compounds });
   }
 
