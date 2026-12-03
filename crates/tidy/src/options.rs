@@ -144,6 +144,8 @@ pub struct Options {
   pub handlebars: handlebars::Options,
   /// For CSS, SCSS and Less.
   pub css: css::Options,
+  /// For Sass's indented syntax. A config's `css` section reaches it too.
+  pub sass: css::Options,
   /// For every dialect of JSON.
   pub json: json::Options,
   pub toml: toml::Options,
@@ -172,6 +174,7 @@ impl Default for Options {
       vue: html::Options { parser: html::Parser::Vue, ..html::Options::default() },
       handlebars: handlebars::Options::default(),
       css: css::Options::default(),
+      sass: css::Options { dialect: css::Dialect::Sass, ..css::Options::default() },
       json: json::Options::default(),
       toml: toml::Options::default(),
       xml: xml::Options::default(),
@@ -207,6 +210,7 @@ impl Options {
     shared.html(&mut self.vue);
     shared.handlebars(&mut self.handlebars);
     shared.css(&mut self.css);
+    shared.css(&mut self.sass);
     shared.json(&mut self.json);
     shared.toml(&mut self.toml);
     shared.xml(&mut self.xml);
@@ -496,6 +500,7 @@ impl Formatter {
         };
         self.handlebars.format(text, &options, embed)
       }
+      Language::Css(css::Dialect::Sass) => self.css.format(text, &options.sass, embed),
       Language::Css(dialect) => {
         let options = css::Options { dialect, ..options.css.clone() };
         self.css.format(text, &options, embed)
@@ -540,7 +545,8 @@ impl Formatter {
         self.markdown = match options.markdown.format_embedded {
           true => markdown::format_with(text, &options.markdown, |code| {
             let (tab_width, tabs) = (options.yaml.tab_width, options.yaml.tabs);
-            crate::embed::code_block(code, &options.css, tab_width, tabs, options.scripts(), embed)
+            let styles = crate::embed::Styles { css: &options.css, sass: &options.sass };
+            crate::embed::code_block(code, styles, tab_width, tabs, options.scripts(), embed)
           }),
           false => markdown::format(text, &options.markdown),
         };

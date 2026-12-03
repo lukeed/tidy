@@ -108,6 +108,22 @@ pub(crate) struct Printer<'a, 'o> {
   pub(crate) memo: &'o mut Memo,
   /// True while the current declaration's output depends only on its text and on what `memo_context` covers.
   pub(crate) is_memoizable: bool,
+  /// Set if the style sheet is Sass, which was parsed as SCSS and prints in the indented syntax.
+  pub(crate) sass: Option<Indented<'a>>,
+  /// The Sass statement being printed is one bracketed expression, such as a map or a call, which may break inside its
+  /// brackets.
+  pub(crate) is_bracketed: bool,
+}
+
+/// A Sass style sheet, which was rewritten as SCSS to parse.
+#[derive(Clone, Copy)]
+pub(crate) struct Indented<'a> {
+  pub(crate) scss: &'a super::sass::Scss,
+  /// The Sass text.
+  pub(crate) source: &'a [u8],
+  pub(crate) dialect: super::SassDialect,
+  /// Indent with tabs, which a comment's lines must use too.
+  pub(crate) tabs: bool,
 }
 
 /// `text.replace(/\s*!\s*important/i, " !important")`, and the same for other words.
@@ -131,6 +147,72 @@ fn normalize_bang(text: &[u8], word: &[u8], allows_space: bool) -> Vec<u8> {
 impl<'a> Printer<'a, '_> {
   pub(crate) fn syntax(&self) -> Syntax {
     self.context.syntax
+  }
+
+  /// Starts a region of Sass where line breaks are spaces, since a line break ends a statement. Does nothing for other
+  /// style sheets.
+  pub(crate) fn start_flat(&mut self) {
+    if self.sass.is_some() {
+      self.sink.start_flat(true);
+    }
+  }
+
+  pub(crate) fn end_flat(&mut self) {
+    if self.sass.is_some() {
+      self.sink.end_flat();
+    }
+  }
+
+  /// Starts a region of Sass inside brackets, whose line breaks are kept where the dialect allows them.
+  pub(crate) fn start_bracketed(&mut self) {
+    if self.breaks_in_brackets() {
+      self.sink.start_flat(false);
+    }
+  }
+
+  pub(crate) fn end_bracketed(&mut self) {
+    if self.breaks_in_brackets() {
+      self.sink.end_flat();
+    }
+  }
+
+  fn breaks_in_brackets(&self) -> bool {
+    self.is_bracketed && self.sass.is_some_and(|sass| sass.dialect == super::SassDialect::Modern)
+  }
+
+  /// Prints the Sass text from the SCSS's `start` to its `end` as it is written, with the indentation of its lines
+  /// after the first made relative to the current one.
+  fn print_sass_source(&mut self, start: usize, end: usize) {
+    let Some(sass) = self.sass else { return };
+    let (start, end) = (sass.scss.source(start as u32), sass.scss.source(end as u32));
+    self.print_sass_lines(start as usize, end as usize);
+  }
+
+  /// Prints the Sass text from `start` to `end`, with the indentation of its lines after the first made relative to the
+  /// current one.
+  fn print_sass_lines(&mut self, start: usize, end: usize) {
+    let Some(sass) = self.sass else { return };
+    let source = sass.source;
+    let line_start = source[..start].iter().rposition(|&it| it == b'\n').map_or(0, |it| it + 1);
+    let column = start - line_start;
+    let unit = if sass.tabs { b'\t' } else { b' ' };
+    for (index, line) in source[start..end.max(start)].split(|&it| it == b'\n').enumerate() {
+      let line = line.trim_ascii_end();
+      if index > 0 {
+        self.sink.hard_line();
+      }
+      if index == 0 || line.is_empty() {
+        self.sink.text(line);
+        continue;
+      }
+      let width = line.iter().take_while(|it| matches!(it, b' ' | b'\t')).count();
+      self.scratch.clear();
+      self.scratch.resize(width.saturating_sub(column), unit);
+      self.scratch.extend_from_slice(&line[width..]);
+      let text = std::mem::take(&mut self.scratch);
+      self.sink.text(&text);
+      self.scratch = text;
+    }
   }
 
   /// `options.originalText`
@@ -217,6 +299,8 @@ impl<'a> Printer<'a, '_> {
       parent.kind == Kind::AtRule && parent.variable,
       statement.css_ancestor(Kind::Rule).is_some_and(|rule| rule.is_scss_nested_property),
       statement.at_rule.is_some(),
+      self.sass.is_some(),
+      self.sass.is_some_and(|sass| sass.dialect == super::SassDialect::Legacy),
     ];
     let flags = flags.iter().fold(0, |flags, &flag| flags << 1 | u32::from(flag));
     Some(self.memo.context(flags, statement.at_rule.map_or(b"", |it| it.name)))
@@ -263,6 +347,7 @@ impl<'a> Printer<'a, '_> {
           && !has_newline_backwards(text, (next.start as usize).min(text.len())))
           || (next.kind == Kind::AtRule
             && last.kind != Kind::Comment
+            && self.sass.is_none()
             && self.context.name_of_at_rule(next) == b"else"))
       {
         last = next;
@@ -372,9 +457,15 @@ impl<'a> Printer<'a, '_> {
         )
     }) {
       let end = self.context.end_of(tree, id, parsed);
+      if self.sass.is_some() {
+        return self.print_sass_source(start, end);
+      }
       return self.sink.text(text.get(start..end).unwrap_or_default());
     }
     if raw.kind == Kind::Comment {
+      if let Some(comment) = self.sass.and_then(|sass| sass.scss.comment(raw.start)) {
+        return self.print_sass_lines(comment.start as usize, comment.end as usize);
+      }
       let comment = text.get(start..self.context.end_of(tree, id, parsed)).unwrap_or_default();
       return self.sink.text(if raw.inline || raw.raw_inline {
         crate::strings::trim_js_whitespace_end(comment)
@@ -422,6 +513,15 @@ impl<'a> Printer<'a, '_> {
     is_hard_line: bool,
     parsed: &mut Parsed,
   ) {
+    if self.sass.is_some() {
+      if block.first_child != 0 {
+        self.sink.start_indent();
+        self.sink.hard_line();
+        self.print_sequence(scope, block, b"", parsed);
+        self.sink.end_indent();
+      }
+      return;
+    }
     let line = if is_hard_line { Sink::hard_line } else { Sink::soft_line };
     if block.first_child != 0 {
       self.sink.start_indent();
@@ -446,6 +546,15 @@ impl<'a> Printer<'a, '_> {
         && crate::strings::index_of_char_pos(value, b':', 2).is_some()
     });
     self.unit(false, |printer| {
+      if let Some(sass) = printer.sass {
+        if sass.scss.form(node.start as u32) == Some(super::sass::Form::Backslash) {
+          printer.sink.token("\\");
+        }
+        if let Some(selector) = node.selector {
+          printer.print_selector(statement, selector, None, None);
+        }
+        return;
+      }
       if let Some(selector) = node.selector {
         printer.print_selector(statement, selector, None, None);
       }
@@ -464,7 +573,7 @@ impl<'a> Printer<'a, '_> {
       printer.sink.token("{");
     });
     self.print_block(scope, raw, true, parsed);
-    if is_detached_ruleset {
+    if is_detached_ruleset && self.sass.is_none() {
       self.sink.token(";");
     }
   }
@@ -475,7 +584,9 @@ impl<'a> Printer<'a, '_> {
       // This unit spans the whole block. The block's lines still go straight to the output, as nested units.
       return self.unit(false, |printer| {
         let is_on_its_own_line = printer.print_name(scope);
-        printer.sink.token("{");
+        if printer.sass.is_none() {
+          printer.sink.token("{");
+        }
         let scope = Scope { tree, ..*scope };
         printer.print_block(&scope, &tree.nodes[tree.nodes[0].first_child as usize], true, parsed);
         if is_on_its_own_line {
@@ -486,7 +597,10 @@ impl<'a> Printer<'a, '_> {
       });
     }
     let statement = Statement::new(scope, &parsed.selectors, &parsed.values);
+    let is_bracketed = super::sass::is_bracketed(self.context.of(raw.value));
     let write = |printer: &mut Self| {
+      printer.is_bracketed = is_bracketed;
+      printer.start_flat();
       let is_on_its_own_line = printer.print_name_and_extend(statement);
       match &node.value {
         Value::None | Value::Rule(_) => {}
@@ -513,6 +627,7 @@ impl<'a> Printer<'a, '_> {
         printer.sink.token(" ");
       }
       printer.print_rest_of_declaration(scope, raw);
+      printer.end_flat();
     };
     match node.has_block {
       false => write(self),
@@ -631,6 +746,7 @@ impl<'a> Printer<'a, '_> {
     bang(node.raw_scss_default, node.scss_default, "default", false);
     bang(node.raw_scss_global, node.scss_global, "global", false);
     match node.has_block {
+      _ if self.sass.is_some() => {}
       true => self.sink.token(" {"),
       // `isTemplatePropNode`
       false if node.prop.starts_with(b"@prettier-placeholder") && self.has_no_semicolon(scope) => {}
@@ -667,7 +783,9 @@ impl<'a> Printer<'a, '_> {
 
   fn semicolon_of_at_rule(&mut self, scope: &Scope<'_, 'a>) -> &'static str {
     // `isTemplatePlaceholderNode`: an expression in a JavaScript template.
-    if scope.node.name.starts_with(b"prettier-placeholder") && self.has_no_semicolon(scope) {
+    if self.sass.is_some()
+      || (scope.node.name.starts_with(b"prettier-placeholder") && self.has_no_semicolon(scope))
+    {
       ""
     } else {
       ";"
@@ -676,6 +794,13 @@ impl<'a> Printer<'a, '_> {
 
   /// Prints a whole at-rule or, if it has a block, everything through the `{`.
   fn print_at_rule_up_to_block(&mut self, statement: Statement<'_, 'a>) {
+    self.is_bracketed = super::sass::is_bracketed(&statement.node().raw_params);
+    self.start_flat();
+    self.print_at_rule_head(statement);
+    self.end_flat();
+  }
+
+  fn print_at_rule_head(&mut self, statement: Statement<'_, 'a>) {
     let node = statement.node();
     let is_placeholder = node.name.starts_with(b"prettier-placeholder");
     let semicolon = self.semicolon_of_at_rule(statement.scope);
@@ -720,10 +845,17 @@ impl<'a> Printer<'a, '_> {
       }
     }
     let is_control_directive = self.is_scss_control_directive(node);
-    self.sink.token("@");
-    match is_detached_ruleset_call || node.name.ends_with(b":") || is_placeholder {
-      true => self.sink.text(node.name),
-      false => self.sink.text(&maybe_to_lower_case(node.name)),
+    let form = self.sass.and_then(|sass| sass.scss.form(node.start as u32));
+    match form {
+      Some(super::sass::Form::Mixin) => self.sink.token("="),
+      Some(super::sass::Form::Include) => self.sink.token("+"),
+      _ => {
+        self.sink.token("@");
+        match is_detached_ruleset_call || node.name.ends_with(b":") || is_placeholder {
+          true => self.sink.text(node.name),
+          false => self.sink.text(&maybe_to_lower_case(node.name)),
+        }
+      }
     }
     if !matches!(&node.params, Params::None)
       && !matches!(&node.params, Params::Text(params) if params.is_empty())
@@ -731,7 +863,7 @@ impl<'a> Printer<'a, '_> {
       // Count the line breaks in the leading whitespace of `raws.afterName`.
       let spaces = &node.after_name[..text::leading_white_space_len(node.after_name)];
       match crate::strings::count_char(spaces, b'\n') {
-        _ if is_detached_ruleset_call => {}
+        _ if is_detached_ruleset_call || form.is_some() => {}
         _ if !is_placeholder => self.sink.token(" "),
         _ if node.after_name.is_empty() => {}
         _ if node.name.ends_with(b":") => self.sink.token(" "),
@@ -767,22 +899,31 @@ impl<'a> Printer<'a, '_> {
           group.kind == ValueKind::ParenGroup && group.open != 0 && group.close != 0
         });
         self.sink.start_group(false);
-        self.sink.token(" ");
+        if form.is_none() {
+          self.sink.token(" ");
+        }
         self.print_value(statement, value, None);
         match (is_control_directive, has_parens) {
+          _ if self.sass.is_some() => {}
           (false, _) => {}
           (true, true) => self.sink.token(" "),
           (true, false) => self.sink.line(),
         }
         self.sink.end_group();
       }
-      _ if node.name == b"else" => self.sink.token(" "),
+      _ if node.name == b"else" && self.sass.is_none() => self.sink.token(" "),
       _ => {}
     }
     let is_import_that_ends_with_semicolon = node.name == b"import"
       && matches!(node.params, Params::Value(value)
                 if statement.values.node(value).kind == ValueKind::Unknown && statement.values.value(value).is_some_and(|it| it.ends_with(b";")));
     match node.has_block {
+      true if self.sass.is_some() => {
+        if !node.line_comment.is_empty() {
+          self.sink.token(" ");
+          self.sink.text(node.line_comment);
+        }
+      }
       true if !node.line_comment.is_empty() => {
         if !ends_with_space {
           self.sink.token(" ");
@@ -970,7 +1111,9 @@ impl<'a> Printer<'a, '_> {
               false => self.sink.hard_line(),
             }
           }
+          self.start_flat();
           self.print_selector(statement, child, Some(id), previous);
+          self.end_flat();
           previous = Some(child);
           child = selectors.node(child).next_sibling;
         }

@@ -152,8 +152,10 @@ fn format(text: &str, options: &FormatOptions) -> String {
     single_quote: scripts.single_quote,
     ..crate::css::Options::default()
   };
+  let sass = crate::css::Options { dialect: crate::css::Dialect::Sass, ..css.clone() };
+  let styles = crate::embed::Styles { css: &css, sass: &sass };
   crate::markdown::format_with(text, &markdown, |code| {
     let (tab_width, tabs) = (scripts.tab_width, scripts.tabs);
-    crate::embed::code_block(code, &css, tab_width, tabs, &scripts, &mut crate::embed::Verbatim)
+    crate::embed::code_block(code, styles, tab_width, tabs, &scripts, &mut crate::embed::Verbatim)
   })
 }

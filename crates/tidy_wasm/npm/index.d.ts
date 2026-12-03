@@ -187,7 +187,7 @@ export namespace Options {
     /** Options for C# only. */
     csharp?: Common;
 
-    /** Options for CSS, SCSS and Less only. */
+    /** Options for CSS, SCSS, Less and Sass only. */
     css?: Common;
 
     /** Options for Dockerfiles only. */
@@ -512,6 +512,18 @@ export namespace Options {
        * @default "preserve"
        */
       wrap?: "preserve" | "always" | "never";
+    };
+
+    /** Options for Sass only. */
+    sass?: Common & {
+      /**
+       * The Sass compilers to support. `"modern"`, Dart Sass 1.84.0 and later,
+       * lets a line break inside brackets; `"legacy"` keeps each statement on
+       * one line.
+       *
+       * @default "modern"
+       */
+      dialect?: "modern" | "legacy";
     };
 
     /** Options for TOML only. */

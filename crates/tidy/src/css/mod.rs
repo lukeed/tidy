@@ -10,6 +10,7 @@ mod misc;
 mod parse;
 mod postcss;
 mod printer;
+mod sass;
 mod selector_parser;
 mod sink;
 mod value_groups;
@@ -22,6 +23,7 @@ use crate::Error;
 use crate::doc;
 use crate::embed::{Embed, Hole as Purpose, Request};
 use crate::stack::Stack;
+use crate::syntax::SyntaxError;
 use std::borrow::Cow;
 
 /// The language of a style sheet.
@@ -32,6 +34,19 @@ pub enum Dialect {
   Css,
   Scss,
   Less,
+  /// Sass's indented syntax.
+  Sass,
+}
+
+/// The Sass compilers that a Sass style sheet must work with, which decides where its lines can break.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum SassDialect {
+  /// Dart Sass 1.84.0 and later, which allow line breaks inside parentheses and brackets.
+  #[default]
+  Modern,
+  /// Older Dart Sass and LibSass. Only a selector list breaks, after its commas.
+  Legacy,
 }
 
 impl Dialect {
@@ -43,6 +58,7 @@ impl Dialect {
       "css" | "wxss" | "pcss" | "postcss" => Some(Dialect::Css),
       "scss" => Some(Dialect::Scss),
       "less" => Some(Dialect::Less),
+      "sass" => Some(Dialect::Sass),
       _ => None,
     }
   }
@@ -62,9 +78,11 @@ pub struct Options {
   /// Prettier's `embeddedLanguageFormatting`: `"auto"` if true, `"off"` if false. Off, front matter stays as it is
   /// written.
   pub format_embedded: bool,
-  /// The ignore directive, Prettier's `prettier-ignore` by default. `/* name */`, or `// name` in SCSS and Less, keeps
-  /// the next node as it is written.
+  /// The ignore directive, Prettier's `prettier-ignore` by default. `/* name */`, or `// name` in SCSS, Sass and Less,
+  /// keeps the next node as it is written.
   pub ignore: String,
+  /// The compilers that Sass must work with.
+  pub sass: SassDialect,
 }
 
 impl Default for Options {
@@ -79,6 +97,7 @@ impl Default for Options {
       trailing_comma: true,
       format_embedded: true,
       ignore: "prettier-ignore".into(),
+      sass: SassDialect::Modern,
     }
   }
 }
@@ -277,7 +296,19 @@ fn parse_and_print<'o>(
     }
   }
 
-  let tree = postcss::parse(&blanked, dialect)?;
+  let scss = match dialect {
+    Dialect::Sass => Some(sass::to_scss(&blanked)?),
+    _ => None,
+  };
+  let located = |error: SyntaxError| match &scss {
+    Some(scss) => SyntaxError(error.0, scss.source(error.1)),
+    None => error,
+  };
+  let (parsed_text, syntax) = match &scss {
+    Some(scss) => (scss.text.as_slice(), Dialect::Scss),
+    None => (&*blanked, dialect),
+  };
+  let tree = postcss::parse(parsed_text, syntax).map_err(located)?;
   if let Some(front_matter) = front_matter {
     let has_nodes = tree.nodes[0].first_child != 0;
     print_front_matter(front_matter, &mut sink, options, embed);
@@ -288,11 +319,11 @@ fn parse_and_print<'o>(
   }
   let mut printer = printer::Printer {
     context: parse::Context {
-      text: &blanked,
-      original_text: text,
-      is_original_text: matches!(blanked, Cow::Borrowed(_)),
+      text: parsed_text,
+      original_text: if scss.is_some() { parsed_text } else { text },
+      is_original_text: scss.is_some() || matches!(blanked, Cow::Borrowed(_)),
       extra: &tree.extra,
-      syntax: dialect,
+      syntax,
       rejection: Default::default(),
       stack: Stack::new(),
       convertible_sets: Default::default(),
@@ -308,13 +339,20 @@ fn parse_and_print<'o>(
     sink,
     memo,
     is_memoizable: false,
+    is_bracketed: false,
+    sass: scss.as_ref().map(|scss| printer::Indented {
+      scss,
+      source: &blanked,
+      dialect: options.sass,
+      tabs: options.tabs,
+    }),
   };
   printer.print_root(&tree, &mut parse::Parsed::default());
   if printer.context.stack.ran_out() || printer.sink.is_too_deep() {
     return Err(Error::TooDeep);
   }
   match printer.failure {
-    Some(error) => Err(error.into()),
+    Some(error) => Err(located(error).into()),
     None => Ok(printer.sink),
   }
 }

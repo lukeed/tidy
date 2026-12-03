@@ -168,6 +168,7 @@ impl Embed for Verbatim {
 /// Dockerfile, INI and C#.
 pub(crate) fn own(language: &str) -> Option<&'static str> {
   match language {
+    "sass" => Some("sass"),
     "toml" => Some("toml"),
     "dockerfile" | "Dockerfile" | "docker" | "containerfile" | "Containerfile" => {
       Some("dockerfile")
@@ -179,6 +180,13 @@ pub(crate) fn own(language: &str) -> Option<&'static str> {
     "cs" | "csharp" | "c#" | "CSharp" | "C#" => Some("csharp"),
     _ => None,
   }
+}
+
+/// The options of the style sheets in a Markdown code block: for CSS, SCSS and Less, and for Sass.
+#[derive(Clone, Copy)]
+pub(crate) struct Styles<'o> {
+  pub(crate) css: &'o crate::css::Options,
+  pub(crate) sass: &'o crate::css::Options,
 }
 
 /// The options of the JavaScript and TypeScript in other languages: [`crate::js::Options`] with the `js` feature.
@@ -220,7 +228,7 @@ pub(crate) fn builtin_in_markdown(
 /// formatters.
 pub(crate) fn code_block(
   code: crate::markdown::Code<'_>,
-  css: &crate::css::Options,
+  styles: Styles<'_>,
   tab_width: usize,
   tabs: bool,
   scripts: &Scripts,
@@ -235,8 +243,12 @@ pub(crate) fn code_block(
   embed
     .format(request)
     .or_else(|| {
-      let dialect = crate::css::Dialect::of_path(&format!("code.{language}"))?;
-      let options = crate::css::Options { dialect, width: code.width, ..css.clone() };
+      let options = match crate::css::Dialect::of_path(&format!("code.{language}"))? {
+        crate::css::Dialect::Sass => {
+          crate::css::Options { width: code.width, ..styles.sass.clone() }
+        }
+        dialect => crate::css::Options { dialect, width: code.width, ..styles.css.clone() },
+      };
       crate::css::format(code.text, &options, &mut *embed).ok()
     })
     .or_else(|| builtin_in_markdown(&request, tab_width, tabs, scripts))
@@ -247,8 +259,9 @@ fn markdown(request: &Request<'_>, tab_width: usize, tabs: bool, scripts: &Scrip
   let options =
     crate::markdown::Options { width: request.width, ..crate::markdown::Options::default() };
   let css = crate::css::Options { tab_width, tabs, ..crate::css::Options::default() };
+  let sass = crate::css::Options { dialect: crate::css::Dialect::Sass, ..css.clone() };
   crate::markdown::format_with(request.code, &options, |code| {
-    code_block(code, &css, tab_width, tabs, scripts, &mut Verbatim)
+    code_block(code, Styles { css: &css, sass: &sass }, tab_width, tabs, scripts, &mut Verbatim)
   })
 }
 

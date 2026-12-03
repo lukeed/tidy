@@ -63,6 +63,11 @@ messages! {
   UnexpectedColon = "Unexpected \":\"",
   UnreadableAtRule = "Invalid at-rule parameters",
   UnreadableValue = "Invalid value",
+  // Sass
+  IndentedDocument = "Indenting at the beginning of the document is illegal",
+  InconsistentIndent = "Inconsistent indentation",
+  MixedIndent = "Tabs and spaces may not be mixed",
+  NothingMayBeIndented = "Nothing may be indented beneath this",
   // Handlebars
   AttributeInEndTag = "An end tag cannot have attributes",
   EndTagOfVoidElement = "This element cannot have an end tag",

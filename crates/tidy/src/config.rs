@@ -16,7 +16,7 @@
 //! reads them. A tidy config overrides it.
 
 use crate::options::{Options, Shared};
-use crate::{Whitespace, doc, handlebars, json, markdown, toml, xml};
+use crate::{Whitespace, css, doc, handlebars, json, markdown, toml, xml};
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -34,7 +34,9 @@ pub struct Config {
   pub html: Shared,
   pub vue: Vue,
   pub handlebars: Handlebars,
+  /// For CSS, SCSS, Less and Sass.
   pub css: Shared,
+  pub sass: Sass,
   pub json: Json,
   pub toml: Toml,
   pub xml: Xml,
@@ -71,6 +73,13 @@ pub struct Vue {
   pub shared: Shared,
   /// `indentBlocks`: Prettier's `vueIndentScriptAndStyle`.
   pub indent_blocks: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sass {
+  pub shared: Shared,
+  /// `dialect`: the compilers that Sass must work with.
+  pub dialect: Option<css::SassDialect>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -231,6 +240,7 @@ impl Config {
         "vue" => config.vue = vue(section("vue")?)?,
         "handlebars" => config.handlebars = handlebars(section("handlebars")?)?,
         "css" => config.css = shared_only(section("css")?, "css")?,
+        "sass" => config.sass = sass(section("sass")?)?,
         "json" => config.json = json(section("json")?)?,
         "toml" => config.toml = toml(section("toml")?)?,
         "dockerfile" => config.dockerfile = dockerfile(section("dockerfile")?)?,
@@ -270,6 +280,9 @@ impl Config {
     self.handlebars.shared.handlebars(&mut options.handlebars);
     set(&mut options.handlebars.dialect, self.handlebars.dialect);
     self.css.css(&mut options.css);
+    self.css.css(&mut options.sass);
+    self.sass.shared.css(&mut options.sass);
+    set(&mut options.sass.sass, self.sass.dialect);
     self.json.shared.json(&mut options.json);
     set(&mut options.json.quote_props, self.json.quote_props);
     set(&mut options.json.object_wrap, self.json.object_wrap);
@@ -379,6 +392,24 @@ fn vue(map: &Map<String, Value>) -> Result<Vue, String> {
     }
   }
   Ok(vue)
+}
+
+fn sass(map: &Map<String, Value>) -> Result<Sass, String> {
+  let mut options = Sass::default();
+  for (key, value) in map {
+    match key.as_str() {
+      "dialect" => {
+        options.dialect = Some(match text(value, "sass.dialect")? {
+          "modern" => css::SassDialect::Modern,
+          "legacy" => css::SassDialect::Legacy,
+          _ => return Err("`sass.dialect` must be \"modern\" or \"legacy\"".into()),
+        })
+      }
+      _ if shared(&mut options.shared, key, value, "sass")? => {}
+      _ => return Err(format!("unknown option `sass.{key}`")),
+    }
+  }
+  Ok(options)
 }
 
 fn handlebars(map: &Map<String, Value>) -> Result<Handlebars, String> {

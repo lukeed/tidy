@@ -749,7 +749,7 @@ impl<'a> Parser<'a> {
     let name = Range::new(token.range.start + 1, token.range.end);
     match self.syntax {
       Syntax::Css => self.base_atrule(token.start, name),
-      Syntax::Scss => {
+      Syntax::Scss | Syntax::Sass => {
         let mut name = name;
         let mut prev = token;
         while !self.tokenizer.end_of_file() {
@@ -910,7 +910,7 @@ impl<'a> Parser<'a> {
   fn rule(&mut self, tokens: &mut Vec<Token>) -> Result<(), Rejected> {
     match self.syntax {
       Syntax::Css => self.base_rule(tokens),
-      Syntax::Scss => self.scss_rule(tokens),
+      Syntax::Scss | Syntax::Sass => self.scss_rule(tokens),
       Syntax::Less => self.less_rule(tokens),
     }
   }

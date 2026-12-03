@@ -820,6 +820,7 @@ impl<'a> Printer<'a, '_> {
     if should_dedent {
       self.sink.start_dedent();
     }
+    self.start_bracketed();
     self.sink.start_group(should_break);
     self.sink.token(paren(open));
     self.sink.start_indent();
@@ -880,6 +881,7 @@ impl<'a> Printer<'a, '_> {
     self.sink.line_suffix_boundary();
     self.sink.token(paren(close));
     self.sink.end_group();
+    self.end_bracketed();
     if should_dedent {
       self.sink.end_indent();
     }

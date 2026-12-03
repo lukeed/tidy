@@ -142,6 +142,23 @@ impl Builder {
     self.list.len()
   }
 
+  /// True if the last thing the document prints is a space.
+  fn ends_with_space(&self) -> bool {
+    let last = self.list.iter().rev().find(|it| {
+      !matches!(
+        it,
+        Element::StartGroup(_)
+          | Element::StartIndent
+          | Element::StartDedent
+          | Element::StartFill
+          | Element::StartItem
+          | Element::End
+          | Element::Nothing
+      )
+    });
+    matches!(last, Some(Element::Text(start, len)) if self.texts[(start + len - 1) as usize] == b' ')
+  }
+
   /// Removes the line breaks that end the document, inside the containers that end it too.
   fn strip_trailing_hard_lines(&mut self) {
     for at in (0..self.list.len()).rev() {
@@ -277,6 +294,9 @@ pub(crate) struct Sink<'o> {
   builder: Builder,
   /// Start positions of the open `removeLines` regions.
   without_lines: Vec<usize>,
+  /// The open regions of Sass, where a line can only break where the syntax allows. In a region that is `true`, every
+  /// line break is a space, and in one that is `false`, inside it, they are what they are.
+  flat: Vec<bool>,
 
   /// How many indents deep the output is.
   depth: usize,
@@ -319,6 +339,7 @@ impl<'o> Sink<'o> {
       is_document,
       builder: Builder::default(),
       without_lines: Vec::new(),
+      flat: Vec::new(),
       depth: 0,
       outer_depths: Vec::new(),
       flat_groups: 0,
@@ -489,8 +510,34 @@ impl<'o> Sink<'o> {
     self.line_start_column = count * width;
   }
 
+  /// Starts a region of Sass where line breaks are spaces if `is_flat`, or are kept if not.
+  pub(crate) fn start_flat(&mut self, is_flat: bool) {
+    self.flat.push(is_flat);
+  }
+
+  pub(crate) fn end_flat(&mut self) {
+    self.flat.pop();
+  }
+
+  fn is_flat(&self) -> bool {
+    self.flat.last() == Some(&true)
+  }
+
+  /// A line break in a flat region: one space.
+  fn flat_space(&mut self) {
+    let ends_with_space = match self.is_document {
+      true => self.builder.ends_with_space(),
+      false => self.output.as_ref().is_some_and(|output| output.out.last() == Some(&b' ')),
+    };
+    if !ends_with_space {
+      self.token(" ");
+    }
+  }
+
   pub(crate) fn line(&mut self) {
-    if self.is_document {
+    if self.is_flat() {
+      self.flat_space();
+    } else if self.is_document {
       self.builder.list.push(Element::Line);
     } else if self.flat_groups > 0 {
       self.token(" ");
@@ -500,6 +547,9 @@ impl<'o> Sink<'o> {
   }
 
   pub(crate) fn soft_line(&mut self) {
+    if self.is_flat() {
+      return;
+    }
     if self.is_document {
       self.builder.list.push(Element::SoftLine);
     } else if self.flat_groups == 0 {
@@ -508,7 +558,9 @@ impl<'o> Sink<'o> {
   }
 
   pub(crate) fn hard_line(&mut self) {
-    if self.is_document {
+    if self.is_flat() {
+      self.flat_space();
+    } else if self.is_document {
       self.builder.list.push(Element::HardLine);
     } else if self.flat_groups > 0 {
       self.needs_document = true;
@@ -519,6 +571,9 @@ impl<'o> Sink<'o> {
 
   /// `literallineWithoutBreakParent`
   pub(crate) fn literal_line(&mut self) {
+    if self.is_flat() {
+      return self.flat_space();
+    }
     match self.is_document {
       true => self.builder.list.push(Element::LiteralLine),
       false => self.needs_document = true,
@@ -526,6 +581,9 @@ impl<'o> Sink<'o> {
   }
 
   pub(crate) fn break_parent(&mut self) {
+    if self.is_flat() {
+      return;
+    }
     if self.is_document {
       self.builder.list.push(Element::BreakParent);
     } else if self.flat_groups > 0 {
@@ -542,6 +600,9 @@ impl<'o> Sink<'o> {
 
   /// `ifBreak(text)`
   pub(crate) fn if_break(&mut self, text: &'static str) {
+    if self.is_flat() {
+      return;
+    }
     if self.is_document {
       self.builder.if_break(text.as_bytes());
     } else if self.flat_groups == 0 {
@@ -550,6 +611,7 @@ impl<'o> Sink<'o> {
   }
 
   pub(crate) fn start_group(&mut self, should_break: bool) {
+    let should_break = should_break && !self.is_flat();
     if self.is_document {
       self.builder.start(Element::StartGroup(should_break));
     } else if self.flat_groups > 0 {
@@ -600,7 +662,7 @@ impl<'o> Sink<'o> {
     if self.is_document {
       self.builder.start(Element::StartFill);
       self.builder.start(Element::StartItem);
-    } else if self.flat_groups == 0 {
+    } else if self.flat_groups == 0 && !self.is_flat() {
       // Only the doc printer can work out how much fits on each line.
       self.needs_document = true;
     }
@@ -608,6 +670,11 @@ impl<'o> Sink<'o> {
 
   /// Ends an item, writes `separator` and starts the next item.
   pub(crate) fn fill_separator(&mut self, separator: Separator) {
+    let separator = match separator {
+      Separator::SoftLine if self.is_flat() => return self.flat_separator(false),
+      _ if self.is_flat() => return self.flat_separator(true),
+      separator => separator,
+    };
     if !self.is_document {
       return match separator {
         Separator::Line | Separator::DedentedLine => self.token(" "),
@@ -634,6 +701,21 @@ impl<'o> Sink<'o> {
     builder.start(Element::StartItem);
   }
 
+  /// A separator of a `fill` in a flat region: a space, or nothing for a soft line.
+  fn flat_separator(&mut self, space: bool) {
+    if self.is_document {
+      self.builder.end();
+      self.builder.start(Element::StartItem);
+    }
+    if space {
+      self.flat_space();
+    }
+    if self.is_document {
+      self.builder.end();
+      self.builder.start(Element::StartItem);
+    }
+  }
+
   /// See `Builder::nest_fill`.
   pub(crate) fn nest_fill(&mut self) {
     if self.is_document {
@@ -643,7 +725,7 @@ impl<'o> Sink<'o> {
 
   /// Inserts an empty item and a `hardline` separator before the `fill`'s items.
   pub(crate) fn start_fill_with_hard_line(&mut self) {
-    if self.is_document {
+    if self.is_document && !self.is_flat() {
       self.builder.start_fill_with_hard_line();
     }
   }

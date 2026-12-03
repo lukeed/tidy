@@ -184,7 +184,7 @@
     },
     "css": {
       "additionalProperties": false,
-      "description": "Options for CSS, SCSS and Less only.",
+      "description": "Options for CSS, SCSS, Less and Sass only.",
       "properties": {
         "bracketSameLine": {
           "default": false,
@@ -1234,6 +1234,84 @@
       "description": "Quotes in Handlebars, style sheets, JSON5, YAML and JS.",
       "enum": ["double", "single"],
       "type": "string"
+    },
+    "sass": {
+      "additionalProperties": false,
+      "description": "Options for Sass only.",
+      "properties": {
+        "bracketSameLine": {
+          "default": false,
+          "description": "Keep the `>` of a multi-line tag on the last line.",
+          "type": "boolean"
+        },
+        "bracketSpacing": {
+          "default": true,
+          "description": "Spaces inside the braces of JSON and JS objects, and YAML flow mappings.",
+          "type": "boolean"
+        },
+        "dialect": {
+          "default": "modern",
+          "description": "The Sass compilers to support. `\"modern\"`, Dart Sass 1.84.0 and later, lets a line break inside brackets; `\"legacy\"` keeps each statement on one line.",
+          "enum": ["modern", "legacy"],
+          "type": "string"
+        },
+        "embedded": {
+          "default": true,
+          "description": "Format the code of other languages inside a file.",
+          "type": "boolean"
+        },
+        "eol": {
+          "default": "lf",
+          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "enum": ["lf", "crlf", "cr"],
+          "type": "string"
+        },
+        "ignore": {
+          "default": "prettier-ignore",
+          "description": "The name of the ignore directive. A comment with this name skips the next node. It can list the tools it applies to after the name, as `prettier-ignore format,lint`, and then applies only when `format` is one of them.",
+          "type": "string"
+        },
+        "indent": {
+          "default": 2,
+          "description": "The width of one indent. 4 for C#.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quote": {
+          "default": "double",
+          "description": "Quotes in Handlebars, style sheets, JSON5, YAML and JS.",
+          "enum": ["double", "single"],
+          "type": "string"
+        },
+        "singleAttributePerLine": {
+          "default": false,
+          "description": "Put each attribute on its own line.",
+          "type": "boolean"
+        },
+        "tabs": {
+          "default": false,
+          "description": "Indent with tabs.",
+          "type": "boolean"
+        },
+        "trailingComma": {
+          "default": true,
+          "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
+          "type": "boolean"
+        },
+        "whitespace": {
+          "default": "auto",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "enum": ["strict", "auto", "ignore"],
+          "type": "string"
+        },
+        "width": {
+          "default": 80,
+          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
     },
     "singleAttributePerLine": {
       "default": false,
