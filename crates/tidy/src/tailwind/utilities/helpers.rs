@@ -240,6 +240,9 @@ pub(crate) fn color_utility(
   );
 }
 
+/// Turns a value into declarations, for `spacingUtility`.
+type Spacing = Arc<dyn Fn(&str, &Design) -> Option<Vec<Node>> + Send + Sync>;
+
 /// `spacingUtility`: a utility whose bare values are multiples of `--spacing`.
 pub(crate) fn spacing_utility(
   utilities: &mut Utilities,
@@ -250,7 +253,7 @@ pub(crate) fn spacing_utility(
   supports_fractions: bool,
   static_values: Vec<(String, Vec<Node>)>,
 ) {
-  let handle: Arc<dyn Fn(&str, &Design) -> Option<Vec<Node>> + Send + Sync> = Arc::new(handle);
+  let handle: Spacing = Arc::new(handle);
   if supports_negative {
     let handle = handle.clone();
     utilities.add_static(&format!("-{name}-px"), move |_, design| handle("-1px", design).into());

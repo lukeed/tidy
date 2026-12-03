@@ -63,10 +63,8 @@ pub(crate) fn segment(input: &str, separator: u8) -> Vec<&str> {
       b'(' => stack.push(b')'),
       b'[' => stack.push(b']'),
       b'{' => stack.push(b'}'),
-      b')' | b']' | b'}' => {
-        if stack.last() == Some(&byte) {
-          stack.pop();
-        }
+      b')' | b']' | b'}' if stack.last() == Some(&byte) => {
+        stack.pop();
       }
       _ => {}
     }
@@ -319,9 +317,8 @@ pub(crate) fn add_whitespace_around_math_operators(input: &str) -> String {
   let (mut value_at, mut last_value_at) = (None, None);
   let is_operator = |byte: u8| matches!(byte, b'+' | b'*' | b'/' | b'-');
   for (at, &byte) in bytes.iter().enumerate() {
-    if byte.is_ascii_digit() {
-      value_at = Some(at);
-    } else if value_at.is_some() && (byte == b'%' || byte.is_ascii_alphabetic()) {
+    if byte.is_ascii_digit() || (value_at.is_some() && (byte == b'%' || byte.is_ascii_alphabetic()))
+    {
       value_at = Some(at);
     } else {
       last_value_at = value_at;
@@ -351,9 +348,9 @@ pub(crate) fn add_whitespace_around_math_operators(input: &str) -> String {
         let before_previous = trimmed.len().checked_sub(2).map(|it| trimmed[it]);
         let next = bytes.get(at + 1).copied();
         let is_digit = |it: Option<u8>| it.is_some_and(|it| it.is_ascii_digit());
-        if matches!(previous, Some(b'e' | b'E')) && is_digit(before_previous) {
-          result.push(byte);
-        } else if previous.is_some_and(is_operator) || matches!(previous, Some(b'(' | b',')) {
+        let is_exponent = matches!(previous, Some(b'e' | b'E')) && is_digit(before_previous);
+        if is_exponent || previous.is_some_and(is_operator) || matches!(previous, Some(b'(' | b','))
+        {
           result.push(byte);
         } else if at > 0 && bytes[at - 1] == b' ' {
           result.extend_from_slice(&[byte, b' ']);

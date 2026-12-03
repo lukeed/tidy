@@ -487,42 +487,6 @@ pub(crate) fn is_named_color(value: &str) -> bool {
   NAMED_COLORS.binary_search(&value.to_lowercase().as_str()).is_ok()
 }
 
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn infers_types() {
-    use DataType::*;
-    assert_eq!(infer_data_type("12px", &[Color, Length]), Some(Length));
-    assert_eq!(infer_data_type("#fff", &[Length, Color]), Some(Color));
-    assert_eq!(infer_data_type("1e3px", &[Length]), Some(Length));
-    assert_eq!(infer_data_type("1.5", &[Length, Number]), Some(Number));
-    assert_eq!(infer_data_type("16 / 9", &[Ratio]), Some(Ratio));
-    assert_eq!(infer_data_type("1 2 3", &[Vector]), Some(Vector));
-    assert_eq!(infer_data_type("var(--a)", &[Color]), None);
-    assert_eq!(infer_data_type("RED", &[Color]), Some(Color));
-    assert_eq!(infer_data_type("5.", &[Number]), None);
-  }
-
-  #[test]
-  fn reads_numbers_as_javascript_does() {
-    assert!(is_positive_integer("0"));
-    assert!(is_positive_integer("12"));
-    assert!(!is_positive_integer("012"));
-    assert!(!is_positive_integer("-0"));
-    assert!(!is_positive_integer("1.5"));
-    assert!(is_multiple_of_quarter("2.75"));
-    assert!(!is_multiple_of_quarter(".5"));
-    assert!(!is_strict_positive_integer("0"));
-  }
-
-  #[test]
-  fn sorts_named_colors() {
-    assert!(NAMED_COLORS.is_sorted());
-  }
-}
-
 /// JavaScript's `Number(value)`: NaN for text that isn't a number.
 pub(crate) fn js_to_number(value: &str) -> f64 {
   let value = value.trim_matches(super::value::is_js_space);
@@ -566,4 +530,40 @@ pub(crate) fn js_number_text(number: f64) -> String {
     return "0".into();
   }
   format!("{number}")
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn infers_types() {
+    use DataType::*;
+    assert_eq!(infer_data_type("12px", &[Color, Length]), Some(Length));
+    assert_eq!(infer_data_type("#fff", &[Length, Color]), Some(Color));
+    assert_eq!(infer_data_type("1e3px", &[Length]), Some(Length));
+    assert_eq!(infer_data_type("1.5", &[Length, Number]), Some(Number));
+    assert_eq!(infer_data_type("16 / 9", &[Ratio]), Some(Ratio));
+    assert_eq!(infer_data_type("1 2 3", &[Vector]), Some(Vector));
+    assert_eq!(infer_data_type("var(--a)", &[Color]), None);
+    assert_eq!(infer_data_type("RED", &[Color]), Some(Color));
+    assert_eq!(infer_data_type("5.", &[Number]), None);
+  }
+
+  #[test]
+  fn reads_numbers_as_javascript_does() {
+    assert!(is_positive_integer("0"));
+    assert!(is_positive_integer("12"));
+    assert!(!is_positive_integer("012"));
+    assert!(!is_positive_integer("-0"));
+    assert!(!is_positive_integer("1.5"));
+    assert!(is_multiple_of_quarter("2.75"));
+    assert!(!is_multiple_of_quarter(".5"));
+    assert!(!is_strict_positive_integer("0"));
+  }
+
+  #[test]
+  fn sorts_named_colors() {
+    assert!(NAMED_COLORS.is_sorted());
+  }
 }
