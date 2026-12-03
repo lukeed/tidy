@@ -121,47 +121,12 @@ impl Theme {
     keys.iter().find_map(|key| self.entry(key)).map(|it| it.value.as_str())
   }
 
-  /// `getOptions`
-  pub(crate) fn options_of(&self, key: &str) -> u8 {
-    let key = unescape(&self.unprefixed(key));
-    self.entry(&key).map_or(options::NONE, |it| it.options)
-  }
-
-  pub(crate) fn has_default(&self, key: &str) -> bool {
-    self.options_of(key) & options::DEFAULT != 0
-  }
-
   /// `prefixKey`
   pub(crate) fn prefixed(&self, key: &str) -> String {
     match &self.prefix {
       Some(prefix) => format!("--{prefix}-{}", &key[2..]),
       None => key.to_owned(),
     }
-  }
-
-  fn unprefixed(&self, key: &str) -> String {
-    match &self.prefix {
-      Some(prefix) => format!("--{}", key.get(3 + prefix.len()..).unwrap_or_default()),
-      None => key.to_owned(),
-    }
-  }
-
-  /// `keysInNamespaces`
-  pub(crate) fn keys_in_namespaces(&self, namespaces: &[&str]) -> Vec<String> {
-    let mut keys = Vec::new();
-    for namespace in namespaces {
-      let prefix = format!("{namespace}-");
-      for entry in self.values() {
-        let Some(rest) = entry.key.strip_prefix(&prefix) else { continue };
-        if entry.key.get(2..).is_some_and(|it| it.contains("--"))
-          || is_ignored_key(&entry.key, namespace)
-        {
-          continue;
-        }
-        keys.push(rest.to_owned());
-      }
-    }
-    keys
   }
 
   /// `#resolveKey`
@@ -355,7 +320,7 @@ mod tests {
     let (value, extra) = theme.resolve_with("xs", &["--text"], &["--line-height"]).unwrap();
     assert_eq!(value, "var(--text-xs)");
     assert_eq!(extra, [("--line-height".into(), "var(--text-xs--line-height)".into())]);
-    assert_eq!(theme.keys_in_namespaces(&["--text"]), ["xs"]);
+    assert_eq!(theme.get(&["--text-xs"]), Some("12px"));
   }
 
   #[test]

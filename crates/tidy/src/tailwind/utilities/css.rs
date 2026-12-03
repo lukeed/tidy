@@ -543,7 +543,12 @@ mod tests {
   fn compiled(design: &Design, class: &str) -> Vec<Vec<Node>> {
     let mut found = Vec::new();
     for candidate in parse_candidate(class, design) {
-      for utility in design.utilities.get(candidate.root()) {
+      let root = match &candidate.base {
+        crate::tailwind::candidate::Base::Functional { root, .. }
+        | crate::tailwind::candidate::Base::Static { root } => root.as_str(),
+        crate::tailwind::candidate::Base::Arbitrary { .. } => "",
+      };
+      for utility in design.utilities.get(root) {
         if utility.kind != candidate_kind(&candidate) {
           continue;
         }

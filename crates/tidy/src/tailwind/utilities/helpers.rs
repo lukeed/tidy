@@ -83,11 +83,6 @@ impl Functional {
     self
   }
 
-  pub(crate) fn fractions(mut self) -> Functional {
-    self.supports_fractions = true;
-    self
-  }
-
   pub(crate) fn default_value(mut self, value: DefaultValue) -> Functional {
     self.default_value = value;
     self

@@ -390,11 +390,4 @@ impl Candidate {
       Base::Static { .. } => None,
     }
   }
-
-  pub(crate) fn root(&self) -> &str {
-    match &self.base {
-      Base::Functional { root, .. } | Base::Static { root } => root,
-      Base::Arbitrary { .. } => "",
-    }
-  }
 }

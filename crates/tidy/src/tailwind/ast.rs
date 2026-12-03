@@ -137,23 +137,15 @@ pub(crate) enum Walk {
   /// Don't visit the node's children.
   Skip,
   Stop,
-  /// Put these nodes in the node's place, and don't visit them.
-  Replace(Vec<Node>),
 }
 
 /// Visits every node depth first. Returns false if the walk was stopped.
-pub(crate) fn walk(nodes: &mut Vec<Node>, visit: &mut impl FnMut(&mut Node) -> Walk) -> bool {
+pub(crate) fn walk(nodes: &mut [Node], visit: &mut impl FnMut(&mut Node) -> Walk) -> bool {
   let mut at = 0;
   while at < nodes.len() {
     match visit(&mut nodes[at]) {
       Walk::Stop => return false,
       Walk::Skip => {}
-      Walk::Replace(replacement) => {
-        let count = replacement.len();
-        nodes.splice(at..at + 1, replacement);
-        at += count;
-        continue;
-      }
       Walk::Continue => {
         let children = match &mut nodes[at] {
           Node::Rule(rule) => Some(&mut rule.nodes),

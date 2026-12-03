@@ -1,7 +1,7 @@
 //! Builds a design system from a style sheet, as Tailwind's `parseCss` does: it follows `@import`, and reads `@theme`,
 //! `@utility`, `@custom-variant` and the options of `@import "tailwindcss"`.
 
-use super::ast::{Context, Node, Rule, RuleKind, rule, style_rule};
+use super::ast::{Context, Node, Rule, RuleKind, style_rule};
 use super::css_parser;
 use super::design::Design;
 use super::theme::{Theme, options, unescape};
