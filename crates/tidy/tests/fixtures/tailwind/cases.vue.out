@@ -1,0 +1,14 @@
+<template>
+  <div class="m-2 flex p-4">
+    <span class="m-2 p-4">a</span>
+    <!-- prettier-ignore -->
+    <span class="p-4 m-2">b</span>
+    <Comp class="m-2 flex p-4" />
+  </div>
+</template>
+
+<style>
+.a {
+  @apply m-2 flex p-4;
+}
+</style>

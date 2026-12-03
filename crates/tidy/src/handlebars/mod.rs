@@ -16,6 +16,8 @@ mod ast;
 mod lexer;
 mod parser;
 mod printer;
+#[cfg(feature = "tailwind")]
+mod tailwind;
 mod tempura;
 mod text;
 mod tokenizer;
@@ -281,6 +283,10 @@ impl Formatter {
       self.output.clear();
       self.output.push_str(&text);
       return Ok(());
+    }
+    #[cfg(feature = "tailwind")]
+    if let Some(sort) = &options.tailwind {
+      tailwind::sort_classes(&mut self.scratch.tree, content.as_bytes(), sort);
     }
     self.bump.reset();
     let mut docs = Docs::reuse(&self.bump, &mut self.docs);

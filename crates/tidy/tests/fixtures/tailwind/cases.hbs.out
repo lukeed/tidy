@@ -1,0 +1,10 @@
+<div class="m-2 flex p-4">a</div>
+<div
+  class="m-2 p-4 {{if active 'bg-white text-red-500'}} flex underline"
+>b</div>
+<div class="m-2 p-4">c</div>
+<div class="{{concat 'm-2 p-4' extra}}">d</div>
+<div class="{{if a 'm-2 p-4' 'flex underline'}}">e</div>
+<div class="p-4 m-2{{x}}flex underline">f</div>
+<div id="p-4 m-2" class="m-2 p-4">g</div>
+{{#if x}}<span class="p-1 text-sm font-bold">h</span>{{/if}}

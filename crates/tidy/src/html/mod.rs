@@ -22,6 +22,8 @@ mod parser;
 mod preprocess;
 mod print;
 mod tag;
+#[cfg(feature = "tailwind")]
+mod tailwind;
 mod utilities;
 
 use crate::{Error, Whitespace};
@@ -174,6 +176,14 @@ impl Formatter {
     };
     #[cfg(feature = "js")]
     let text = match with_sorted_scripts(&text, options) {
+      Some(sorted) => sorted.into(),
+      None => text,
+    };
+    #[cfg(feature = "tailwind")]
+    let text = match (options.tailwind.as_ref())
+      .filter(|_| matches!(options.parser, Parser::Html | Parser::Vue | Parser::Lwc))
+      .and_then(|sort| tailwind::with_sorted_classes(&text, options.parser, sort, &options.ignore))
+    {
       Some(sorted) => sorted.into(),
       None => text,
     };

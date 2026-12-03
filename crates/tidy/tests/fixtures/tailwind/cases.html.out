@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+  <body class="m-2 flex p-4">
+    <div class="m-2 flex p-4">a</div>
+    <div class="m-2 flex p-4">b</div>
+    <!-- prettier-ignore -->
+    <div class="p-4 m-2 flex"><span class="p-4 m-2">c</span></div>
+    <!-- prettier-ignore-attribute -->
+    <div class="p-4 m-2 flex"><span class="m-2 p-4">d</span></div>
+    <!-- prettier-ignore-attribute id -->
+    <div id="x" class="m-2 flex p-4">e</div>
+    <div class="card m-2 flex p-4 ...">f</div>
+    <svg class="m-2 p-4"><rect class="m-2 p-4" /></svg>
+  </body>
+</html>

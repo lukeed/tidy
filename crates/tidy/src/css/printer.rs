@@ -104,6 +104,9 @@ pub(crate) struct Printer<'a, 'o> {
   pub(crate) scratch: Vec<u8>,
   /// Set if Prettier would throw on this style sheet.
   pub(crate) failure: Option<SyntaxError>,
+  /// Sorts the classes after `@apply`, as prettier-plugin-tailwindcss does.
+  #[cfg(feature = "tailwind")]
+  pub(crate) tailwind: Option<crate::tailwind::Sort>,
   pub(crate) sink: Sink<'o>,
   pub(crate) memo: &'o mut Memo,
   /// True while the current declaration's output depends only on its text and on what `memo_context` covers.
@@ -247,6 +250,26 @@ impl<'a> Printer<'a, '_> {
   #[cold]
   pub(crate) fn fail(&mut self, error: SyntaxError) {
     self.failure.get_or_insert(error);
+  }
+
+  /// The params of an at-rule as written. prettier-plugin-tailwindcss sorts the classes after `@apply`, and makes
+  /// Prettier read the params of `@plugin`, `@config` and `@source` like those of `@import`.
+  fn print_params(&mut self, node: &CssNode<'a>, params: &[u8]) {
+    #[cfg(feature = "tailwind")]
+    if let Some(sort) = &self.tailwind {
+      if matches!(node.name, b"plugin" | b"config" | b"source") {
+        let adjusted = adjust_strings(params, self.single_quote).into_owned();
+        return self.sink.text(&adjusted);
+      }
+      let sorted = (node.name == b"apply" && !node.has_block)
+        .then(|| std::str::from_utf8(params).ok().and_then(|it| sort.sorted_apply_params(it)))
+        .flatten();
+      if let Some(sorted) = sorted {
+        return self.sink.text(sorted.as_bytes());
+      }
+    }
+    let _ = node;
+    self.sink.text(params);
   }
 
   pub(crate) fn print_root(&mut self, tree: &Tree, parsed: &mut Parsed) {
@@ -887,7 +910,7 @@ impl<'a> Printer<'a, '_> {
       }
       match &node.params {
         Params::None => {}
-        Params::Text(params) | Params::Unknown(params) => self.sink.text(params),
+        Params::Text(params) | Params::Unknown(params) => self.print_params(node, params),
         Params::Media(list) => self.print_media(list, true),
         Params::Value(value) => self.print_value(statement, *value, None),
       }

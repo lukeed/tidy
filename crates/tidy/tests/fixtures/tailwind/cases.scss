@@ -1,0 +1,6 @@
+.a {
+  @apply p-4 m-2 flex;
+  &:hover {
+    @apply underline font-bold #{!important};
+  }
+}

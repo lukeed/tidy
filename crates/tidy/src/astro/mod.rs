@@ -8,6 +8,8 @@ mod fence;
 mod format;
 mod map;
 mod scan;
+#[cfg(feature = "tailwind")]
+mod tailwind;
 mod tree;
 mod whitespace;
 

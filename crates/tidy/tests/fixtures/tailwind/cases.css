@@ -1,0 +1,14 @@
+.a {
+  @apply p-4 m-2 flex;
+}
+.b {
+  @apply p-4 m-2 flex !important;
+}
+.c {
+  @apply   p-4    m-2   ;
+}
+.d {
+  @apply p-4 m-2 /* a comment */ flex;
+}
+@plugin '@tailwindcss/typography';
+@source '../node_modules';

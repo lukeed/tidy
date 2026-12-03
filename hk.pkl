@@ -6,6 +6,7 @@ exclude = List(
   "crates/tidy/tests/*.json",
   "crates/tidy/src/tailwind/css",
   "tests/oracle/markdown/divergences",
+  "tests/oracle/tailwind-markup",
   "www/samples/routes.input.ts",
 )
 

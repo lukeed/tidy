@@ -341,6 +341,8 @@ fn parse_and_print<'o>(
     index_in_comma_group: 0,
     scratch: Vec::new(),
     failure: None,
+    #[cfg(feature = "tailwind")]
+    tailwind: options.tailwind.clone(),
     sink,
     memo,
     is_memoizable: false,

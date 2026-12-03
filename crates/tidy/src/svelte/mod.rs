@@ -14,6 +14,8 @@ mod js;
 mod parser;
 mod pattern;
 mod print;
+#[cfg(feature = "tailwind")]
+mod tailwind;
 mod writer;
 
 use crate::embed::Embed;
@@ -170,6 +172,12 @@ impl Formatter {
     let mut js = js::FromParser::new(text);
     let tree = parser::parse(text.as_bytes(), &mut js).map_err(in_file)?;
     drop(js);
+    #[cfg(feature = "tailwind")]
+    let mut tree = tree;
+    #[cfg(feature = "tailwind")]
+    let sorted = options.tailwind.as_ref().and_then(|sort| tailwind::sort(&mut tree, text, sort));
+    #[cfg(feature = "tailwind")]
+    let text = sorted.as_deref().unwrap_or(text);
     let scripts = options.scripts();
     let host = FormatOptions {
       filepath: Some(b".svelte".as_slice().into()),

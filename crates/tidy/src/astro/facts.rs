@@ -381,11 +381,21 @@ impl<'a> Walker<'_, '_, 'a> {
         continue;
       };
       let name = self.tree.attribute_name(attribute);
+      let written = value;
+      #[cfg(feature = "tailwind")]
+      let sorted = (self.options.tailwind.as_ref())
+        .and_then(|sort| super::tailwind::sorted_static(sort, name, value));
+      #[cfg(not(feature = "tailwind"))]
+      let sorted: Option<String> = None;
+      let value = sorted.as_deref().unwrap_or(value);
       if name == "class" {
         let names = class_names(value);
-        if names != value {
+        if names != written {
           self.strings.insert(literal.span.start, format!("\"{}\"", names.replace('"', "&quot;")));
         }
+      } else if value != written {
+        let quote = self.tree.text(literal.span.start, literal.span.start + 1);
+        self.strings.insert(literal.span.start, format!("{quote}{value}{quote}"));
       }
       if !formats || is_blank(value) {
         continue;

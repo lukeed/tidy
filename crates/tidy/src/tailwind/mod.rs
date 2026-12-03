@@ -6,10 +6,12 @@ mod ast;
 mod candidate;
 mod css_parser;
 mod design;
+pub(crate) mod expression;
 mod functions;
 mod infer;
 #[cfg(feature = "config")]
 mod load;
+pub(crate) mod matcher;
 mod order;
 mod stylesheet;
 mod theme;
@@ -112,7 +114,17 @@ impl Names {
 
   /// The plugin's `hasMatch`
   pub fn has(&self, name: &str) -> bool {
-    self.names.iter().any(|it| it == name) || self.patterns.iter().any(|it| it.find(name).is_some())
+    self.names.iter().any(|it| it == name) || self.matches_pattern(name)
+  }
+
+  /// The entries that aren't patterns.
+  pub(crate) fn plain(&self) -> &[String] {
+    &self.names
+  }
+
+  /// True if one of the patterns matches `name`.
+  pub(crate) fn matches_pattern(&self, name: &str) -> bool {
+    self.patterns.iter().any(|it| it.find(name).is_some())
   }
 }
 

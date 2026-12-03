@@ -144,7 +144,17 @@ impl Formatter {
     if let Some(fences) = &fences {
       self.output.push_str(&front_matter(text, fences, options, embed)?);
     }
-    let template = self.template(text, fences.as_ref().map_or(0, |it| it.body), options, embed)?;
+    let body = fences.as_ref().map_or(0, |it| it.body);
+    #[cfg(feature = "tailwind")]
+    let sorted = (options.tailwind.as_ref())
+      .filter(|sort| {
+        ["class:list", "className"].iter().any(|it| text.contains(it))
+          || !sort.attributes.is_empty()
+      })
+      .and_then(|sort| super::tailwind::with_sorted_expressions(text, body, sort, &options.ignore));
+    #[cfg(feature = "tailwind")]
+    let text = sorted.as_deref().unwrap_or(text);
+    let template = self.template(text, body, options, embed)?;
     if let Some(template) = template {
       if fences.is_some() {
         self.output.push_str("\n\n");

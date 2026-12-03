@@ -1,0 +1,16 @@
+<div class="m-2 flex p-4">a</div>
+<div class="m-2 p-4 {x} flex underline">b</div>
+<div class="  m-2 p-4">c</div>
+<div class="p-4 m-2{x}flex underline">d</div>
+<div class="m-2 p-4">e</div>
+<Comp class="m-2 flex p-4" />
+{#if a}
+  <span class="p-1 text-sm font-bold">f</span>
+{/if}
+<svelte:element this="div" class="m-2 p-4">g</svelte:element>
+
+<style>
+  .a {
+    @apply m-2 flex p-4;
+  }
+</style>
