@@ -93,6 +93,7 @@ export function language(name: string) {
     vue: "Vue",
     astro: "Astro",
     sass: "Sass",
+    svelte: "Svelte",
     pages: "HTML pages",
     all: "all corpora",
     "all-but-xml": "all corpora but XML",

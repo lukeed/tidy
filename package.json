@@ -6,6 +6,7 @@
     "@biomejs/biome": "2.6.4",
     "@lukeed/html": "1.0.2",
     "@prettier/plugin-xml": "3.4.2",
+    "@rsvelte/cli": "0.7.6",
     "json-test-suite": "1.0.0",
     "oxfmt": "0.81.0",
     "prettier": "3.9.9",

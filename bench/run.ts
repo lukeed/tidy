@@ -29,10 +29,12 @@
 //   only fixes whitespace, and keeps line breaks where they are;
 // - for Sass, which Prettier doesn't format: sass-formatter, which prettier-plugin-astro formats Sass with, and
 //   malva, dprint's;
+// - for Svelte: Prettier with prettier-plugin-svelte, bun fmt, oxfmt (with `svelte: true`), markup_fmt, and rsvelte,
+//   a Svelte toolchain in Rust on oxc;
 // - a naive formatter on @lukeed/html, as a floor for HTML in JavaScript.
 //
-// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, and C# and Sass, which
-// neither formats, and "all-but-xml" also leaves out XML, which bun fmt doesn't format. Prettier skips the TOML files
+// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, C# and Sass, which
+// neither formats, and Svelte, whose embedded code is always formatted, and "all-but-xml" also leaves out XML, which bun fmt doesn't format. Prettier skips the TOML files
 // in both, and there is no Prettier row for TOML.
 //
 // Each corpus's results go to bench/results/format/<corpus>.md.
@@ -138,6 +140,12 @@ let sources: Record<
   }[]
 > = {
   html: ["vite", "storybook"].map((repo) => ({ repo, extensions: ["html"] })),
+  svelte: ["bits-ui", "skeleton", "layerchart", "shadcn-svelte"].map(
+    (repo) => ({
+      repo,
+      extensions: ["svelte"],
+    }),
+  ),
   astro: ["astro", "starlight"].map((repo) => ({
     repo,
     extensions: ["astro"],
@@ -306,6 +314,7 @@ let parsers: Record<string, Record<string, unknown>> = {
   ".html": { parser: "html" },
   ".vue": { parser: "vue" },
   ".astro": { parser: "astro", plugins: ["prettier-plugin-astro"] },
+  ".svelte": { parser: "svelte", plugins: ["prettier-plugin-svelte"] },
   ".hbs": { parser: "glimmer" },
   ".css": { parser: "css" },
   ".scss": { parser: "scss" },
@@ -358,7 +367,11 @@ for (let file of readdirSync(graphql)) {
   cpSync(join(graphql, file), join(corpus, "graphql", file));
 }
 let corpora = Object.keys(sources).filter(
-  (name) => name !== "astro" && name !== "csharp" && name !== "sass",
+  (name) =>
+    name !== "astro" &&
+    name !== "csharp" &&
+    name !== "sass" &&
+    name !== "svelte",
 );
 for (let name of [...corpora, "pages", "graphql"]) {
   cpSync(join(corpus, name), join(corpus, "all", name), { recursive: true });
@@ -394,6 +407,7 @@ await Bun.write(
     printWidth: 80,
     embeddedLanguageFormatting: "off",
     astro: true,
+    svelte: true,
   }),
 );
 let oxfmtEmbedded = join(corpus, "oxfmtrc-embedded.json");
@@ -403,16 +417,21 @@ await Bun.write(
     printWidth: 80,
     embeddedLanguageFormatting: "auto",
     astro: true,
+    svelte: true,
   }),
 );
 let plugins =
   "--plugin @prettier/plugin-xml --plugin prettier-plugin-sh --plugin prettier-plugin-ini";
 /**
- * Prettier's plugins for the corpus in `dir`: the Astro corpus's only loads
- * prettier-plugin-astro.
+ * Prettier's plugins for the corpus in `dir`: the Astro and Svelte corpora only
+ * load their own plugin.
  */
 let pluginsFor = (dir: string) =>
-  dir.endsWith("/astro") ? "--plugin prettier-plugin-astro" : plugins;
+  dir.endsWith("/astro")
+    ? "--plugin prettier-plugin-astro"
+    : dir.endsWith("/svelte")
+      ? "--plugin prettier-plugin-svelte"
+      : plugins;
 let commands = (dir: string): Record<string, string> => ({
   tidy: `${target}/release/tidy check ${dir} --no-config --no-embedded`,
   "tidy (1 thread)": `${target}/release/tidy check ${dir} --no-config --no-embedded --threads 1`,
@@ -439,6 +458,16 @@ let embedding = (dir: string): Record<string, string> => ({
   bun: `bun fmt --cwd=${dir} --check --no-editorconfig --no-script --no-config`,
   oxfmt: `${root}/node_modules/.bin/oxfmt --check -c ${oxfmtEmbedded} --disable-nested-config ${dir}`,
   prettier: `${prettier} --check ${dir} --no-config --log-level silent ${pluginsFor(dir)}`,
+});
+
+/**
+ * The commands for Svelte, whose embedded code every tool formats but dprint:
+ * the plugin can't print a component's scripts and style sheets as written.
+ */
+let svelteCommands = (dir: string): Record<string, string> => ({
+  ...embedding(dir),
+  dprint: commands(dir).dprint,
+  rsvelte: `${root}/node_modules/.bin/rsvelte format --check -c ${oxfmtEmbedded} --disable-nested-config ${dir}`,
 });
 
 /** The corpora with code of other languages in their files. */
@@ -469,7 +498,8 @@ let versions: Record<string, string> = {
   csharpier: `CSharpier ${await version(["csharpier", "--version"])}`,
   "dotnet format": `dotnet format ${await version(["dotnet", "format", "--version"])}`,
   "sass-formatter": `sass-formatter ${(await import("sass-formatter/package.json")).version}`,
-  prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}, prettier-plugin-astro ${(await import("prettier-plugin-astro/package.json")).version}`,
+  rsvelte: `rsvelte ${await version([join(root, "node_modules/.bin/rsvelte"), "--version"])}`,
+  prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}, prettier-plugin-astro ${(await import("prettier-plugin-astro/package.json")).version}, prettier-plugin-svelte ${(await import("prettier-plugin-svelte/package.json")).version}`,
 };
 
 /** The corpora that each tool formats; the others leave them out. */
@@ -478,6 +508,7 @@ let sheets = ["css", "scss", "less"];
 let formats: Record<string, string[]> = {
   bun: [
     ...markup,
+    "svelte",
     "handlebars",
     ...sheets,
     "json",
@@ -489,6 +520,7 @@ let formats: Record<string, string[]> = {
   ],
   dprint: [
     ...markup,
+    "svelte",
     "astro",
     ...sheets,
     "sass",
@@ -505,6 +537,7 @@ let formats: Record<string, string[]> = {
   yamlfmt: ["yaml"],
   oxfmt: [
     ...markup,
+    "svelte",
     "astro",
     "handlebars",
     ...sheets,
@@ -525,6 +558,7 @@ let formats: Record<string, string[]> = {
   lightningcss: ["css"],
   naive: markup,
   "sass-formatter": ["sass"],
+  rsvelte: ["svelte"],
 };
 
 async function time(
@@ -551,6 +585,7 @@ let names = [
   "html",
   "vue",
   "astro",
+  "svelte",
   "pages",
   "handlebars",
   "css",
@@ -582,7 +617,9 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
         : await time(["prettier"], all, Math.min(runs, 3));
     return { ...(await time(fast, all, runs)), ...slow };
   };
-  let means = await measure(commands(dir));
+  let means = await measure(
+    name === "svelte" ? svelteCommands(dir) : commands(dir),
+  );
   let embedded = embeds.includes(name)
     ? await measure(embedding(dir))
     : undefined;
@@ -610,6 +647,9 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
     ? `, or ${Math.min(runs, 3)} for Prettier`
     : "";
   let summary = `${files} files, ${megabytes(bytes)}. Each tool checks every file. A time is the mean of ${runs} runs in each order${prettierRuns}.`;
+  if (name === "svelte")
+    summary +=
+      " Every tool formats the scripts and style sheets too, as the plugin can't print a component without them, but dprint, which formats only the markup.";
   if (embedded)
     summary +=
       " With embedded code formatted, only tidy, bun fmt, oxfmt and Prettier run, as the other tools can't format it.";
