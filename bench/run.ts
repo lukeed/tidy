@@ -6,7 +6,9 @@
 // Dockerfile corpus the ones that prettier-plugin-sh parses, and the INI corpus the ones that prettier-plugin-ini
 // parses, with the hidden files that hold INI, such as `.editorconfig`. The GraphQL corpus is target/corpus/graphql,
 // which `mise run corpus:graphql` builds: GitLab's queries and five public schemas. The Astro corpus only has the files
-// that Prettier parses with prettier-plugin-astro.
+// that Prettier parses with prettier-plugin-astro. Prettier has no Sass, so the Sass corpus has the files that Dart
+// Sass reads, where an undefined variable or a missing import, which a partial gets from elsewhere, doesn't count
+// against a file.
 //
 // The incumbents, where they format a language:
 // - Prettier 3.9.9, with @prettier/plugin-xml for XML and prettier-plugin-astro for Astro;
@@ -25,11 +27,13 @@
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
 // - for C#, which Prettier doesn't format: CSharpier 1.4.2, tidy's reference, and `dotnet format whitespace`, which
 //   only fixes whitespace, and keeps line breaks where they are;
+// - for Sass, which Prettier doesn't format: sass-formatter, which prettier-plugin-astro formats Sass with, and
+//   malva, dprint's;
 // - a naive formatter on @lukeed/html, as a floor for HTML in JavaScript.
 //
-// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, and C#, and "all-but-xml"
-// also leaves out XML, which bun fmt doesn't format. Prettier skips the TOML files in both, and there is no Prettier
-// row for TOML.
+// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, and C# and Sass, which
+// neither formats, and "all-but-xml" also leaves out XML, which bun fmt doesn't format. Prettier skips the TOML files
+// in both, and there is no Prettier row for TOML.
 //
 // Each corpus's results go to bench/results/format/<corpus>.md.
 //
@@ -39,6 +43,7 @@ import { cpSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import * as prettierApi from "prettier";
+import * as dartSass from "sass";
 import { format as tidyFormat } from "../crates/tidy_napi/index.js";
 import { timings } from "./hyperfine";
 import { crates, language, record, version } from "./results";
@@ -153,6 +158,9 @@ let sources: Record<
   less: ["bootstrap3", "antd4", "pwa", "vite", "taskr", "freshie"].map(
     (repo) => ({ repo, extensions: ["less"] }),
   ),
+  sass: ["bulma", "quasar", "furo", "sass-fairy", "han.css", "pwa"].map(
+    (repo) => ({ repo, extensions: ["sass"] }),
+  ),
   xml: [
     { repo: "maven", extensions: ["xml"] },
     { repo: "lucide", extensions: ["svg"] },
@@ -231,8 +239,33 @@ let sources: Record<
   ].map((repo) => ({ repo, extensions: ["cs"], names: csharp })),
 };
 
+/**
+ * Whether Dart Sass reads `source` as Sass. Its imports load as empty, and an
+ * error that isn't about the syntax, such as an undefined variable, still
+ * counts as read.
+ */
+function readsAsSass(source: string): boolean {
+  let empty = {
+    canonicalize: (url: string) => new URL(`empty:${url}`),
+    load: () => ({ contents: "", syntax: "indented" as const }),
+  };
+  try {
+    dartSass.compileString(source, {
+      syntax: "indented",
+      importers: [empty],
+      logger: dartSass.Logger.silent,
+    });
+    return true;
+  } catch (error) {
+    return !/expected|indent|mixed|unexpected|not allowed|isn't allowed|aren't allowed|unmatched|unterminated/i.test(
+      String(error),
+    );
+  }
+}
+
 /** Whether the reference formatter of the file's language parses it. */
 async function parses(file: string, source: string, path: string) {
+  if (file.endsWith(".sass")) return readsAsSass(source);
   // prettier-plugin-sh's Dockerfile parser ends the process on a syntax error, so it runs on its own.
   if (dockerfile(file.split("/").pop()!)) {
     let prettier = join(root, "node_modules/.bin/prettier");
@@ -325,7 +358,7 @@ for (let file of readdirSync(graphql)) {
   cpSync(join(graphql, file), join(corpus, "graphql", file));
 }
 let corpora = Object.keys(sources).filter(
-  (name) => name !== "astro" && name !== "csharp",
+  (name) => name !== "astro" && name !== "csharp" && name !== "sass",
 );
 for (let name of [...corpora, "pages", "graphql"]) {
   cpSync(join(corpus, name), join(corpus, "all", name), { recursive: true });
@@ -396,6 +429,7 @@ let commands = (dir: string): Record<string, string> => ({
   prettier: `${prettier} --check ${dir} ${off} --log-level silent ${pluginsFor(dir)}`,
   csharpier: `csharpier check ${dir}`,
   "dotnet format": `dotnet format whitespace ${dir} --folder --verify-no-changes`,
+  "sass-formatter": `find ${dir} -name '*.sass' -print0 | xargs -0 node ${root}/node_modules/sass-formatter/dist/cli.js --check`,
 });
 
 /** The commands of the tools that can also format embedded code, formatting it. */
@@ -434,6 +468,7 @@ let versions: Record<string, string> = {
   yamlfmt: `yamlfmt ${await version([yamlfmt, "-version"])}`,
   csharpier: `CSharpier ${await version(["csharpier", "--version"])}`,
   "dotnet format": `dotnet format ${await version(["dotnet", "format", "--version"])}`,
+  "sass-formatter": `sass-formatter ${(await import("sass-formatter/package.json")).version}`,
   prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}, prettier-plugin-astro ${(await import("prettier-plugin-astro/package.json")).version}`,
 };
 
@@ -456,6 +491,7 @@ let formats: Record<string, string[]> = {
     ...markup,
     "astro",
     ...sheets,
+    "sass",
     "json",
     "yaml",
     "toml",
@@ -488,6 +524,7 @@ let formats: Record<string, string[]> = {
   oxc: sheets,
   lightningcss: ["css"],
   naive: markup,
+  "sass-formatter": ["sass"],
 };
 
 async function time(
@@ -519,6 +556,7 @@ let names = [
   "css",
   "scss",
   "less",
+  "sass",
   "json",
   "yaml",
   "toml",
@@ -539,7 +577,7 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
         tool !== "prettier" && (!formats[tool] || formats[tool].includes(name)),
     );
     let slow =
-      name === "toml" || name === "csharp"
+      name === "toml" || name === "csharp" || name === "sass"
         ? {}
         : await time(["prettier"], all, Math.min(runs, 3));
     return { ...(await time(fast, all, runs)), ...slow };

@@ -92,6 +92,7 @@ export function language(name: string) {
     csharp: "C#",
     vue: "Vue",
     astro: "Astro",
+    sass: "Sass",
     pages: "HTML pages",
     all: "all corpora",
     "all-but-xml": "all corpora but XML",

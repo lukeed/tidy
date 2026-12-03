@@ -17,6 +17,7 @@
         "prettier-plugin-svelte": "4.1.1",
         "sass": "1.108.2",
         "sass-1.83": "npm:sass@1.83.4",
+        "sass-formatter": "0.8.0",
         "tempura": "1.0.1",
         "tombi": "1.9.8",
         "yaml": "2.9.0",

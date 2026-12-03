@@ -45,9 +45,10 @@ fn main() {
       Some("toml") => dprint_plugin_toml::format_text(&path, &text, &toml)
         .ok()
         .map(|output| output.unwrap_or_else(|| text.clone())),
-      Some(extension @ ("css" | "scss" | "less")) => {
+      Some(extension @ ("css" | "scss" | "sass" | "less")) => {
         let syntax = match extension {
           "scss" => malva::Syntax::Scss,
+          "sass" => malva::Syntax::Sass,
           "less" => malva::Syntax::Less,
           _ => malva::Syntax::Css,
         };
