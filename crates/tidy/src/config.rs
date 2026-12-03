@@ -283,10 +283,6 @@ impl Config {
     self.css.css(&mut options.sass);
     self.sass.shared.css(&mut options.sass);
     set(&mut options.sass.sass, self.sass.dialect);
-    set(&mut options.html.sass, self.sass.dialect);
-    set(&mut options.vue.sass, self.sass.dialect);
-    #[cfg(feature = "astro")]
-    set(&mut options.astro.sass, self.sass.dialect);
     self.json.shared.json(&mut options.json);
     set(&mut options.json.quote_props, self.json.quote_props);
     set(&mut options.json.object_wrap, self.json.object_wrap);

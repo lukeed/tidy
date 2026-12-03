@@ -154,3 +154,14 @@ fn keeps_whitespace_in_svg_text_under_xml_space_preserve() {
     assert_eq!(html(input), expected, "{input}");
   }
 }
+
+#[test]
+fn formats_styles_with_the_style_sheet_options() {
+  let mut options = tidy::Options::default();
+  options.share(&tidy::Shared { single_quote: Some(true), ..Default::default() });
+  let text = "<style>\na { b: \"c\" }\n</style>\n";
+  assert_eq!(
+    tidy::format(text, tidy::Language::Html, &options, None, &mut Verbatim).unwrap(),
+    "<style>\n  a {\n    b: 'c';\n  }\n</style>\n"
+  );
+}

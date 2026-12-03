@@ -516,13 +516,14 @@ impl<'a> Walker<'_, '_, 'a> {
     if let Some(text) = self.embed.format(self.request(&code, parser)) {
       return Ok(Content::Text(text));
     }
+    let base =
+      if dialect == crate::css::Dialect::Sass { &self.options.sass } else { &self.options.css };
     let options = crate::css::Options {
       dialect,
       width: self.options.width,
       tab_width: self.options.tab_width,
       tabs: self.options.tabs,
-      sass: self.options.sass,
-      ..crate::css::Options::default()
+      ..base.clone()
     };
     crate::css::document(&code, &options, false, false, &mut *self.embed)
       .map(Content::Sheet)

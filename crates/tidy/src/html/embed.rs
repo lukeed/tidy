@@ -243,13 +243,14 @@ fn style_sheet(
     "sass" => crate::css::Dialect::Sass,
     _ => return None,
   };
+  let base =
+    if dialect == crate::css::Dialect::Sass { printer.options.sass } else { printer.options.css };
   let options = crate::css::Options {
     dialect,
     width: printer.options.width,
     tab_width: printer.options.tab_width,
     tabs: printer.options.tabs,
-    sass: printer.options.sass,
-    ..crate::css::Options::default()
+    ..base.clone()
   };
   crate::css::document(code, &options, is_style_attribute, true, printer.embed).ok()
 }

@@ -485,6 +485,8 @@ impl Formatter {
         let options = html::Options {
           filepath,
           parser,
+          css: options.css.clone(),
+          sass: options.sass.clone(),
           #[cfg(feature = "js")]
           js: options.js.clone(),
           ..base.clone()
@@ -526,7 +528,12 @@ impl Formatter {
       }
       #[cfg(feature = "astro")]
       Language::Astro => {
-        let options = astro::Options { js: options.js.clone(), ..options.astro.clone() };
+        let options = astro::Options {
+          css: options.css.clone(),
+          sass: options.sass.clone(),
+          js: options.js.clone(),
+          ..options.astro.clone()
+        };
         self.astro.format(text, &options, embed)
       }
       Language::Xml => {
