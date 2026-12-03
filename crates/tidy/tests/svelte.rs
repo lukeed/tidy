@@ -1,0 +1,163 @@
+//! Svelte components, each with what Prettier 3.9.9 and prettier-plugin-svelte 4.1.1 print for it: bun's
+//! `test/cli/format/svelte/cases.json`. Where the plugin's output is another component, `output` is what bun prints
+//! instead. A case without `output` is one that the plugin rejects.
+
+#![cfg(feature = "svelte")]
+
+use serde_json::Value;
+use tidy::embed::Verbatim;
+use tidy::svelte::{Options, Part, format};
+use tidy::{Eol, Whitespace};
+
+fn sort_order(value: &str) -> Option<[Part; 4]> {
+  let part = |name: &str| match name {
+    "options" => Part::Options,
+    "scripts" => Part::Scripts,
+    "markup" => Part::Markup,
+    _ => Part::Styles,
+  };
+  let parts: Vec<Part> = value.split('-').map(part).collect();
+  <[Part; 4]>::try_from(parts).ok()
+}
+
+fn options_of(options: &Value) -> Options {
+  let flag = |name: &str| options.get(name).and_then(Value::as_bool);
+  let text = |name: &str| options.get(name).and_then(Value::as_str);
+  let number = |name: &str| options.get(name).and_then(Value::as_u64).map(|it| it as usize);
+  let defaults = Options::default();
+  let js = tidy::js::Options {
+    semi: flag("semi").unwrap_or(true),
+    jsdoc: false,
+    ..tidy::js::Options::default()
+  };
+  Options {
+    width: number("printWidth").unwrap_or(defaults.width),
+    tab_width: number("tabWidth").unwrap_or(defaults.tab_width),
+    tabs: flag("useTabs").unwrap_or_default(),
+    eol: match text("endOfLine") {
+      Some("crlf") => Eol::Crlf,
+      Some("cr") => Eol::Cr,
+      _ => Eol::Lf,
+    },
+    single_quote: flag("singleQuote").unwrap_or_default(),
+    whitespace: match text("htmlWhitespaceSensitivity") {
+      Some("strict") => Whitespace::Strict,
+      Some("ignore") => Whitespace::Ignore,
+      _ => Whitespace::Auto,
+    },
+    bracket_same_line: flag("bracketSameLine").unwrap_or_default(),
+    single_attribute_per_line: flag("singleAttributePerLine").unwrap_or_default(),
+    sort_order: text("svelteSortOrder").map_or(defaults.sort_order, sort_order),
+    allow_shorthand: flag("svelteAllowShorthand").unwrap_or(true),
+    indent_blocks: flag("svelteIndentScriptAndStyle").unwrap_or(true),
+    js,
+    ..defaults
+  }
+}
+
+/// The words of `text`.
+fn words(text: &str) -> Vec<&str> {
+  text.split_whitespace().collect()
+}
+
+#[test]
+fn prints_what_the_plugin_prints() {
+  let cases: Vec<Value> = serde_json::from_str(include_str!("svelte.json")).unwrap();
+  let mut failures = Vec::new();
+  for case in &cases {
+    let name = case["name"].as_str().unwrap();
+    let input = case["input"].as_str().unwrap();
+    let options = options_of(&case.get("options").cloned().unwrap_or_default());
+    let printed = format(input, &options, &mut Verbatim);
+    let Some(expected) = case.get("output").and_then(Value::as_str) else {
+      if let Ok(printed) = printed {
+        failures.push(format!("{name}: the plugin rejects it, tidy prints\n{printed}"));
+      }
+      continue;
+    };
+    let printed = printed.unwrap_or_else(|error| format!("!error {error:?}"));
+    // The plugin prints some components so that the next run changes their white space. tidy prints the next run's
+    // output right away.
+    let expected = match case.get("unstable").is_some() {
+      true => {
+        let again = format(expected, &options, &mut Verbatim).unwrap_or_default();
+        if words(&again) != words(expected) {
+          failures.push(format!("{name}: the output of the plugin formats to\n{again}"));
+        }
+        again
+      }
+      false => expected.to_owned(),
+    };
+    if printed != expected {
+      failures.push(format!("{name}\n  expected {expected:?}\n  printed  {printed:?}"));
+    }
+  }
+  assert!(failures.is_empty(), "{} cases:\n{}", failures.len(), failures.join("\n"));
+}
+
+#[test]
+fn formats_its_output_the_same() {
+  let cases: Vec<Value> = serde_json::from_str(include_str!("svelte.json")).unwrap();
+  let mut failures = Vec::new();
+  for case in &cases {
+    let name = case["name"].as_str().unwrap();
+    let options = options_of(&case.get("options").cloned().unwrap_or_default());
+    let Ok(once) = format(case["input"].as_str().unwrap(), &options, &mut Verbatim) else {
+      continue;
+    };
+    let twice = format(&once, &options, &mut Verbatim).unwrap_or_else(|error| format!("{error:?}"));
+    if twice != once {
+      failures.push(format!("{name}\n  once  {once:?}\n  twice {twice:?}"));
+    }
+  }
+  assert!(failures.is_empty(), "{} cases:\n{}", failures.len(), failures.join("\n"));
+}
+
+#[test]
+fn knows_svelte_files() {
+  assert_eq!(tidy::Language::file("src/App.svelte"), Some(tidy::Language::Svelte));
+  assert_eq!(tidy::Language::hint("svelte"), Some(tidy::Language::Svelte));
+}
+
+#[test]
+fn hands_scripts_and_style_sheets_to_the_hook() {
+  let mut asked = Vec::new();
+  let mut embed = |request: tidy::embed::Request<'_>| {
+    asked.push((request.lang.to_owned(), request.host, request.indent));
+    Some(format!("/* {} */", request.lang))
+  };
+  let text = "<script lang=\"ts\">let a</script>\n<p>{a}</p>\n<style>p{color:red}</style>\n";
+  let printed = format(text, &Options::default(), &mut embed).unwrap();
+  assert_eq!(
+    printed,
+    "<script lang=\"ts\">\n  /* ts */\n</script>\n\n<p>{a}</p>\n\n<style>\n  /* css */\n</style>\n"
+  );
+  assert_eq!(asked[..2], [("ts".into(), Some("svelte"), 1), ("css".into(), Some("svelte"), 1)]);
+}
+
+#[test]
+fn keeps_a_script_that_does_not_parse() {
+  let text = "<script>let = ;</script>\n";
+  assert_eq!(
+    format(text, &Options::default(), &mut Verbatim).unwrap(),
+    "<script>\nlet = ;\n</script>\n"
+  );
+}
+
+#[test]
+fn reports_errors_where_they_are() {
+  let error = format("<p>\r\n{#if a}\r\n{/each}\r\n", &Options::default(), &mut Verbatim);
+  let Err(tidy::Error::Syntax { at, .. }) = error else { panic!("{error:?}") };
+  assert_eq!(at, 16);
+}
+
+#[test]
+fn takes_another_ignore_directive() {
+  let options = Options { ignore: "tidy-ignore".into(), ..Options::default() };
+  let text =
+    "<!-- tidy-ignore -->\n<p   a=\"b\">c</p>\n<!-- prettier-ignore -->\n<p   a=\"b\">c</p>\n";
+  assert_eq!(
+    format(text, &options, &mut Verbatim).unwrap(),
+    "<!-- tidy-ignore -->\n<p   a=\"b\">c</p>\n<!-- prettier-ignore -->\n<p a=\"b\">c</p>\n"
+  );
+}
