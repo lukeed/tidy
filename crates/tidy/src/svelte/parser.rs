@@ -1,4 +1,4 @@
-//! Svelte's `compiler/phases/1-parse`, 5.57: `index.js`, `state/*.js`, `read/{expression,context,script,options}.js`,
+//! Svelte's `compiler/phases/1-parse`, 5.60: `index.js`, `state/*.js`, `read/{expression,context,script,options}.js`,
 //! `utils/bracket.js`. Loose mode isn't ported.
 //!
 //! Only a JavaScript parser can tell where an expression ends. That's what [`Js`] is for.
@@ -571,6 +571,11 @@ impl<'a> Parser<'a, '_> {
         if self.match_quote(&mut i, char)? {
           floors.push(open.len());
         }
+        continue;
+      }
+      // The `>` of an arrow function's type doesn't close the type parameters: `T extends () => void`.
+      if char == b'>' && is_angle && floors.len() == 1 && text.get(i.wrapping_sub(2)) == Some(&b'=')
+      {
         continue;
       }
       let (is_open, is_close) = match floors.len() > 1 || !is_angle {
@@ -2006,6 +2011,21 @@ impl<'a> Parser<'a, '_> {
         }
         b"css" => {
           if !matches!(self.static_value(value), Ok(Some(b"injected"))) {
+            return fail(Message::InvalidOptionValue, at);
+          }
+        }
+        // A text, a string, or `null`.
+        b"customRenderer" => {
+          let is_fine = match value.parts() {
+            [only] => match self.tree[*only].kind {
+              Kind::ExpressionTag(it) => {
+                it.kind == ExpressionKind::StringLiteral || it.span.of(self.text) == b"null"
+              }
+              _ => true,
+            },
+            _ => false,
+          };
+          if !is_fine {
             return fail(Message::InvalidOptionValue, at);
           }
         }
