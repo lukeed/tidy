@@ -607,7 +607,7 @@ mod tests {
   fn resolves_values() {
     let tab = at_rule(
       "@utility",
-      "tab-*",
+      "tabby-*",
       vec![
         decl("tab-size", "--value(integer)"),
         decl("tab-size", "--value(--tab-size)"),
@@ -615,19 +615,19 @@ mod tests {
       ],
     );
     let design = design(vec![tab]);
-    assert_eq!(values(&compiled(&design, "tab-4")[0]), ["tab-size: 4"]);
-    assert_eq!(values(&compiled(&design, "tab-github")[0]), ["tab-size: var(--tab-size-github)"]);
-    assert_eq!(values(&compiled(&design, "tab-[3]")[0]), ["tab-size: 3"]);
-    assert!(compiled(&design, "tab-[3px]").is_empty());
-    assert!(compiled(&design, "tab-1/2").is_empty());
-    assert!(compiled(&design, "tab").is_empty());
+    assert_eq!(values(&compiled(&design, "tabby-4")[0]), ["tab-size: 4"]);
+    assert_eq!(values(&compiled(&design, "tabby-github")[0]), ["tab-size: var(--tab-size-github)"]);
+    assert_eq!(values(&compiled(&design, "tabby-[3]")[0]), ["tab-size: 3"]);
+    assert!(compiled(&design, "tabby-[3px]").is_empty());
+    assert!(compiled(&design, "tabby-1/2").is_empty());
+    assert!(compiled(&design, "tabby").is_empty());
   }
 
   #[test]
   fn resolves_ratios_and_modifiers() {
-    let aspect = at_rule(
+    let ratio = at_rule(
       "@utility",
-      "aspect-*",
+      "ratio-*",
       vec![decl("aspect-ratio", "--value(ratio)"), decl("aspect-ratio", "--value(number)")],
     );
     let text = at_rule(
@@ -638,9 +638,9 @@ mod tests {
         decl("line-height", "--modifier(--text-*--line-height, number)"),
       ],
     );
-    let design = design(vec![aspect, text]);
-    assert_eq!(values(&compiled(&design, "aspect-16/9")[0]), ["aspect-ratio: 16 / 9"]);
-    assert_eq!(values(&compiled(&design, "aspect-2")[0]), ["aspect-ratio: 2"]);
+    let design = design(vec![ratio, text]);
+    assert_eq!(values(&compiled(&design, "ratio-16/9")[0]), ["aspect-ratio: 16 / 9"]);
+    assert_eq!(values(&compiled(&design, "ratio-2")[0]), ["aspect-ratio: 2"]);
     assert_eq!(values(&compiled(&design, "type-sm")[0]), ["font-size: var(--text-sm)"]);
     assert_eq!(
       values(&compiled(&design, "type-sm/2")[0]),
