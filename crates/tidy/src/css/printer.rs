@@ -489,6 +489,13 @@ impl<'a> Printer<'a, '_> {
       return self.fail(self.context.rejection.reason());
     };
     let scope = Scope { node, parent: Some(parent), tree };
+    if let Some(head) = self.sass.and_then(|sass| sass.scss.verbatim(raw.start)) {
+      self.print_sass_lines(head.start as usize, head.end as usize);
+      if !self.has_no_block(raw) {
+        self.print_block(&scope, raw, true, parsed);
+      }
+      return;
+    }
     self.is_memoizable = true;
     match node.kind {
       Kind::Root | Kind::Comment => {}

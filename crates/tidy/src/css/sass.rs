@@ -30,6 +30,7 @@ pub(super) struct Scss {
   segments: Vec<Segment>,
   forms: Vec<(u32, Form)>,
   comments: Vec<(u32, Comment)>,
+  verbatim: Vec<(u32, Comment)>,
 }
 
 /// A run of the SCSS: copied from the Sass text at `src`, or inserted there.
@@ -51,6 +52,12 @@ impl Scss {
   pub(super) fn comment(&self, at: u32) -> Option<Comment> {
     let index = self.comments.binary_search_by_key(&at, |it| it.0).ok()?;
     Some(self.comments[index].1)
+  }
+
+  /// The Sass text of the head of the statement that starts at `at` in the SCSS, if it prints as written.
+  pub(super) fn verbatim(&self, at: u32) -> Option<Comment> {
+    let index = self.verbatim.binary_search_by_key(&at, |it| it.0).ok()?;
+    Some(self.verbatim[index].1)
   }
 
   /// Where the SCSS's offset `out` is in the Sass text.
@@ -75,6 +82,7 @@ pub(super) fn to_scss(text: &[u8]) -> Result<Scss, SyntaxError> {
     cursor: 0,
     forms: Vec::new(),
     comments: Vec::new(),
+    verbatim: Vec::new(),
   };
   for (statement, block) in statements.iter().zip(&blocks) {
     match statement.kind {
@@ -97,6 +105,7 @@ pub(super) fn to_scss(text: &[u8]) -> Result<Scss, SyntaxError> {
     segments: rewrite.segments,
     forms: rewrite.forms,
     comments: rewrite.comments,
+    verbatim: rewrite.verbatim,
   })
 }
 
@@ -121,6 +130,8 @@ struct Statement {
   code_end: usize,
   /// The end of its last line.
   end: usize,
+  /// A line before its last ends with a `//` comment, which a statement on one line can't hold.
+  is_verbatim: bool,
 }
 
 impl Statement {
@@ -213,13 +224,21 @@ fn statements(text: &[u8]) -> Result<Vec<Statement>, SyntaxError> {
       }
       next = last + 1;
       let kind = Kind::Comment { loud: rest.starts_with(b"/*"), lines: last != end };
-      statements.push(Statement { kind, start: content, indent, code_end: last, end: last });
+      statements.push(Statement {
+        kind,
+        start: content,
+        indent,
+        code_end: last,
+        end: last,
+        is_verbatim: false,
+      });
       continue;
     }
     let mut scan = Scan::default();
     let (mut line_end, mut code_end) = (end, scan.line(text, content, end));
     let header = Header::of(&text[content..code_end]);
     let is_childless = cannot_have_children(&text[content..code_end]);
+    let mut is_verbatim = false;
     loop {
       let Some((start, end)) =
         lines(text, next).find(|&(start, end)| !text[start..end].trim_ascii().is_empty())
@@ -234,6 +253,7 @@ fn statements(text: &[u8]) -> Result<Vec<Statement>, SyntaxError> {
       if !scan.continues(header, &text[content..code_end]) && !(is_childless && is_deeper()) {
         break;
       }
+      is_verbatim |= text[code_end..line_end].trim_ascii_start().starts_with(b"//");
       next = end + 1;
       line_end = end;
       code_end = scan.line(text, start, end);
@@ -244,6 +264,7 @@ fn statements(text: &[u8]) -> Result<Vec<Statement>, SyntaxError> {
       indent,
       code_end,
       end: line_end,
+      is_verbatim,
     });
   }
   Ok(statements)
@@ -551,6 +572,7 @@ struct Rewrite<'t> {
   cursor: usize,
   forms: Vec<(u32, Form)>,
   comments: Vec<(u32, Comment)>,
+  verbatim: Vec<(u32, Comment)>,
 }
 
 impl Rewrite<'_> {
@@ -588,6 +610,10 @@ impl Rewrite<'_> {
     let text = self.text;
     self.copy_to(statement.start);
     let start = self.out.len() as u32;
+    if statement.is_verbatim {
+      let head = Comment { start: statement.start as u32, end: statement.code_end as u32 };
+      self.verbatim.push((start, head));
+    }
     let rest = &text[statement.start..statement.code_end];
     match rest {
       [b'=', after, ..] => {

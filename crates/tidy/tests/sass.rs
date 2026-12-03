@@ -193,3 +193,9 @@ fn gives_the_hook_sass() {
   tidy::format(vue, Language::Vue, &All::default(), None, &mut hook).unwrap();
   assert_eq!(seen, ["sass"]);
 }
+
+#[test]
+fn keeps_a_statement_with_a_comment_inside_as_written() {
+  let text = "@for $i from //\n  1 through 10\n  a:   b\n";
+  assert_eq!(sass(text), "@for $i from //\n  1 through 10\n  a: b\n");
+}
