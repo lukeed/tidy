@@ -89,7 +89,7 @@ impl Migration {
       "htmlWhitespaceSensitivity" => {
         return self.each(
           section,
-          &["html", "vue", "astro", "handlebars"],
+          &["html", "vue", "astro", "svelte", "handlebars"],
           "whitespace",
           value,
           key,
@@ -113,6 +113,9 @@ impl Migration {
       "proseWrap" => return self.each(section, &["markdown", "yaml"], "wrap", value, key),
       "vueIndentScriptAndStyle" => ("indentBlocks", Some("vue")),
       "astroAllowShorthand" => ("shorthand", Some("astro")),
+      "svelteSortOrder" => ("sortOrder", Some("svelte")),
+      "svelteAllowShorthand" => ("allowShorthand", Some("svelte")),
+      "svelteIndentScriptAndStyle" => ("indentBlocks", Some("svelte")),
       "astroSkipFrontmatter" => {
         return self.set(
           section,

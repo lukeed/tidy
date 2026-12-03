@@ -87,7 +87,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -169,7 +169,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -241,7 +241,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -323,7 +323,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -406,7 +406,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -484,7 +484,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -556,7 +556,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -644,7 +644,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1006,7 +1006,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1090,7 +1090,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1210,7 +1210,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1300,7 +1300,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1317,6 +1317,120 @@
       "default": false,
       "description": "Put each attribute on its own line.",
       "type": "boolean"
+    },
+    "svelte": {
+      "additionalProperties": false,
+      "description": "Options for Svelte only.",
+      "properties": {
+        "allowShorthand": {
+          "default": true,
+          "description": "Write `name={name}` as `{name}`. False writes `{name}` as `name={name}`.",
+          "type": "boolean"
+        },
+        "bracketSameLine": {
+          "default": false,
+          "description": "Keep the `>` of a multi-line tag on the last line.",
+          "type": "boolean"
+        },
+        "bracketSpacing": {
+          "default": true,
+          "description": "Spaces inside the braces of JSON and JS objects, and YAML flow mappings.",
+          "type": "boolean"
+        },
+        "embedded": {
+          "default": true,
+          "description": "Format the code of other languages inside a file.",
+          "type": "boolean"
+        },
+        "eol": {
+          "default": "lf",
+          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "enum": ["lf", "crlf", "cr"],
+          "type": "string"
+        },
+        "ignore": {
+          "default": "prettier-ignore",
+          "description": "The name of the ignore directive. A comment with this name skips the next node. It can list the tools it applies to after the name, as `prettier-ignore format,lint`, and then applies only when `format` is one of them.",
+          "type": "string"
+        },
+        "indent": {
+          "default": 2,
+          "description": "The width of one indent. 4 for C#.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "indentBlocks": {
+          "default": true,
+          "description": "Indent the contents of `<script>` and `<style>`.",
+          "type": "boolean"
+        },
+        "quote": {
+          "default": "double",
+          "description": "Quotes in Handlebars, style sheets, JSON5, YAML and JS.",
+          "enum": ["double", "single"],
+          "type": "string"
+        },
+        "singleAttributePerLine": {
+          "default": false,
+          "description": "Put each attribute on its own line.",
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "default": "options-scripts-markup-styles",
+          "description": "The order of `<svelte:options>`, the scripts, the markup and the style sheet. `none` keeps them where they are.",
+          "enum": [
+            "options-scripts-markup-styles",
+            "options-scripts-styles-markup",
+            "options-markup-styles-scripts",
+            "options-markup-scripts-styles",
+            "options-styles-markup-scripts",
+            "options-styles-scripts-markup",
+            "scripts-options-markup-styles",
+            "scripts-options-styles-markup",
+            "markup-options-styles-scripts",
+            "markup-options-scripts-styles",
+            "styles-options-markup-scripts",
+            "styles-options-scripts-markup",
+            "scripts-markup-options-styles",
+            "scripts-styles-options-markup",
+            "markup-styles-options-scripts",
+            "markup-scripts-options-styles",
+            "styles-markup-options-scripts",
+            "styles-scripts-options-markup",
+            "scripts-markup-styles-options",
+            "scripts-styles-markup-options",
+            "markup-styles-scripts-options",
+            "markup-scripts-styles-options",
+            "styles-markup-scripts-options",
+            "styles-scripts-markup-options",
+            "none"
+          ],
+          "type": "string"
+        },
+        "tabs": {
+          "default": false,
+          "description": "Indent with tabs.",
+          "type": "boolean"
+        },
+        "trailingComma": {
+          "default": true,
+          "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
+          "type": "boolean"
+        },
+        "whitespace": {
+          "default": "auto",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
+          "enum": ["strict", "auto", "ignore"],
+          "type": "string"
+        },
+        "width": {
+          "default": 80,
+          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
     },
     "tabs": {
       "default": false,
@@ -1463,7 +1577,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1545,7 +1659,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1560,7 +1674,7 @@
     },
     "whitespace": {
       "default": "auto",
-      "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+      "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
       "enum": ["strict", "auto", "ignore"],
       "type": "string"
     },
@@ -1645,7 +1759,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },
@@ -1717,7 +1831,7 @@
         },
         "whitespace": {
           "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
           "enum": ["strict", "auto", "ignore"],
           "type": "string"
         },

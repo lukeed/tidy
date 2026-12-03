@@ -154,6 +154,9 @@ whitespace = \"ignore\"
 [astro]
 whitespace = \"ignore\"
 
+[svelte]
+whitespace = \"ignore\"
+
 [handlebars]
 whitespace = \"ignore\"
 

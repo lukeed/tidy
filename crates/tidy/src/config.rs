@@ -51,6 +51,8 @@ pub struct Config {
   pub js: Js,
   #[cfg(feature = "astro")]
   pub astro: Astro,
+  #[cfg(feature = "svelte")]
+  pub svelte: Svelte,
 }
 
 /// prettier-plugin-astro's options.
@@ -65,6 +67,19 @@ pub struct Astro {
   /// `compress`: the plugin's `astroCompressHTML`.
   pub compress: Option<crate::astro::Compress>,
   /// `indentBlocks`: whether the content of a top-level `<script>` and `<style>` is indented, as in Vue.
+  pub indent_blocks: Option<bool>,
+}
+
+/// prettier-plugin-svelte's options.
+#[cfg(feature = "svelte")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Svelte {
+  pub shared: Shared,
+  /// `sortOrder`: the plugin's `svelteSortOrder`, with `Some(None)` for `"none"`.
+  pub sort_order: Option<Option<[crate::svelte::Part; 4]>>,
+  /// `allowShorthand`: the plugin's `svelteAllowShorthand`.
+  pub allow_shorthand: Option<bool>,
+  /// `indentBlocks`: the plugin's `svelteIndentScriptAndStyle`.
   pub indent_blocks: Option<bool>,
 }
 
@@ -252,6 +267,8 @@ impl Config {
         "js" => config.js = js(section("js")?)?,
         #[cfg(feature = "astro")]
         "astro" => config.astro = astro(section("astro")?)?,
+        #[cfg(feature = "svelte")]
+        "svelte" => config.svelte = svelte(section("svelte")?)?,
         "yaml" => config.yaml = yaml(section("yaml")?)?,
         "xml" => config.xml = xml(section("xml")?)?,
         "markdown" => config.markdown = markdown(section("markdown")?)?,
@@ -304,6 +321,13 @@ impl Config {
       set(&mut options.astro.front_matter, self.astro.front_matter);
       set(&mut options.astro.compress, self.astro.compress);
       set(&mut options.astro.indent_blocks, self.astro.indent_blocks);
+    }
+    #[cfg(feature = "svelte")]
+    {
+      self.svelte.shared.svelte(&mut options.svelte);
+      set(&mut options.svelte.sort_order, self.svelte.sort_order);
+      set(&mut options.svelte.allow_shorthand, self.svelte.allow_shorthand);
+      set(&mut options.svelte.indent_blocks, self.svelte.indent_blocks);
     }
     self.yaml.shared.yaml(&mut options.yaml);
     set(&mut options.yaml.wrap, self.yaml.wrap);
@@ -489,6 +513,51 @@ fn astro(map: &Map<String, Value>) -> Result<Astro, String> {
     }
   }
   Ok(astro)
+}
+
+#[cfg(feature = "svelte")]
+fn svelte(map: &Map<String, Value>) -> Result<Svelte, String> {
+  let mut svelte = Svelte::default();
+  for (key, value) in map {
+    let name = format!("svelte.{key}");
+    match key.as_str() {
+      "sortOrder" => svelte.sort_order = Some(sort_order(text(value, &name)?, &name)?),
+      "allowShorthand" => svelte.allow_shorthand = Some(flag(value, &name)?),
+      "indentBlocks" => svelte.indent_blocks = Some(flag(value, &name)?),
+      _ if shared(&mut svelte.shared, key, value, "svelte")? => {}
+      _ => return Err(format!("unknown option `{name}`")),
+    }
+  }
+  Ok(svelte)
+}
+
+/// `"none"`, or the four parts of a component in their order: `"options-scripts-markup-styles"` and the like.
+#[cfg(feature = "svelte")]
+fn sort_order(value: &str, name: &str) -> Result<Option<[crate::svelte::Part; 4]>, String> {
+  use crate::svelte::Part;
+  if value == "none" {
+    return Ok(None);
+  }
+  let error = || {
+    format!(
+      "`{name}` must be \"none\" or options, scripts, markup and styles in some order, joined by \"-\""
+    )
+  };
+  let mut order = Vec::with_capacity(4);
+  for word in value.split('-') {
+    let part = match word {
+      "options" => Part::Options,
+      "scripts" => Part::Scripts,
+      "markup" => Part::Markup,
+      "styles" => Part::Styles,
+      _ => return Err(error()),
+    };
+    if order.contains(&part) {
+      return Err(error());
+    }
+    order.push(part);
+  }
+  <[Part; 4]>::try_from(order).map(Some).map_err(|_| error())
 }
 
 #[cfg(feature = "js")]

@@ -9,6 +9,7 @@ export type Lang =
   | "html"
   | "vue"
   | "astro"
+  | "svelte"
   | "mjml"
   | "hbs"
   | "tempura"
@@ -137,8 +138,8 @@ export namespace Options {
     trailingComma?: boolean;
 
     /**
-     * Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict`
-     * for XML.
+     * Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML.
+     * `strict` for XML.
      *
      * @default "auto"
      */
@@ -527,6 +528,57 @@ export namespace Options {
       dialect?: "modern" | "legacy";
     };
 
+    /** Options for Svelte only. */
+    svelte?: Common & {
+      /**
+       * Write `name={name}` as `{name}`. False writes `{name}` as
+       * `name={name}`.
+       *
+       * @default true
+       */
+      allowShorthand?: boolean;
+
+      /**
+       * Indent the contents of `<script>` and `<style>`.
+       *
+       * @default true
+       */
+      indentBlocks?: boolean;
+
+      /**
+       * The order of `<svelte:options>`, the scripts, the markup and the style
+       * sheet. `none` keeps them where they are.
+       *
+       * @default "options-scripts-markup-styles"
+       */
+      sortOrder?:
+        | "options-scripts-markup-styles"
+        | "options-scripts-styles-markup"
+        | "options-markup-styles-scripts"
+        | "options-markup-scripts-styles"
+        | "options-styles-markup-scripts"
+        | "options-styles-scripts-markup"
+        | "scripts-options-markup-styles"
+        | "scripts-options-styles-markup"
+        | "markup-options-styles-scripts"
+        | "markup-options-scripts-styles"
+        | "styles-options-markup-scripts"
+        | "styles-options-scripts-markup"
+        | "scripts-markup-options-styles"
+        | "scripts-styles-options-markup"
+        | "markup-styles-options-scripts"
+        | "markup-scripts-options-styles"
+        | "styles-markup-options-scripts"
+        | "styles-scripts-options-markup"
+        | "scripts-markup-styles-options"
+        | "scripts-styles-markup-options"
+        | "markup-styles-scripts-options"
+        | "markup-scripts-styles-options"
+        | "styles-markup-scripts-options"
+        | "styles-scripts-markup-options"
+        | "none";
+    };
+
     /** Options for TOML only. */
     toml?: Common & {
       /**
@@ -830,7 +882,7 @@ export namespace Embed {
      * The framework whose rules the code follows, where they differ from the
      * language's own.
      */
-    host?: "vue" | "ng" | "astro";
+    host?: "vue" | "ng" | "astro" | "svelte";
     /** The code is an attribute's value, as in `style="..."` or `@click="..."`. */
     attribute: boolean;
     /**

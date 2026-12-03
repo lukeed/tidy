@@ -15,7 +15,13 @@ test = false
 doctest = false
 
 [dependencies]
-tidy = { workspace = true, features = ["js", "astro", "csharp", "config"] }
+tidy = { workspace = true, features = [
+  "js",
+  "astro",
+  "svelte",
+  "csharp",
+  "config",
+] }
 serde_json = "1"
 napi = { version = "3.16.0", default-features = false, features = [
   "napi4",

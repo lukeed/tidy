@@ -42,7 +42,7 @@ fn stderr(output: &Output) -> String {
 }
 
 /// The names the help lists for `--lang`: those of code fences, and extensions.
-const LANGUAGES: [&str; 26] = [
+const LANGUAGES: [&str; 27] = [
   "css",
   "scss",
   "sass",
@@ -50,6 +50,7 @@ const LANGUAGES: [&str; 26] = [
   "html",
   "vue",
   "astro",
+  "svelte",
   "mjml",
   "hbs",
   "tempura",
@@ -138,6 +139,7 @@ fn reports_a_broken_config_once() {
 fn reports_errors_where_they_are_whatever_the_line_breaks() {
   let cases = [
     ("astro", "<a>\n<b>\n<c>\n</e>\n", "4:1"),
+    ("svelte", "<a>\n<b>\n{#if a}\n{/each}\n", "4:3"),
     ("yaml", "a: 1\nb: 2\nc: [\n", "4:1"),
     ("graphql", "query {\n  a\n  b(\n}\n", "4:1"),
     ("json", "{\n  \"a\": 1,\n  \"b\": ]\n}\n", "3:8"),

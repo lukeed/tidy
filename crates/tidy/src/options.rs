@@ -6,6 +6,8 @@ use crate::astro;
 use crate::embed::Embed;
 #[cfg(feature = "js")]
 use crate::js;
+#[cfg(feature = "svelte")]
+use crate::svelte;
 use crate::{
   Error, Whitespace, css, doc, dockerfile, graphql, handlebars, html, ini, json, markdown, toml,
   xml, yaml,
@@ -37,6 +39,9 @@ pub enum Language {
   /// Astro components, as prettier-plugin-astro formats them.
   #[cfg(feature = "astro")]
   Astro,
+  /// Svelte components, as prettier-plugin-svelte formats them.
+  #[cfg(feature = "svelte")]
+  Svelte,
 }
 
 impl Language {
@@ -53,6 +58,10 @@ impl Language {
     #[cfg(feature = "astro")]
     if name == "astro" {
       return Some(Language::Astro);
+    }
+    #[cfg(feature = "svelte")]
+    if name == "svelte" {
+      return Some(Language::Svelte);
     }
     let parser = crate::languages::parser(name).or_else(|| crate::embed::own(name));
     let named = parser.and_then(|parser| match parser {
@@ -127,6 +136,8 @@ impl Language {
     match extension.as_str() {
       #[cfg(feature = "astro")]
       "astro" => Some(Language::Astro),
+      #[cfg(feature = "svelte")]
+      "svelte" => Some(Language::Svelte),
       "html" | "htm" | "xht" | "xhtml" => Some(Language::Html),
       "vue" => Some(Language::Vue),
       "mjml" => Some(Language::Mjml),
@@ -165,6 +176,10 @@ pub struct Options {
   /// For Astro components. Their scripts and expressions take `js`, with Astro's width and indent.
   #[cfg(feature = "astro")]
   pub astro: astro::Options,
+  /// For Svelte components. Their scripts and expressions take `js`, and their style sheets `css`, with Svelte's width
+  /// and indent.
+  #[cfg(feature = "svelte")]
+  pub svelte: svelte::Options,
 }
 
 impl Default for Options {
@@ -189,6 +204,8 @@ impl Default for Options {
       js: js::Options::default(),
       #[cfg(feature = "astro")]
       astro: astro::Options::default(),
+      #[cfg(feature = "svelte")]
+      svelte: svelte::Options::default(),
     }
   }
 }
@@ -225,6 +242,8 @@ impl Options {
     shared.js(&mut self.js);
     #[cfg(feature = "astro")]
     shared.astro(&mut self.astro);
+    #[cfg(feature = "svelte")]
+    shared.svelte(&mut self.svelte);
   }
 }
 
@@ -405,6 +424,20 @@ impl Shared {
     set(&mut options.format_embedded, self.format_embedded);
   }
 
+  #[cfg(feature = "svelte")]
+  pub fn svelte(&self, options: &mut svelte::Options) {
+    set(&mut options.width, self.width);
+    set(&mut options.tab_width, self.indent);
+    set(&mut options.tabs, self.tabs);
+    set(&mut options.eol, self.eol);
+    set(&mut options.single_quote, self.single_quote);
+    set(&mut options.whitespace, self.whitespace);
+    set(&mut options.bracket_same_line, self.bracket_same_line);
+    set(&mut options.single_attribute_per_line, self.single_attribute_per_line);
+    set(&mut options.ignore, self.ignore.clone());
+    set(&mut options.format_embedded, self.format_embedded);
+  }
+
   pub fn xml(&self, options: &mut xml::Options) {
     set(&mut options.width, self.width);
     set(&mut options.tab_width, self.indent);
@@ -461,6 +494,8 @@ pub struct Formatter {
   js: js::Formatter,
   #[cfg(feature = "astro")]
   astro: astro::Formatter,
+  #[cfg(feature = "svelte")]
+  svelte: svelte::Formatter,
   markdown: String,
 }
 
@@ -535,6 +570,15 @@ impl Formatter {
           ..options.astro.clone()
         };
         self.astro.format(text, &options, embed)
+      }
+      #[cfg(feature = "svelte")]
+      Language::Svelte => {
+        let options = svelte::Options {
+          css: options.css.clone(),
+          js: options.js.clone(),
+          ..options.svelte.clone()
+        };
+        self.svelte.format(text, &options, embed)
       }
       Language::Xml => {
         #[cfg(feature = "js")]

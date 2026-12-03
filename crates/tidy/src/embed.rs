@@ -55,8 +55,8 @@ pub struct Request<'a> {
   pub lang: &'a str,
   pub kind: Kind,
   /// The framework whose rules the code follows, where they differ from the language's own: `vue`, whose
-  /// expressions may hold filters, `ng`, for Angular's directives, or `astro`, whose scripts and front matter Babel
-  /// parses.
+  /// expressions may hold filters, `ng`, for Angular's directives, `astro`, whose scripts and front matter Babel
+  /// parses, or `svelte`, whose scripts and style sheets the plugin formats.
   pub host: Option<&'static str>,
   /// The code is the value of an attribute, as in `style="..."` or `@click="..."`, where a host may prefer single
   /// quotes.

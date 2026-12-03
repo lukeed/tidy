@@ -150,7 +150,7 @@ pub fn shared() -> Vec<Opt> {
       "whitespace",
       &["strict", "auto", "ignore"],
       "auto",
-      "Whitespace sensitivity in HTML, Vue, Handlebars, Astro and XML. `strict` for XML.",
+      "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
     ),
     choice(
       "quote",
@@ -310,6 +310,16 @@ pub fn section(name: &str) -> Vec<Opt> {
         "Which whitespace Astro's compiler collapses: the project's `compressHTML`.",
       ),
     ],
+    "svelte" => vec![
+      choice(
+        "sortOrder",
+        &SORT_ORDERS,
+        "options-scripts-markup-styles",
+        "The order of `<svelte:options>`, the scripts, the markup and the style sheet. `none` keeps them where they are.",
+      ),
+      flag("allowShorthand", true, "Write `name={name}` as `{name}`. False writes `{name}` as `name={name}`."),
+      flag("indentBlocks", true, "Indent the contents of `<script>` and `<style>`."),
+    ],
     "sass" => vec![choice(
       "dialect",
       &["modern", "legacy"],
@@ -395,11 +405,41 @@ pub fn section(name: &str) -> Vec<Opt> {
   }
 }
 
+/// prettier-plugin-svelte's `svelteSortOrder`, in its order.
+const SORT_ORDERS: [&str; 25] = [
+  "options-scripts-markup-styles",
+  "options-scripts-styles-markup",
+  "options-markup-styles-scripts",
+  "options-markup-scripts-styles",
+  "options-styles-markup-scripts",
+  "options-styles-scripts-markup",
+  "scripts-options-markup-styles",
+  "scripts-options-styles-markup",
+  "markup-options-styles-scripts",
+  "markup-options-scripts-styles",
+  "styles-options-markup-scripts",
+  "styles-options-scripts-markup",
+  "scripts-markup-options-styles",
+  "scripts-styles-options-markup",
+  "markup-styles-options-scripts",
+  "markup-scripts-options-styles",
+  "styles-markup-options-scripts",
+  "styles-scripts-options-markup",
+  "scripts-markup-styles-options",
+  "scripts-styles-markup-options",
+  "markup-styles-scripts-options",
+  "markup-scripts-styles-options",
+  "styles-markup-scripts-options",
+  "styles-scripts-markup-options",
+  "none",
+];
+
 /// Every language section, in the order the docs list them.
 const ALL: &[&str] = &[
   "html",
   "vue",
   "astro",
+  "svelte",
   "handlebars",
   "css",
   "sass",
@@ -418,7 +458,9 @@ const ALL: &[&str] = &[
 /// The language sections that this build reads, in the order the docs list them.
 pub fn sections() -> impl Iterator<Item = &'static str> {
   let built = |name: &&str| {
-    (*name != "js" || cfg!(feature = "js")) && (*name != "astro" || cfg!(feature = "astro"))
+    (*name != "js" || cfg!(feature = "js"))
+      && (*name != "astro" || cfg!(feature = "astro"))
+      && (*name != "svelte" || cfg!(feature = "svelte"))
   };
   ALL.iter().copied().filter(built)
 }
@@ -429,6 +471,7 @@ fn title(section: &str) -> &str {
     "html" => "HTML",
     "vue" => "Vue",
     "astro" => "Astro",
+    "svelte" => "Svelte",
     "handlebars" => "Handlebars",
     "css" => "CSS, SCSS, Less and Sass",
     "sass" => "Sass",
@@ -512,6 +555,8 @@ pub fn of(language: crate::Language) -> &'static str {
     Language::Js(_) => "js",
     #[cfg(feature = "astro")]
     Language::Astro => "astro",
+    #[cfg(feature = "svelte")]
+    Language::Svelte => "svelte",
   }
 }
 
