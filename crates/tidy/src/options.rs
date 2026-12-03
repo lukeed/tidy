@@ -272,6 +272,45 @@ pub struct Shared {
   pub ignore: Option<String>,
   /// Prettier's `embeddedLanguageFormatting`.
   pub format_embedded: Option<bool>,
+  /// Tailwind CSS class sorting: HTML, Vue, Handlebars, Astro, Svelte, scripts and style sheets.
+  pub tailwind: TailwindConfig,
+}
+
+/// `tailwind`: sorts Tailwind CSS classes as prettier-plugin-tailwindcss does. A section's settings override the
+/// top-level ones one by one, so `{ "svelte": { "tailwind": false } }` turns sorting off for Svelte only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TailwindConfig {
+  /// `true`, `false`, or `true` for an object.
+  pub enabled: Option<bool>,
+  /// `stylesheet`: the project's Tailwind CSS 4 entry style sheet, from the config's folder. Without it, Tailwind's own
+  /// theme.
+  pub stylesheet: Option<std::path::PathBuf>,
+  /// `attributes`: more attributes whose values are classes, by name or `/regex/`.
+  pub attributes: Option<Vec<String>>,
+  /// `functions`: functions whose arguments are classes, like `clsx`, by name or `/regex/`.
+  pub functions: Option<Vec<String>>,
+  /// `preserve.whitespace`
+  pub preserve_whitespace: Option<bool>,
+  /// `preserve.duplicates`
+  pub preserve_duplicates: Option<bool>,
+}
+
+impl TailwindConfig {
+  /// The settings of `self`, with those that `other` sets instead.
+  pub fn and(&self, other: &TailwindConfig) -> TailwindConfig {
+    TailwindConfig {
+      enabled: other.enabled.or(self.enabled),
+      stylesheet: other.stylesheet.clone().or_else(|| self.stylesheet.clone()),
+      attributes: other.attributes.clone().or_else(|| self.attributes.clone()),
+      functions: other.functions.clone().or_else(|| self.functions.clone()),
+      preserve_whitespace: other.preserve_whitespace.or(self.preserve_whitespace),
+      preserve_duplicates: other.preserve_duplicates.or(self.preserve_duplicates),
+    }
+  }
+
+  pub fn is_enabled(&self) -> bool {
+    self.enabled == Some(true)
+  }
 }
 
 impl Shared {
@@ -290,6 +329,7 @@ impl Shared {
       single_attribute_per_line: other.single_attribute_per_line.or(self.single_attribute_per_line),
       ignore: other.ignore.clone().or_else(|| self.ignore.clone()),
       format_embedded: other.format_embedded.or(self.format_embedded),
+      tailwind: self.tailwind.and(&other.tailwind),
     }
   }
 

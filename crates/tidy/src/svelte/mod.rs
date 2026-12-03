@@ -48,6 +48,9 @@ pub(crate) struct SvelteOptions {
 /// How to format a Svelte component, prettier-plugin-svelte's style by default.
 #[derive(Clone, Debug)]
 pub struct Options {
+  /// Sorts Tailwind CSS classes, as prettier-plugin-tailwindcss does.
+  #[cfg(feature = "tailwind")]
+  pub tailwind: Option<crate::tailwind::Sort>,
   pub width: usize,
   pub tab_width: usize,
   pub tabs: bool,
@@ -79,6 +82,8 @@ pub struct Options {
 impl Default for Options {
   fn default() -> Self {
     Self {
+      #[cfg(feature = "tailwind")]
+      tailwind: None,
       width: 80,
       tab_width: 2,
       tabs: false,

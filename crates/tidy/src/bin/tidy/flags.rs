@@ -40,5 +40,6 @@ pub(crate) fn shared(args: &mut pico_args::Arguments) -> Result<Shared, String> 
     single_attribute_per_line: flag(args, "--single-attribute-per-line"),
     ignore: args.opt_value_from_str("--ignore").map_err(error)?,
     format_embedded: args.contains("--no-embedded").then_some(false),
+    tailwind: tidy::TailwindConfig::default(),
   })
 }

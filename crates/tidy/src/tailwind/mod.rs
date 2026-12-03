@@ -33,6 +33,9 @@ pub struct Tailwind {
   scripts: Vec<String>,
 }
 
+/// It's immutable once built, but for its cache of keys, which a mutex guards.
+impl std::panic::RefUnwindSafe for Tailwind {}
+
 impl std::fmt::Debug for Tailwind {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Tailwind").field("scripts", &self.scripts).finish_non_exhaustive()
@@ -72,14 +75,24 @@ impl Tailwind {
 /// Names and name patterns, like `"clsx"` or `"/^tw/"`.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
+  /// The entries as written.
+  source: Vec<String>,
   names: Vec<String>,
   patterns: Vec<Arc<regress::Regex>>,
 }
 
+impl PartialEq for Names {
+  fn eq(&self, other: &Names) -> bool {
+    self.source == other.source
+  }
+}
+
+impl Eq for Names {}
+
 impl Names {
   /// The plugin's `parseRegex`: an entry written `/pattern/flags` is a regular expression.
   pub fn new(list: &[String]) -> Names {
-    let mut all = Names::default();
+    let mut all = Names { source: list.to_vec(), ..Names::default() };
     for it in list {
       let pattern = it.strip_prefix('/').and_then(|rest| {
         let slash = rest.rfind('/')?;
@@ -153,6 +166,18 @@ fn is_separator(char: char) -> bool {
 /// Suffixes that can follow the classes after `@apply`.
 const IMPORTANT: [&str; 4] =
   ["!important", "#{!important}", "#{'!important'}", "#{\"!important\"}"];
+
+impl PartialEq for Sort {
+  fn eq(&self, other: &Sort) -> bool {
+    Arc::ptr_eq(&self.tailwind, &other.tailwind)
+      && self.attributes == other.attributes
+      && self.functions == other.functions
+      && self.preserve_whitespace == other.preserve_whitespace
+      && self.preserve_duplicates == other.preserve_duplicates
+  }
+}
+
+impl Eq for Sort {}
 
 impl Sort {
   pub fn new(tailwind: Arc<Tailwind>) -> Sort {

@@ -230,7 +230,65 @@ impl Config {
       let separator = if matches!(error, crate::Error::Syntax { .. }) { ":" } else { ": " };
       format!("{}{separator}{}", name.display(), describe(&text, error))
     })?;
-    Config::from_value(&value).map_err(|error| format!("{}: {error}", name.display()))
+    let mut config =
+      Config::from_value(&value).map_err(|error| format!("{}: {error}", name.display()))?;
+    config.resolve_stylesheets(path.parent().unwrap_or(Path::new("")));
+    Ok(config)
+  }
+
+  /// The Tailwind CSS settings of each language: the shared ones, with the section's own.
+  #[cfg(feature = "tailwind")]
+  pub fn tailwind_of(&self, language: crate::Language) -> crate::TailwindConfig {
+    use crate::Language;
+    let section = match language {
+      Language::Html | Language::Mjml => Some(&self.html),
+      Language::Vue => Some(&self.vue.shared),
+      Language::Handlebars => Some(&self.handlebars.shared),
+      Language::Css(crate::css::Dialect::Sass) => Some(&self.sass.shared),
+      Language::Css(_) => Some(&self.css),
+      #[cfg(feature = "js")]
+      Language::Js(_) => Some(&self.js.shared),
+      #[cfg(feature = "astro")]
+      Language::Astro => Some(&self.astro.shared),
+      #[cfg(feature = "svelte")]
+      Language::Svelte => Some(&self.svelte.shared),
+      _ => None,
+    };
+    let shared = &self.shared.tailwind;
+    match (section, language) {
+      (Some(section), Language::Css(crate::css::Dialect::Sass)) => {
+        shared.and(&self.css.tailwind).and(&section.tailwind)
+      }
+      (Some(section), _) => shared.and(&section.tailwind),
+      (None, _) => {
+        crate::TailwindConfig { enabled: Some(false), ..crate::TailwindConfig::default() }
+      }
+    }
+  }
+
+  /// Makes each relative `tailwind.stylesheet` relative to `dir`, the config's folder.
+  fn resolve_stylesheets(&mut self, dir: &Path) {
+    let mut sections = vec![
+      &mut self.shared,
+      &mut self.html,
+      &mut self.vue.shared,
+      &mut self.handlebars.shared,
+      &mut self.css,
+      &mut self.sass.shared,
+    ];
+    #[cfg(feature = "js")]
+    sections.push(&mut self.js.shared);
+    #[cfg(feature = "astro")]
+    sections.push(&mut self.astro.shared);
+    #[cfg(feature = "svelte")]
+    sections.push(&mut self.svelte.shared);
+    for shared in sections {
+      if let Some(stylesheet) = &mut shared.tailwind.stylesheet
+        && stylesheet.is_relative()
+      {
+        *stylesheet = dir.join(&*stylesheet);
+      }
+    }
   }
 
   /// Reads a config from the text of a JSON file, which may have comments and trailing commas.
@@ -387,6 +445,7 @@ fn shared(shared: &mut Shared, key: &str, value: &Value, section: &str) -> Resul
     "bracketSameLine" => shared.bracket_same_line = Some(flag(value, &name)?),
     "singleAttributePerLine" => shared.single_attribute_per_line = Some(flag(value, &name)?),
     "embedded" => shared.format_embedded = Some(flag(value, &name)?),
+    "tailwind" => shared.tailwind = tailwind(value, &name)?,
     "ignore" => match text(value, &name)? {
       "" => return Err(format!("`{name}` must not be empty")),
       ignore => shared.ignore = Some(ignore.to_owned()),
@@ -394,6 +453,54 @@ fn shared(shared: &mut Shared, key: &str, value: &Value, section: &str) -> Resul
     _ => return Ok(false),
   }
   Ok(true)
+}
+
+/// `tailwind`: `true`, `false`, or its settings.
+fn tailwind(value: &Value, name: &str) -> Result<crate::TailwindConfig, String> {
+  let mut options = crate::TailwindConfig::default();
+  if let Some(enabled) = value.as_bool() {
+    options.enabled = Some(enabled);
+    return Ok(options);
+  }
+  let Some(map) = value.as_object() else {
+    return Err(format!("`{name}` must be true, false or an object"));
+  };
+  options.enabled = Some(true);
+  let list = |value: &Value, name: &str| {
+    let items = value.as_array().ok_or_else(|| format!("`{name}` must be a list of strings"))?;
+    (items.iter())
+      .map(|it| {
+        it.as_str().map(str::to_owned).ok_or_else(|| format!("`{name}` must be a list of strings"))
+      })
+      .collect::<Result<Vec<_>, _>>()
+  };
+  for (key, value) in map {
+    let field = format!("{name}.{key}");
+    match key.as_str() {
+      "stylesheet" => options.stylesheet = Some(PathBuf::from(text(value, &field)?)),
+      "attributes" => options.attributes = Some(list(value, &field)?),
+      "functions" => options.functions = Some(list(value, &field)?),
+      "preserve" => match value {
+        Value::Bool(it) => {
+          options.preserve_whitespace = Some(*it);
+          options.preserve_duplicates = Some(*it);
+        }
+        Value::Object(preserve) => {
+          for (key, value) in preserve {
+            let field = format!("{field}.{key}");
+            match key.as_str() {
+              "whitespace" => options.preserve_whitespace = Some(flag(value, &field)?),
+              "duplicates" => options.preserve_duplicates = Some(flag(value, &field)?),
+              _ => return Err(format!("unknown option `{field}`")),
+            }
+          }
+        }
+        _ => return Err(format!("`{field}` must be true, false or an object")),
+      },
+      _ => return Err(format!("unknown option `{field}`")),
+    }
+  }
+  Ok(options)
 }
 
 fn shared_only(map: &Map<String, Value>, section: &str) -> Result<Shared, String> {
@@ -830,6 +937,10 @@ pub struct Resolver {
   folders: Mutex<FxHashMap<OsString, Arc<Folder>>>,
   /// The config files that a walk found in each folder, so that the resolver doesn't look for them again.
   listings: Mutex<FxHashMap<OsString, Listing>>,
+  /// The Tailwind CSS design systems, by their style sheet: the one a config names, or the `theme.css` of the
+  /// `tailwindcss` package, or nothing for the bundled one.
+  #[cfg(feature = "tailwind")]
+  tailwinds: Mutex<FxHashMap<PathBuf, Arc<crate::tailwind::Tailwind>>>,
 }
 
 /// What a resolver knows about a folder.
@@ -862,6 +973,8 @@ impl Default for Resolver {
       cwd: std::env::current_dir().unwrap_or_default(),
       folders: Mutex::default(),
       listings: Mutex::default(),
+      #[cfg(feature = "tailwind")]
+      tailwinds: Mutex::default(),
     }
   }
 }
@@ -896,10 +1009,81 @@ impl Resolver {
     };
     let mut options = Options::default();
     options.share(&editor_settings(&properties(&folder.editors, &path)));
-    if let Some(config) = self.fixed.as_ref().or(folder.config.as_ref()) {
+    let config = self.fixed.as_ref().or(folder.config.as_ref());
+    if let Some(config) = config {
       config.apply(&mut options);
     }
+    #[cfg(feature = "tailwind")]
+    if let Some(config) = config {
+      self.sort_classes(&mut options, config, path.parent().unwrap_or(Path::new("")))?;
+    }
     Ok(options)
+  }
+
+  /// Sets the Tailwind CSS sorting of each language that the config turns it on for.
+  #[cfg(feature = "tailwind")]
+  fn sort_classes(&self, options: &mut Options, config: &Config, dir: &Path) -> Result<(), String> {
+    use crate::Language;
+    use crate::css::Dialect;
+    let mut targets: Vec<(Language, &mut Option<crate::tailwind::Sort>)> = vec![
+      (Language::Html, &mut options.html.tailwind),
+      (Language::Vue, &mut options.vue.tailwind),
+      (Language::Handlebars, &mut options.handlebars.tailwind),
+      (Language::Css(Dialect::Css), &mut options.css.tailwind),
+      (Language::Css(Dialect::Sass), &mut options.sass.tailwind),
+    ];
+    #[cfg(feature = "js")]
+    targets.push((Language::Js(crate::js::Dialect::Js), &mut options.js.tailwind));
+    #[cfg(feature = "astro")]
+    targets.push((Language::Astro, &mut options.astro.tailwind));
+    #[cfg(feature = "svelte")]
+    targets.push((Language::Svelte, &mut options.svelte.tailwind));
+    for (language, target) in targets {
+      let settings = config.tailwind_of(language);
+      if !settings.is_enabled() {
+        continue;
+      }
+      let tailwind = self.tailwind(settings.stylesheet.as_deref(), dir)?;
+      let names = |list: &Option<Vec<String>>| {
+        crate::tailwind::Names::new(list.as_deref().unwrap_or_default())
+      };
+      *target = Some(crate::tailwind::Sort {
+        tailwind,
+        attributes: names(&settings.attributes),
+        functions: names(&settings.functions),
+        preserve_whitespace: settings.preserve_whitespace.unwrap_or(false),
+        preserve_duplicates: settings.preserve_duplicates.unwrap_or(false),
+      });
+    }
+    Ok(())
+  }
+
+  /// The design system of `stylesheet`, or of Tailwind's own theme as the package that `dir` uses has it.
+  #[cfg(feature = "tailwind")]
+  fn tailwind(
+    &self,
+    stylesheet: Option<&Path>,
+    dir: &Path,
+  ) -> Result<Arc<crate::tailwind::Tailwind>, String> {
+    use crate::tailwind::Tailwind;
+    let key = match stylesheet {
+      Some(path) => self.absolute(path),
+      None => (dir.ancestors())
+        .map(|it| it.join("node_modules/tailwindcss/theme.css"))
+        .find(|it| it.is_file())
+        .unwrap_or_default(),
+    };
+    if let Some(found) = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+      return Ok(found.clone());
+    }
+    let tailwind = match (stylesheet, key.as_os_str().is_empty()) {
+      (Some(_), _) | (None, false) => Tailwind::from_file(&key)
+        .map_err(|error| format!("{}: {error}", self.shown(&key).display()))?,
+      (None, true) => Tailwind::default(),
+    };
+    let tailwind = Arc::new(tailwind);
+    let mut tailwinds = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(tailwinds.entry(key).or_insert(tailwind).clone())
   }
 
   /// The options of text with no path, such as stdin: Prettier's, then the fixed config, if there is one.

@@ -67,6 +67,9 @@ impl Dialect {
 /// Options of the CSS printer, Prettier's by default.
 #[derive(Clone, Debug)]
 pub struct Options {
+  /// Sorts Tailwind CSS classes, as prettier-plugin-tailwindcss does.
+  #[cfg(feature = "tailwind")]
+  pub tailwind: Option<crate::tailwind::Sort>,
   pub dialect: Dialect,
   pub width: usize,
   pub tab_width: usize,
@@ -88,6 +91,8 @@ pub struct Options {
 impl Default for Options {
   fn default() -> Self {
     Self {
+      #[cfg(feature = "tailwind")]
+      tailwind: None,
       dialect: Dialect::Css,
       width: 80,
       tab_width: 2,

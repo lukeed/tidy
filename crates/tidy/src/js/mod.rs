@@ -173,6 +173,9 @@ pub enum OperatorPosition {
 /// Options of the JavaScript and TypeScript formatter, Prettier's by default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
+  /// Sorts Tailwind CSS classes, as prettier-plugin-tailwindcss does.
+  #[cfg(feature = "tailwind")]
+  pub tailwind: Option<crate::tailwind::Sort>,
   pub dialect: Dialect,
   pub width: usize,
   pub tab_width: usize,
@@ -216,6 +219,8 @@ pub struct Options {
 impl Default for Options {
   fn default() -> Self {
     Options {
+      #[cfg(feature = "tailwind")]
+      tailwind: None,
       dialect: Dialect::Js,
       width: 80,
       tab_width: 2,

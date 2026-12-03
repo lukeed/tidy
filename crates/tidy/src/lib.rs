@@ -61,7 +61,7 @@ pub mod xml;
 pub mod yaml;
 
 pub use doc::Eol;
-pub use options::{Formatter, Language, Options, Shared, format};
+pub use options::{Formatter, Language, Options, Shared, TailwindConfig, format};
 
 /// Where whitespace is significant, with the same names in each language. Each language has its own default: `Auto`
 /// for HTML, Vue and Handlebars, `Strict` for XML.
