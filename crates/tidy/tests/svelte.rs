@@ -197,3 +197,10 @@ fn formats_svelte_code_blocks_in_markdown() {
   assert_eq!(markdown("<p   >a</p>\n<script>let  a</script>\n"), block(formatted));
   assert_eq!(markdown("<p   >{a +}</p>\n"), block("<p   >{a +}</p>\n"));
 }
+
+#[test]
+fn removes_line_breaks_in_a_head_unless_a_comment_would_move() {
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  assert_eq!(svelte("{#each f(//c\n d) as k}{k}{/each}\n"), "{#each f(//c\n  d) as k}{k}{/each}\n");
+  assert_eq!(svelte("{#if a && // c\n b}x{/if}\n"), "{#if a && // c\n  b}x{/if}\n");
+}

@@ -163,9 +163,12 @@ fn write_js_expression(
         false => write!(f, e),
       }
     });
-    // After removing the line breaks, the plugin prints whatever follows a `//` comment before it:
-    // `{#if a && b} // c`.
-    match js.is_on_one_line && !comments.iter().any(|it| it.is_line()) {
+    // After removing the line breaks, the plugin prints whatever follows a `//` comment at the end of its line before
+    // it: `{#if a && b} // c`.
+    match js.is_on_one_line {
+      true if comments.iter().any(|it| it.is_line()) => {
+        f.write_with_lines_removed_but_suffixes(&content)
+      }
       true => f.write_with_lines_removed(&content),
       false => write!(f, content),
     }

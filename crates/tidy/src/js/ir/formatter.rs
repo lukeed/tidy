@@ -867,6 +867,46 @@ impl<'a> Formatter<'a> {
     self.remove_soft_lines(captured, &mut Vec::new(), Variants::All);
   }
 
+  /// Same, unless `content` has a line suffix, such as a comment at the end of its line. Without its line breaks, the
+  /// suffix would print after whatever follows `content` on the line. Then `content` is written as it is.
+  #[cfg(feature = "svelte")]
+  pub(crate) fn write_with_lines_removed_but_suffixes(
+    &mut self,
+    content: &(impl Format<'a> + ?Sized),
+  ) {
+    let captured = self.capture(content);
+    match self.has_line_suffix(captured) {
+      true => self.write_element(FormatElement::Interned(captured)),
+      false => self.remove_soft_lines(captured, &mut Vec::new(), Variants::All),
+    }
+  }
+
+  /// True if the elements at `range` have a line suffix.
+  #[cfg(feature = "svelte")]
+  fn has_line_suffix(&self, range: Interned) -> bool {
+    let mut indices = range.range();
+    while let Some(&element) = indices.next().and_then(|index| self.storage.pool.get(index)) {
+      let found = match element {
+        FormatElement::Skip(it) => {
+          if it.len > 0 {
+            indices.nth(it.len as usize - 1);
+          }
+          false
+        }
+        FormatElement::Tag(Tag::StartLineSuffix) => true,
+        FormatElement::Interned(interned) => self.has_line_suffix(interned),
+        FormatElement::BestFitting(best_fitting) => (best_fitting.range())
+          .filter_map(|index| self.storage.variants.get(index))
+          .any(|&variant| self.has_line_suffix(variant)),
+        _ => false,
+      };
+      if found {
+        return true;
+      }
+    }
+    false
+  }
+
   /// Writes the elements at `range` without their soft line breaks.
   fn remove_soft_lines(
     &mut self,
