@@ -4,6 +4,7 @@
  * the real name of a saved file.
  */
 export const EXTENSIONS: Record<string, string> = {
+  astro: "astro",
   csharp: "cs",
   css: "css",
   dockerfile: "dockerfile",
@@ -20,6 +21,7 @@ export const EXTENSIONS: Record<string, string> = {
   markdown: "md",
   mjml: "mjml",
   properties: "properties",
+  sass: "sass",
   scss: "scss",
   svg: "svg",
   toml: "toml",

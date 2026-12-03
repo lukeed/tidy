@@ -41,6 +41,7 @@
     "license"
   ],
   "activationEvents": [
+    "onLanguage:astro",
     "onLanguage:csharp",
     "onLanguage:css",
     "onLanguage:dockerfile",
@@ -57,6 +58,7 @@
     "onLanguage:markdown",
     "onLanguage:mjml",
     "onLanguage:properties",
+    "onLanguage:sass",
     "onLanguage:scss",
     "onLanguage:svg",
     "onLanguage:toml",
