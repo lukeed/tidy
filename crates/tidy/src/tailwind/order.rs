@@ -365,30 +365,47 @@ pub(crate) const PROPERTY_ORDER: [&str; 359] = [
 
 /// The position of `property` in [`PROPERTY_ORDER`].
 pub(crate) fn property_index(property: &str) -> Option<u32> {
-  PROPERTY_ORDER.iter().position(|it| *it == property).map(|it| it as u32)
+  static INDEXES: std::sync::LazyLock<rustc_hash::FxHashMap<&str, u32>> =
+    std::sync::LazyLock::new(|| {
+      PROPERTY_ORDER.iter().enumerate().map(|(at, it)| (*it, at as u32)).collect()
+    });
+  INDEXES.get(property).copied()
 }
 
 /// `compare`: by UTF-16 code unit, but runs of digits compare as numbers.
 pub(crate) fn compare(a: &str, z: &str) -> std::cmp::Ordering {
+  match a.is_ascii() && z.is_ascii() {
+    true => compare_units(a.as_bytes(), z.as_bytes()),
+    false => {
+      let (a, z): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), z.encode_utf16().collect());
+      compare_units(&a, &z)
+    }
+  }
+}
+
+fn compare_units<T: Copy + Ord + Into<u32>>(a: &[T], z: &[T]) -> std::cmp::Ordering {
   use std::cmp::Ordering;
-  let (a, z): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), z.encode_utf16().collect());
-  let is_digit = |unit: Option<&u16>| unit.is_some_and(|it| (0x30..=0x39).contains(it));
-  let number = |units: &[u16], start: usize| {
-    let end = (start..units.len()).find(|&at| !is_digit(units.get(at))).unwrap_or(units.len());
-    String::from_utf16_lossy(&units[start..end])
+  let is_digit = |unit: &T| (0x30..=0x39).contains(&(*unit).into());
+  let digit = |unit: &T| (*unit).into() - 0x30;
+  let value = |digits: &[T]| match digits.len() <= 15 {
+    true => digits.iter().fold(0u64, |number, it| number * 10 + u64::from(digit(it))) as f64,
+    false => {
+      let text: String =
+        digits.iter().map(|it| char::from_digit(digit(it), 10).unwrap_or('0')).collect();
+      text.parse::<f64>().unwrap_or(0.0)
+    }
   };
   for at in 0..a.len().min(z.len()) {
-    if is_digit(a.get(at)) && is_digit(z.get(at)) {
-      let (a_number, z_number) = (number(&a, at), number(&z, at));
-      let difference =
-        a_number.parse::<f64>().unwrap_or(0.0) - z_number.parse::<f64>().unwrap_or(0.0);
-      if difference != 0.0 {
-        return difference.partial_cmp(&0.0).unwrap_or(Ordering::Equal);
+    if is_digit(&a[at]) && is_digit(&z[at]) {
+      let (a_number, z_number) = (digit_run(a, at), digit_run(z, at));
+      if a_number != z_number {
+        let difference = value(a_number) - value(z_number);
+        if difference != 0.0 {
+          return difference.partial_cmp(&0.0).unwrap_or(Ordering::Equal);
+        }
+        return a_number.cmp(z_number);
       }
-      match a_number.cmp(&z_number) {
-        Ordering::Equal => continue,
-        order => return order,
-      }
+      continue;
     }
     match a[at].cmp(&z[at]) {
       Ordering::Equal => continue,
@@ -396,4 +413,10 @@ pub(crate) fn compare(a: &str, z: &str) -> std::cmp::Ordering {
     }
   }
   a.len().cmp(&z.len())
+}
+
+/// The run of digits in `units` from `start`.
+fn digit_run<T: Copy + Into<u32>>(units: &[T], start: usize) -> &[T] {
+  let end = (start..units.len()).find(|&at| !(0x30..=0x39).contains(&units[at].into()));
+  &units[start..end.unwrap_or(units.len())]
 }
