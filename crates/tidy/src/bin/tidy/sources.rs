@@ -12,8 +12,8 @@ use crate::print;
 
 /// Where the options of each file come from: Prettier's, then the config files around it, then the flags.
 pub(crate) struct Sources {
-  /// `None` with `--no-config`.
-  pub(crate) resolver: Option<Resolver>,
+  /// It reads no files with `--no-config`.
+  pub(crate) resolver: Resolver,
   pub(crate) flags: Config,
   /// The language `--lang` forces, instead of the one of each name.
   pub(crate) language: Option<Language>,
@@ -22,10 +22,9 @@ pub(crate) struct Sources {
 
 impl Sources {
   fn options(&self, path: Option<&Path>) -> Result<Options, String> {
-    let mut options = match (&self.resolver, path) {
-      (Some(resolver), Some(path)) => resolver.options(path)?,
-      (Some(resolver), None) => resolver.without_path(),
-      (None, _) => Options::default(),
+    let mut options = match path {
+      Some(path) => self.resolver.options(path)?,
+      None => self.resolver.without_path(),
     };
     self.flags.apply(&mut options);
     Ok(options)
@@ -77,7 +76,7 @@ impl Sources {
         let output = formatter
           .format(&source, language, &options, name.as_deref(), &mut Verbatim)
           .map_err(|error| describe(&error, &source, name.as_deref().unwrap_or("stdin")));
-        for note in self.resolver.iter().flat_map(|it| it.notes()) {
+        for note in self.resolver.notes() {
           eprintln!("tidy: {note}");
         }
         output?

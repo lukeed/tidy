@@ -932,6 +932,10 @@ fn text<'v>(value: &'v Value, name: &str) -> Result<&'v str, String> {
 pub struct Resolver {
   /// The config of every file, instead of the nearest one.
   fixed: Option<Arc<Config>>,
+  /// Choices made on top of every config, like the command line's flags. Only `tailwind` needs the resolver.
+  flags: Option<Arc<Config>>,
+  /// False to read no config and no `.editorconfig`.
+  reads_files: bool,
   /// The folder that relative paths are in.
   cwd: PathBuf,
   folders: Mutex<FxHashMap<OsString, Arc<Folder>>>,
@@ -975,6 +979,8 @@ impl Default for Resolver {
   fn default() -> Self {
     Resolver {
       fixed: None,
+      flags: None,
+      reads_files: true,
       cwd: std::env::current_dir().unwrap_or_default(),
       folders: Mutex::default(),
       listings: Mutex::default(),
@@ -991,6 +997,17 @@ impl Resolver {
   /// A resolver that gives every file the options of `config`, and of its `.editorconfig` files.
   pub fn fixed(config: Config) -> Resolver {
     Resolver { fixed: Some(Arc::new(config)), ..Resolver::default() }
+  }
+
+  /// A resolver that reads no config and no `.editorconfig`.
+  pub fn without_files() -> Resolver {
+    Resolver { reads_files: false, ..Resolver::default() }
+  }
+
+  /// Applies `flags` on top of each file's config, where only the resolver can: `tailwind` builds a design system from
+  /// files.
+  pub fn with_flags(self, flags: Config) -> Resolver {
+    Resolver { flags: Some(Arc::new(flags)), ..self }
   }
 
   /// Notes the names of the files in `dir`, as a walk lists them, so that the resolver doesn't look for config files
@@ -1012,8 +1029,8 @@ impl Resolver {
   pub fn options(&self, path: &Path) -> Result<Options, String> {
     let path = self.absolute(path);
     let folder = match path.parent() {
-      Some(dir) => self.folder(dir)?,
-      None => Arc::default(),
+      Some(dir) if self.reads_files => self.folder(dir)?,
+      _ => Arc::default(),
     };
     let mut options = Options::default();
     options.share(&editor_settings(&properties(&folder.editors, &path)));
@@ -1022,17 +1039,24 @@ impl Resolver {
       config.apply(&mut options);
     }
     #[cfg(feature = "tailwind")]
-    if let Some(config) = config
-      && has_classes(&path)
-    {
-      self.sort_classes(&mut options, config, path.parent().unwrap_or(Path::new("")))?;
+    if has_classes(&path) {
+      self.sort_classes(
+        &mut options,
+        config.map(Arc::as_ref),
+        path.parent().unwrap_or(Path::new("")),
+      )?;
     }
     Ok(options)
   }
 
   /// Sets the Tailwind CSS sorting of each language that the config turns it on for.
   #[cfg(feature = "tailwind")]
-  fn sort_classes(&self, options: &mut Options, config: &Config, dir: &Path) -> Result<(), String> {
+  fn sort_classes(
+    &self,
+    options: &mut Options,
+    config: Option<&Config>,
+    dir: &Path,
+  ) -> Result<(), String> {
     use crate::Language;
     use crate::css::Dialect;
     let mut targets: Vec<(Language, &mut Option<crate::tailwind::Sort>)> = vec![
@@ -1049,7 +1073,9 @@ impl Resolver {
     #[cfg(feature = "svelte")]
     targets.push((Language::Svelte, &mut options.svelte.tailwind));
     for (language, target) in targets {
-      let settings = config.tailwind_of(language);
+      let of =
+        |config: Option<&Config>| config.map(|it| it.tailwind_of(language)).unwrap_or_default();
+      let settings = of(config).and(&of(self.flags.as_deref()));
       if !settings.is_enabled() {
         continue;
       }
@@ -1137,10 +1163,10 @@ impl Resolver {
     let mut options = Options::default();
     if let Some(config) = &self.fixed {
       config.apply(&mut options);
-      #[cfg(feature = "tailwind")]
-      if let Err(error) = self.sort_classes(&mut options, config, &self.cwd) {
-        self.notes.lock().unwrap_or_else(PoisonError::into_inner).push(error);
-      }
+    }
+    #[cfg(feature = "tailwind")]
+    if let Err(error) = self.sort_classes(&mut options, self.fixed.as_deref(), &self.cwd) {
+      self.notes.lock().unwrap_or_else(PoisonError::into_inner).push(error);
     }
     options
   }

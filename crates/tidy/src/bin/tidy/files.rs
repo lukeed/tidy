@@ -125,11 +125,12 @@ fn sources(args: &mut pico_args::Arguments, mode: Mode) -> Result<Sources, Strin
   let skip_unknown = args.contains("--skip-unknown");
   let fixed: Option<PathBuf> = args.opt_value_from_str("--config").map_err(error)?;
   let resolver = match (args.contains("--no-config"), fixed) {
-    (true, _) => None,
-    (false, Some(path)) => Some(Resolver::fixed(Config::read(&path)?)),
-    (false, None) => Some(Resolver::default()),
+    (true, _) => Resolver::without_files(),
+    (false, Some(path)) => Resolver::fixed(Config::read(&path)?),
+    (false, None) => Resolver::default(),
   };
   flags.shared = flags::shared(args)?;
+  let resolver = resolver.with_flags(flags.clone());
   Ok(Sources { resolver, flags, language, skip_unknown })
 }
 
@@ -197,10 +198,8 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
   }
   let sources = &request.sources;
   let listing = |dir: &Path, entries: &[tidy::walk::Entry]| {
-    if let Some(resolver) = &sources.resolver {
-      let configs = entries.iter().filter(|entry| entry.kind == tidy::walk::Kind::File);
-      resolver.listing(dir, configs.map(|entry| entry.name));
-    }
+    let configs = entries.iter().filter(|entry| entry.kind == tidy::walk::Kind::File);
+    sources.resolver.listing(dir, configs.map(|entry| entry.name));
   };
   let report = tidy::walk::run(&paths, &options, listing, Formatter::default, |formatter, file| {
     let path = named(&file.path);
@@ -220,10 +219,8 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
     }
   });
   let printed = print(&report, named)?;
-  if let Some(resolver) = &sources.resolver {
-    for note in resolver.notes() {
-      eprintln!("tidy: {note}");
-    }
+  for note in sources.resolver.notes() {
+    eprintln!("tidy: {note}");
   }
   if !printed {
     return Ok(ExitCode::from(2));

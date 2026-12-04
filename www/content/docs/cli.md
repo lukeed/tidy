@@ -138,6 +138,7 @@ Every one of these has a config equivalent, documented in [Options](/docs/option
 | `--bracket-same-line`         | off               | Keep the `>` of a multi-line tag on the last line.                           |
 | `--ignore <name>`             | `prettier-ignore` | The name of the ignore directive.                                            |
 | `--no-embedded`               |                   | Leave code of other languages inside a file as it is written.                |
+| `--tailwind`                  | off               | Sort Tailwind CSS classes, with the config's `tailwind` settings if any.     |
 
 ## Other
 

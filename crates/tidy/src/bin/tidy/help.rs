@@ -15,6 +15,7 @@ const FORMATTING: &str = "  Formatting Options
     --bracket-same-line            Keep a tag's > on its last line
     --ignore <name>                Ignore directive  (default prettier-ignore)
     --no-embedded                  Skip embedded code
+    --tailwind                     Sort Tailwind CSS classes
 ";
 
 const LANGUAGES: &str = "  Languages
