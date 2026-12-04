@@ -73,16 +73,14 @@ impl<'a> Visit<'a> for Finder<'_, '_, 'a> {
   }
 }
 
-/// `text` with the classes in the strings of its class expressions sorted, or `None` if nothing changes. The template
-/// starts at `body`.
+/// `text` with the classes in the strings of its class expressions sorted, or `None` if nothing changes. `template`
+/// is its template, parsed.
 pub(super) fn with_sorted_expressions(
+  template: &super::Template<'_>,
   text: &str,
-  body: usize,
   sort: &Sort,
   ignore: &str,
 ) -> Option<String> {
-  let allocator = oxc_allocator::Allocator::default();
-  let template = super::parse_template(&allocator, text, body).ok()?;
   let tree = Tree::new(template.print, &template.notes);
   let matcher = Matcher::new(sort, Host::Astro);
   let mut finder =

@@ -77,6 +77,16 @@ fn sorts_class_attributes_in_astro() {
 }
 
 #[test]
+fn sorts_class_expressions_in_astro() {
+  let text = "---\nconst x = 1;\n---\n<div class:list={[\"p-4 m-2\", { \"flex p-1\": x }]}>a</div>\n<div className={x ? \"p-4 m-2\" : `p-2 m-1 ${x}`}>b</div>\n<!-- prettier-ignore -->\n<div class:list={[\"p-4 m-2\"]}>c</div>\n<span class:list={[\"m-2 p-4\"]}>d</span>\n";
+  let printed = tidy::format(text, Language::Astro, &options(), None, &mut Verbatim).unwrap();
+  assert_eq!(
+    printed,
+    "---\nconst x = 1;\n---\n\n<div class:list={[\"m-2 p-4\", { \"flex p-1\": x }]}>a</div>\n<div className={x ? \"m-2 p-4\" : `m-1 p-2 ${x}`}>b</div>\n<!-- prettier-ignore -->\n<div class:list={[\"p-4 m-2\"]}>c</div>\n<span class:list={[\"m-2 p-4\"]}>d</span>\n"
+  );
+}
+
+#[test]
 fn sorts_more_attributes_by_name_and_pattern() {
   let mut sort = Sort::new(Arc::new(Tailwind::default()));
   sort.attributes = tidy::tailwind::Names::new(&["data-x".into(), "/.*Class$/".into()]);

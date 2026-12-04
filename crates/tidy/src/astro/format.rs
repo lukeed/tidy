@@ -145,16 +145,7 @@ impl Formatter {
       self.output.push_str(&front_matter(text, fences, options, embed)?);
     }
     let body = fences.as_ref().map_or(0, |it| it.body);
-    #[cfg(feature = "tailwind")]
-    let sorted = (options.tailwind.as_ref())
-      .filter(|sort| {
-        ["class:list", "className"].iter().any(|it| text.contains(it))
-          || !sort.attributes.is_empty()
-      })
-      .and_then(|sort| super::tailwind::with_sorted_expressions(text, body, sort, &options.ignore));
-    #[cfg(feature = "tailwind")]
-    let text = sorted.as_deref().unwrap_or(text);
-    let template = self.template(text, body, options, embed)?;
+    let template = self.template(text, body, options, embed, true)?;
     if let Some(template) = template {
       if fences.is_some() {
         self.output.push_str("\n\n");
@@ -168,16 +159,31 @@ impl Formatter {
     Ok(crate::with_bom(bom, &mut self.output))
   }
 
+  /// The template, formatted. With `sorts_classes`, if the classes of an expression change, the text with them sorted
+  /// is parsed again.
   fn template(
     &mut self,
     text: &str,
     body: usize,
     options: &Options,
     embed: &mut dyn Embed,
+    sorts_classes: bool,
   ) -> Result<Option<String>, Error> {
     self.allocator.reset();
     let allocator = &self.allocator;
     let mut template = parse_template(allocator, text, body)?;
+    #[cfg(feature = "tailwind")]
+    if let Some(sort) = (options.tailwind.as_ref()).filter(|sort| {
+      sorts_classes
+        && (["class:list", "className"].iter().any(|it| text.contains(it))
+          || !sort.attributes.is_empty())
+    }) && let Some(sorted) =
+      super::tailwind::with_sorted_expressions(&template, text, sort, &options.ignore)
+    {
+      return self.template(&sorted, body, options, embed, false);
+    }
+    #[cfg(not(feature = "tailwind"))]
+    let _ = sorts_classes;
     let scripts = options.scripts();
     let facts = match Facts::build(&mut template, options, &scripts, allocator, embed) {
       Ok(facts) => facts,
