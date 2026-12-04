@@ -74,9 +74,9 @@ impl Tailwind {
   }
 }
 
-/// Names and name patterns, like `"clsx"` or `"/^tw/"`.
+/// Names and name patterns, like `"clsx"` or `"/^tw/"`. Empty, it has no list, so that cloning it costs nothing.
 #[derive(Clone, Debug, Default)]
-pub struct Names(Arc<NameList>);
+pub struct Names(Option<Arc<NameList>>);
 
 #[derive(Debug, Default)]
 struct NameList {
@@ -88,7 +88,7 @@ struct NameList {
 
 impl PartialEq for Names {
   fn eq(&self, other: &Names) -> bool {
-    self.0.source == other.0.source
+    self.list().source == other.list().source
   }
 }
 
@@ -108,26 +108,32 @@ impl Names {
         None => all.names.push(it.clone()),
       }
     }
-    Names(Arc::new(all))
+    Names((!list.is_empty()).then(|| Arc::new(all)))
+  }
+
+  fn list(&self) -> &NameList {
+    static EMPTY: NameList =
+      NameList { source: Vec::new(), names: Vec::new(), patterns: Vec::new() };
+    self.0.as_deref().unwrap_or(&EMPTY)
   }
 
   pub fn is_empty(&self) -> bool {
-    self.0.names.is_empty() && self.0.patterns.is_empty()
+    self.list().names.is_empty() && self.list().patterns.is_empty()
   }
 
   /// The plugin's `hasMatch`
   pub fn has(&self, name: &str) -> bool {
-    self.0.names.iter().any(|it| it == name) || self.matches_pattern(name)
+    self.list().names.iter().any(|it| it == name) || self.matches_pattern(name)
   }
 
   /// The entries that aren't patterns.
   pub(crate) fn plain(&self) -> &[String] {
-    &self.0.names
+    &self.list().names
   }
 
   /// True if one of the patterns matches `name`.
   pub(crate) fn matches_pattern(&self, name: &str) -> bool {
-    self.0.patterns.iter().any(|it| it.find(name).is_some())
+    self.list().patterns.iter().any(|it| it.find(name).is_some())
   }
 }
 
