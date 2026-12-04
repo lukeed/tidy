@@ -9,27 +9,28 @@ Five other formatters cover much of the same ground: Prettier, Biome, oxfmt, dpr
 
 ## At a glance
 
-|                 | tidy     | Prettier   | Biome   | oxfmt             | dprint  |
-| --------------- | -------- | ---------- | ------- | ----------------- | ------- |
-| Output          | Prettier | Prettier   | its own | close to Prettier | its own |
-| Written in      | Rust     | JavaScript | Rust    | Rust              | Rust    |
-| Runtime needed  | none     | Node       | none    | none              | none    |
-| Plugins         | none     | many       | none    | none              | many    |
-| Also lints      | no       | no         | yes     | no                | no      |
-| JS, TS, JSX     | yes      | yes        | yes     | yes               | plugin  |
-| CSS, SCSS, Less | yes      | yes        | yes     | yes               | plugin  |
-| Sass            | yes      | no         | no      | no                | plugin  |
-| HTML, Vue       | yes      | yes        | partial | partial           | plugin  |
-| Astro           | yes      | plugin     | partial | plugin            | plugin  |
-| Svelte          | yes      | plugin     | partial | plugin            | plugin  |
-| Markdown        | yes      | yes        | yes     | yes               | plugin  |
-| YAML            | yes      | yes        | partial | yes               | plugin  |
-| JSON, JSONC     | yes      | yes        | yes     | yes               | plugin  |
-| TOML            | yes      | plugin     | no      | yes               | plugin  |
-| XML, SVG        | yes      | plugin     | no      | no                | plugin  |
-| Dockerfile      | yes      | plugin     | no      | no                | plugin  |
-| INI             | yes      | plugin     | no      | no                | no      |
-| GraphQL         | yes      | yes        | yes     | yes               | plugin  |
+|                  | tidy     | Prettier   | Biome   | oxfmt             | dprint  |
+| ---------------- | -------- | ---------- | ------- | ----------------- | ------- |
+| Output           | Prettier | Prettier   | its own | close to Prettier | its own |
+| Written in       | Rust     | JavaScript | Rust    | Rust              | Rust    |
+| Runtime needed   | none     | Node       | none    | none              | none    |
+| Plugins          | none     | many       | none    | none              | many    |
+| Also lints       | no       | no         | yes     | no                | no      |
+| JS, TS, JSX      | yes      | yes        | yes     | yes               | plugin  |
+| CSS, SCSS, Less  | yes      | yes        | yes     | yes               | plugin  |
+| Sass             | yes      | no         | no      | no                | plugin  |
+| HTML, Vue        | yes      | yes        | partial | partial           | plugin  |
+| Astro            | yes      | plugin     | partial | plugin            | plugin  |
+| Svelte           | yes      | plugin     | partial | plugin            | plugin  |
+| Markdown         | yes      | yes        | yes     | yes               | plugin  |
+| YAML             | yes      | yes        | partial | yes               | plugin  |
+| JSON, JSONC      | yes      | yes        | yes     | yes               | plugin  |
+| TOML             | yes      | plugin     | no      | yes               | plugin  |
+| XML, SVG         | yes      | plugin     | no      | no                | plugin  |
+| Dockerfile       | yes      | plugin     | no      | no                | plugin  |
+| INI              | yes      | plugin     | no      | no                | no      |
+| GraphQL          | yes      | yes        | yes     | yes               | plugin  |
+| Tailwind classes | yes      | plugin     | partial | yes               | plugin  |
 
 In Prettier's column, "plugin" is a separate package you install and register. dprint formats every language through a plugin.
 

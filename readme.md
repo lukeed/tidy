@@ -9,6 +9,7 @@ It's _fast_.<br>On a 12,000-file corpus of every language (except XML), tidy che
 - **Matches Prettier**<br>100% of 3,906 JavaScript files and 3,308 of 3,309 TypeScript files in the bench corpus (with JSDoc formatting off)
 - **Matches CSharpier for C#**<br>all 217 of CSharpier's formatting tests, and 22,009 of 22,009 files of ten C# repositories, as CSharpier 1.4.2 prints them
 - **Formats the code inside your code**<br>styles and scripts in HTML, Vue, Astro and Svelte, Markdown code blocks and front matter, CSS, GraphQL, HTML and Markdown in JS templates
+- **Sorts Tailwind CSS classes**<br>as prettier-plugin-tailwindcss does, in markup, JSX and `@apply`, with no JavaScript: it reads your theme from your style sheet
 - **Configurable, if needed**<br>Reads `tidy.json`, `tidy.jsonc` or `tidy.toml`, plus `.editorconfig`
 - **Stable JS and TS output**<br>where Prettier's output would change on its next run, tidy prints where it settles, so `tidy check` stays green in CI
 
