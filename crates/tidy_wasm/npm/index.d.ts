@@ -28,7 +28,6 @@ export type Lang =
   | "dockerfile"
   | "ini"
   | "gitconfig"
-  | "cs"
   | (string & {});
 
 /**
@@ -85,7 +84,7 @@ export namespace Options {
     embedded?: boolean;
 
     /**
-     * The line ending to write. C# keeps the first one of each file by default.
+     * The line ending to write.
      *
      * @default "lf"
      */
@@ -102,7 +101,7 @@ export namespace Options {
     ignore?: string;
 
     /**
-     * The width of one indent. 4 for C#.
+     * The width of one indent.
      *
      * @default 2
      */
@@ -155,7 +154,7 @@ export namespace Options {
     whitespace?: "strict" | "auto" | "ignore";
 
     /**
-     * The line width the printer fits to. 120 for Dockerfiles, 100 for C#.
+     * The line width the printer fits to. 120 for Dockerfiles.
      *
      * @default 80
      */
@@ -194,9 +193,6 @@ export namespace Options {
        */
       shorthand?: boolean;
     };
-
-    /** Options for C# only. */
-    csharp?: Common;
 
     /** Options for CSS, SCSS, Less and Sass only. */
     css?: Common;

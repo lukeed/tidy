@@ -42,7 +42,7 @@ fn stderr(output: &Output) -> String {
 }
 
 /// The names the help lists for `--lang`: those of code fences, and extensions.
-const LANGUAGES: [&str; 27] = [
+const LANGUAGES: [&str; 26] = [
   "css",
   "scss",
   "sass",
@@ -69,7 +69,6 @@ const LANGUAGES: [&str; 27] = [
   "dockerfile",
   "ini",
   "gitconfig",
-  "cs",
 ];
 #[test]
 fn prints_help_without_a_command() {

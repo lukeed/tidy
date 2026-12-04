@@ -98,10 +98,6 @@ run = "bun bench/run.ts"
 description = "Compare tidy's parsers with Rust crates: mise run bench:parse -- [--runs <n>] [--only <language,...>] [--rejects] [<corpus>]"
 run = "bun bench/parse.ts"
 
-[tasks."bench:csharp"]
-description = "Compare tidy's C# formatter with CSharpier's in memory, with .NET 10: mise run bench:csharp -- [--runs <n>] [--threads <n,...>] [<corpus>]"
-run = "bun bench/csharp.ts"
-
 [tasks."bench:ab"]
 description = "Time the working tree against a git revision: mise run bench:ab -- [--rev <rev>] <dir>..."
 run = "bun bench/ab.ts"
@@ -123,20 +119,6 @@ run = "cargo run --release --"
 [tasks."oracle:dockerfile"]
 description = "Compare Dockerfiles with dprint-plugin-dockerfile 0.7.0: mise run oracle:dockerfile -- specs <dir> | files <dir>... | fuzz [count] <dir>..."
 dir = "tests/oracle/dockerfile"
-run = "cargo run --release --"
-
-[tasks."oracle:csharp:roslyn"]
-description = "Write Roslyn 5.12.0's C# trees and CSharpier 1.4.2's outputs, with .NET 10: mise run oracle:csharp:roslyn -- tree <out> <path>... | format <out> [--tabs=auto] <path>... | doc <file>"
-dir = "tests/oracle/csharp/roslyn"
-run = "dotnet run -c Release --"
-
-[tasks."generate:csharp"]
-description = "Write C#'s syntax kinds and nodes, and the oracle's fields, from Roslyn 5.12.0's source: mise run generate:csharp -- <roslyn>/src/Compilers/CSharp/Portable/Syntax"
-run = "node tests/oracle/csharp/generate.ts"
-
-[tasks."oracle:csharp"]
-description = "Compare C# with Roslyn's trees and CSharpier's outputs: mise run oracle:csharp -- trees <trees> <dir> | print <trees> <expected> | fixtures <trees> | files <dir> <expected> | doc <tree>"
-dir = "tests/oracle/csharp"
 run = "cargo run --release --"
 
 [tasks."oracle:js"]

@@ -35,7 +35,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -51,7 +51,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -156,7 +156,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -172,141 +172,6 @@
       "default": true,
       "description": "Spaces inside the braces of JSON and JS objects, and YAML flow mappings.",
       "type": "boolean"
-    },
-    "csharp": {
-      "additionalProperties": false,
-      "description": "Options for C# only.",
-      "properties": {
-        "bracketSameLine": {
-          "default": false,
-          "description": "Keep the `>` of a multi-line tag on the last line.",
-          "type": "boolean"
-        },
-        "bracketSpacing": {
-          "default": true,
-          "description": "Spaces inside the braces of JSON and JS objects, and YAML flow mappings.",
-          "type": "boolean"
-        },
-        "embedded": {
-          "default": true,
-          "description": "Format the code of other languages inside a file.",
-          "type": "boolean"
-        },
-        "eol": {
-          "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
-          "enum": ["lf", "crlf", "cr"],
-          "type": "string"
-        },
-        "ignore": {
-          "default": "prettier-ignore",
-          "description": "The name of the ignore directive. A comment with this name skips the next node. It can list the tools it applies to after the name, as `prettier-ignore format,lint`, and then applies only when `format` is one of them.",
-          "type": "string"
-        },
-        "indent": {
-          "default": 2,
-          "description": "The width of one indent. 4 for C#.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "quote": {
-          "default": "double",
-          "description": "Quotes in Handlebars, style sheets, JSON5, YAML and JS.",
-          "enum": ["double", "single"],
-          "type": "string"
-        },
-        "singleAttributePerLine": {
-          "default": false,
-          "description": "Put each attribute on its own line.",
-          "type": "boolean"
-        },
-        "tabs": {
-          "default": false,
-          "description": "Indent with tabs.",
-          "type": "boolean"
-        },
-        "tailwind": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "additionalProperties": false,
-              "description": "Sort classes as `true` does, with these settings.",
-              "properties": {
-                "attributes": {
-                  "default": [],
-                  "description": "More attributes whose values are classes, besides `class`, `className` and each framework's own. An entry in slashes is a regular expression: `\"/^data-/\"`.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "functions": {
-                  "default": [],
-                  "description": "Functions whose arguments are classes, like `clsx` or `cn`. An entry in slashes is a regular expression.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "preserve": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "duplicates": {
-                          "default": false,
-                          "description": "Keep duplicate classes.",
-                          "type": "boolean"
-                        },
-                        "whitespace": {
-                          "default": false,
-                          "description": "Keep the whitespace around and between classes.",
-                          "type": "boolean"
-                        }
-                      },
-                      "title": "TailwindPreserve",
-                      "type": "object"
-                    }
-                  ],
-                  "default": false,
-                  "description": "Keep whitespace and duplicate classes: `true` for both."
-                },
-                "stylesheet": {
-                  "description": "The project's Tailwind CSS 4 entry style sheet, from the config's folder. It decides the theme, the custom utilities and the custom variants. Without it, Tailwind's own theme.",
-                  "type": "string"
-                }
-              },
-              "title": "Tailwind",
-              "type": "object"
-            }
-          ],
-          "default": false,
-          "description": "Sort Tailwind CSS classes as `prettier-plugin-tailwindcss` does, in HTML, Vue, Handlebars, Astro, Svelte, JSX, scripts and `@apply`. A section's settings override the top-level ones one by one."
-        },
-        "trailingComma": {
-          "default": true,
-          "description": "Trailing commas in SCSS, JSONC, JSON5, YAML flow collections, TOML arrays and JS.",
-          "type": "boolean"
-        },
-        "whitespace": {
-          "default": "auto",
-          "description": "Whitespace sensitivity in HTML, Vue, Handlebars, Astro, Svelte and XML. `strict` for XML.",
-          "enum": ["strict", "auto", "ignore"],
-          "type": "string"
-        },
-        "width": {
-          "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "type": "object"
     },
     "css": {
       "additionalProperties": false,
@@ -329,7 +194,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -340,7 +205,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -436,7 +301,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -464,7 +329,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -480,7 +345,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -581,7 +446,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -595,7 +460,7 @@
     },
     "eol": {
       "default": "lf",
-      "description": "The line ending to write. C# keeps the first one of each file by default.",
+      "description": "The line ending to write.",
       "enum": ["lf", "crlf", "cr"],
       "type": "string"
     },
@@ -620,7 +485,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -631,7 +496,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -727,7 +592,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -761,7 +626,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -772,7 +637,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -868,7 +733,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -896,7 +761,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -907,7 +772,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1003,7 +868,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -1017,7 +882,7 @@
     },
     "indent": {
       "default": 2,
-      "description": "The width of one indent. 4 for C#.",
+      "description": "The width of one indent.",
       "minimum": 0,
       "type": "integer"
     },
@@ -1042,7 +907,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -1053,7 +918,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1154,7 +1019,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -1188,7 +1053,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -1287,7 +1152,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1580,7 +1445,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -1608,7 +1473,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -1619,7 +1484,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1727,7 +1592,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -1767,7 +1632,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -1790,7 +1655,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1910,7 +1775,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         },
@@ -1956,7 +1821,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -1967,7 +1832,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2063,7 +1928,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -2101,7 +1966,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -2112,7 +1977,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2245,7 +2110,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -2387,7 +2252,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -2398,7 +2263,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2529,7 +2394,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -2562,7 +2427,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -2573,7 +2438,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2674,7 +2539,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -2689,7 +2554,7 @@
     },
     "width": {
       "default": 80,
-      "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+      "description": "The line width the printer fits to. 120 for Dockerfiles.",
       "minimum": 0,
       "type": "integer"
     },
@@ -2720,7 +2585,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -2731,7 +2596,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2837,7 +2702,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         }
@@ -2865,7 +2730,7 @@
         },
         "eol": {
           "default": "lf",
-          "description": "The line ending to write. C# keeps the first one of each file by default.",
+          "description": "The line ending to write.",
           "enum": ["lf", "crlf", "cr"],
           "type": "string"
         },
@@ -2876,7 +2741,7 @@
         },
         "indent": {
           "default": 2,
-          "description": "The width of one indent. 4 for C#.",
+          "description": "The width of one indent.",
           "minimum": 0,
           "type": "integer"
         },
@@ -2972,7 +2837,7 @@
         },
         "width": {
           "default": 80,
-          "description": "The line width the printer fits to. 120 for Dockerfiles, 100 for C#.",
+          "description": "The line width the printer fits to. 120 for Dockerfiles.",
           "minimum": 0,
           "type": "integer"
         },

@@ -43,8 +43,6 @@ tidy = { path = "../../crates/tidy", features = ["config"] }
 tl = "=0.7.8"
 toml = "=1.1.8"
 toml_edit = "=0.25.17"
-tree-sitter = "=0.26.13"
-tree-sitter-c-sharp = "=0.23.5"
 yaml-rust2 = "=0.13.0"
 yaml_parser = "=0.3.0"
 

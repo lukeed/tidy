@@ -45,8 +45,6 @@ pub struct Config {
   pub dockerfile: Dockerfile,
   pub ini: Ini,
   pub graphql: Shared,
-  #[cfg(feature = "csharp")]
-  pub csharp: Shared,
   #[cfg(feature = "js")]
   pub js: Js,
   #[cfg(feature = "astro")]
@@ -319,8 +317,6 @@ impl Config {
         "dockerfile" => config.dockerfile = dockerfile(section("dockerfile")?)?,
         "ini" => config.ini = ini(section("ini")?)?,
         "graphql" => config.graphql = shared_only(section("graphql")?, "graphql")?,
-        #[cfg(feature = "csharp")]
-        "csharp" => config.csharp = shared_only(section("csharp")?, "csharp")?,
         #[cfg(feature = "js")]
         "js" => config.js = js(section("js")?)?,
         #[cfg(feature = "astro")]
@@ -368,8 +364,6 @@ impl Config {
     self.ini.shared.ini(&mut options.ini);
     set(&mut options.ini.spaces, self.ini.space_around_equals);
     self.graphql.graphql(&mut options.graphql);
-    #[cfg(feature = "csharp")]
-    self.csharp.csharp(&mut options.csharp);
     #[cfg(feature = "js")]
     self.js.apply(&mut options.js);
     #[cfg(feature = "astro")]
@@ -1273,10 +1267,6 @@ impl Resolver {
 fn has_classes(path: &Path) -> bool {
   use crate::Language;
   let language = Language::file(&path.to_string_lossy());
-  #[cfg(feature = "csharp")]
-  if language == Some(Language::Csharp) {
-    return false;
-  }
   !matches!(
     language,
     Some(

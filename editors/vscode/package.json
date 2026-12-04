@@ -42,7 +42,6 @@
   ],
   "activationEvents": [
     "onLanguage:astro",
-    "onLanguage:csharp",
     "onLanguage:css",
     "onLanguage:dockerfile",
     "onLanguage:graphql",

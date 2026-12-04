@@ -99,13 +99,6 @@ fn languages() -> Vec<(&'static str, Vec<Tool>)> {
       ],
     ),
     (
-      "csharp",
-      vec![
-        tool("tidy", "Roslyn's tree, trivia", tidy::bench::csharp),
-        tool("tree-sitter-c-sharp", "tree, error tolerant", tree_sitter_csharp),
-      ],
-    ),
-    (
       "ini",
       vec![
         tool("tidy", "lines, comments", tidy::bench::ini),
@@ -371,11 +364,4 @@ fn walk(path: &Path, out: &mut Vec<PathBuf>) {
       _ => {}
     }
   }
-}
-
-/// tree-sitter's C# grammar, which reads past errors: a tree with an error node is a reject.
-fn tree_sitter_csharp(text: &str) -> bool {
-  let mut parser = tree_sitter::Parser::new();
-  parser.set_language(&tree_sitter_c_sharp::LANGUAGE.into()).expect("the C# grammar");
-  parser.parse(text, None).is_some_and(|tree| !black_box(tree).root_node().has_error())
 }

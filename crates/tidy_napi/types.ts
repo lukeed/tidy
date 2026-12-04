@@ -48,7 +48,6 @@ let langs = [
   "dockerfile",
   "ini",
   "gitconfig",
-  "cs",
 ];
 
 function type(property: Property): string {
