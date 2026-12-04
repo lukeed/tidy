@@ -14,6 +14,35 @@ struct Context {
   has_next: bool,
   /// It's inside a `(concat ..)`.
   is_in_concat: bool,
+  /// `[start, end]`: true if a string's rendered value comes right after, or right before, something that isn't, or
+  /// might not be, whitespace. The plugin doesn't check this, so it turns `{{concat "p-4 " c}}` into `"p-4"`, which
+  /// joins the last class to `c`.
+  touches: [bool; 2],
+}
+
+/// True if `id` is a text or a string that starts, or with `is_start: false` ends, with whitespace.
+fn has_white_space_at(tree: &Tree, source: &[u8], id: NodeId, is_start: bool) -> bool {
+  let (Kind::Text { chars: text } | Kind::String { value: text }) = tree.kind(id) else {
+    return false;
+  };
+  let text = tree.text(source, text);
+  let end = if is_start { text.first() } else { text.last() };
+  end.is_some_and(u8::is_ascii_whitespace)
+}
+
+/// `touches` for `nodes[index]`, the consecutive parts of a container whose own `touches` is `outer`.
+fn touches_of(
+  tree: &Tree,
+  source: &[u8],
+  nodes: &[NodeId],
+  index: usize,
+  outer: [bool; 2],
+) -> [bool; 2] {
+  let before = index.checked_sub(1).and_then(|it| nodes.get(it));
+  [
+    before.map_or(outer[0], |it| !has_white_space_at(tree, source, *it, false)),
+    nodes.get(index + 1).map_or(outer[1], |it| !has_white_space_at(tree, source, *it, true)),
+  ]
 }
 
 fn is_concat(tree: &Tree, source: &[u8], call: Call) -> bool {
@@ -35,14 +64,27 @@ pub(super) fn sort_classes(tree: &mut Tree, source: &[u8], sort: &Sort) {
   while let Some((id, context)) = stack.pop() {
     let call = |call: Call, context: Context, stack: &mut Vec<(NodeId, Context)>| {
       let nodes = [call.path].into_iter().chain(tree.list(call.pairs).iter().copied());
-      let nodes = nodes.chain(tree.list(call.params).iter().copied());
       stack.extend(nodes.map(|it| (it, context)));
+      let (params, is_concat) = (tree.list(call.params), is_concat(tree, source, call));
+      stack.extend(params.iter().enumerate().map(|(index, &param)| {
+        let touches = match is_concat {
+          true => touches_of(tree, source, params, index, context.touches),
+          false => context.touches,
+        };
+        (param, Context { touches, ..context })
+      }));
     };
     let (old, ends) = match tree.kind(id) {
       Kind::Concat { parts } => {
         let parts = tree.list(parts);
         stack.extend(parts.iter().enumerate().map(|(index, &part)| {
-          (part, Context { has_previous: index > 0, has_next: index + 1 < parts.len(), ..context })
+          let context = Context {
+            has_previous: index > 0,
+            has_next: index + 1 < parts.len(),
+            touches: touches_of(tree, source, parts, index, context.touches),
+            ..context
+          };
+          (part, context)
         }));
         continue;
       }
@@ -73,11 +115,12 @@ pub(super) fn sort_classes(tree: &mut Tree, source: &[u8], sort: &Sort) {
       Kind::String { value } => {
         let old = tree.text(source, value);
         let ends_with_horizontal_white_space = matches!(old, [.., b' ' | b'\t' | 0x0B | 0x0C]);
+        let [touches_start, touches_end] = context.touches;
         let ends = Ends {
-          ignores_first: false,
-          ignores_last: context.is_in_concat && !ends_with_horizontal_white_space,
+          ignores_first: touches_start && !old.first().is_some_and(u8::is_ascii_whitespace),
+          ignores_last: (context.is_in_concat || touches_end) && !ends_with_horizontal_white_space,
           collapses_start: false,
-          collapses_end: !context.is_in_concat,
+          collapses_end: !context.is_in_concat && !touches_end,
         };
         (old, ends)
       }

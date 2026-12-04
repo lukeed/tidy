@@ -57,6 +57,16 @@ fn sorts_as_the_plugin_does() {
 }
 
 #[test]
+fn keeps_the_space_that_separates_a_string_from_the_next_argument() {
+  let text = "<div class={{concat \"p-4 m-2 \" extra}}></div>\n<div class={{concat \"p-4 m-2 \"}}></div>\n<div class={{concat extra \" p-4 m-2\"}}></div>\n<div class=\"a{{if b 'p-4 flex'}}\"></div>\n";
+  let printed = tidy::format(text, Language::Handlebars, &options(), None, &mut Verbatim).unwrap();
+  assert_eq!(
+    printed,
+    "<div class={{concat \"m-2 p-4 \" extra}}></div>\n<div class={{concat \"m-2 p-4\"}}></div>\n<div class={{concat extra \" m-2 p-4\"}}></div>\n<div class=\"a{{if b 'p-4 flex'}}\"></div>"
+  );
+}
+
+#[test]
 fn sorts_class_attributes_in_astro() {
   let text = "<div class=\"p-4 m-2 flex\" className=\"p-4 m-2\">a</div>\n<!-- prettier-ignore -->\n<div class=\"p-4 m-2\">b</div>\n{x && <span class=\"p-4 m-2\">c</span>}\n";
   let printed = tidy::format(text, Language::Astro, &options(), None, &mut Verbatim).unwrap();
