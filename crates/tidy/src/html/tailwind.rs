@@ -1,9 +1,9 @@
 //! `prettier-plugin-tailwindcss`'s `transformHtml`, for HTML and Vue. The plugin rewrites the values of the class
-//! attributes in the tree that Prettier parsed. A value is a slice of the text, so here the text is rewritten before
-//! it's parsed.
+//! attributes in the tree that Prettier parsed. A value is a slice of the text, so here the text is rewritten and
+//! parsed again.
 
+use super::Parser;
 use super::ast::{Attribute, Id, Kind, Tree};
-use super::{Parser, parse, without_front_matter};
 use crate::strings;
 use crate::tailwind::Sort;
 use crate::tailwind::expression::{Rules, sorted_in_expression};
@@ -50,9 +50,10 @@ fn kept_attributes<'c>(comment: &'c [u8], ignore: &[u8]) -> Option<Vec<&'c [u8]>
   Some(rest.split(u8::is_ascii_whitespace).filter(|it| !it.is_empty()).collect())
 }
 
-/// `text`, where every line break is `\n`, with its classes sorted, or `None` if nothing changes or it doesn't parse.
-/// The nodes and attributes that `ignore` keeps as written keep their classes too.
+/// `text`, where every line break is `\n`, with its classes sorted, or `None` if nothing changes. `tree` is `text`
+/// parsed. The nodes and attributes that `ignore` keeps as written keep their classes too.
 pub(super) fn with_sorted_classes(
+  tree: &Tree<'_>,
   text: &str,
   parser: Parser,
   sort: &Sort,
@@ -63,9 +64,6 @@ pub(super) fn with_sorted_classes(
     _ => Host::Html,
   };
   let matcher = Matcher::new(sort, host);
-  let (content, matter) = without_front_matter(text);
-  let mut tree = Tree::default();
-  parse::parse(&content, matter, parser, &mut tree).ok()?;
   let mut changes = Vec::new();
   let mut nodes: Vec<(Id, Option<Vec<&[u8]>>)> = vec![(tree.root, None)];
   while let Some((id, kept)) = nodes.pop() {

@@ -179,15 +179,23 @@ impl Formatter {
       Some(sorted) => sorted.into(),
       None => text,
     };
-    #[cfg(feature = "tailwind")]
-    let text = match (options.tailwind.as_ref())
-      .filter(|_| matches!(options.parser, Parser::Html | Parser::Vue | Parser::Lwc))
-      .and_then(|sort| tailwind::with_sorted_classes(&text, options.parser, sort, &options.ignore))
-    {
-      Some(sorted) => sorted.into(),
-      None => text,
-    };
-    let (content, matter) = without_front_matter(&text);
+    match self.parse_and_print(&text, options, embed, true)? {
+      Ran::Printed => Ok(()),
+      #[cfg(feature = "tailwind")]
+      Ran::Sorted(sorted) => self.parse_and_print(&sorted, options, embed, false).map(|_| ()),
+    }
+  }
+
+  /// Formats `text`. With `sorts_classes`, if a class list changes, it formats nothing and returns the text with the
+  /// classes sorted, which is parsed again.
+  fn parse_and_print(
+    &mut self,
+    text: &str,
+    options: &Options,
+    embed: &mut dyn crate::embed::Embed,
+    sorts_classes: bool,
+  ) -> Result<Ran, Error> {
+    let (content, matter) = without_front_matter(text);
     self.bump.reset();
     let Self { bump, docs: scratch, nodes, attrs, tokens, output: buffer } = self;
     let mut tree = ast::Tree {
@@ -200,28 +208,42 @@ impl Formatter {
     tree.attrs.reserve(content.len() / 32);
     let mut docs = crate::doc::Docs::reuse(bump, scratch);
     docs.reserve(text.len());
-    let output =
-      run(&text, &content, matter, options, embed, &mut tree, &mut docs, std::mem::take(buffer));
+    let parsed = Parsed { text, content: &content, matter, sorts_classes };
+    let output = run(parsed, options, embed, &mut tree, &mut docs, buffer);
     *scratch = docs.into_scratch();
     *nodes = crate::doc::recycle(tree.nodes);
     *attrs = crate::doc::recycle(tree.attrs);
     *tokens = tree.tokens;
-    *buffer = output?;
-    Ok(())
+    output
   }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run<'a>(
+/// What [`run`] did.
+enum Ran {
+  /// It printed the output.
+  Printed,
+  /// It found classes to sort, and returns the text with them sorted.
+  #[cfg(feature = "tailwind")]
+  Sorted(String),
+}
+
+/// The text that [`run`] formats.
+struct Parsed<'a> {
   text: &'a str,
+  /// `text` with its front matter blanked out.
   content: &'a [u8],
   matter: Option<usize>,
+  sorts_classes: bool,
+}
+
+fn run<'a>(
+  Parsed { text, content, matter, sorts_classes }: Parsed<'a>,
   options: &Options,
   embed: &mut dyn crate::embed::Embed,
   tree: &mut ast::Tree<'a>,
   docs: &mut crate::doc::Docs<'a>,
-  buffer: String,
-) -> Result<String, Error> {
+  buffer: &mut String,
+) -> Result<Ran, Error> {
   let source = text.as_bytes();
   let stats = std::env::var_os("TIDY_STATS").is_some();
   let clock = stats.then(std::time::Instant::now);
@@ -232,6 +254,16 @@ fn run<'a>(
     },
     parse::ParseError::NestedTooDeeply => Error::TooDeep,
   })?;
+  #[cfg(feature = "tailwind")]
+  if let Some(sort) = (options.tailwind.as_ref())
+    .filter(|_| sorts_classes && matches!(options.parser, Parser::Html | Parser::Vue | Parser::Lwc))
+    && let Some(sorted) =
+      tailwind::with_sorted_classes(tree, text, options.parser, sort, &options.ignore)
+  {
+    return Ok(Ran::Sorted(sorted));
+  }
+  #[cfg(not(feature = "tailwind"))]
+  let _ = sorts_classes;
   let parsed = clock.map(|clock| clock.elapsed());
   let typescript = options.parser == Parser::Vue && has_typescript_script(tree);
   #[cfg(feature = "js")]
@@ -270,7 +302,7 @@ fn run<'a>(
     eol: options.eol,
   };
   let built = clock.map(|clock| clock.elapsed());
-  let output = crate::doc::print(docs, &print, buffer);
+  *buffer = crate::doc::print(docs, &print, std::mem::take(buffer));
   if let (Some(clock), Some(parsed), Some(preprocessed), Some(built)) =
     (clock, parsed, preprocessed, built)
   {
@@ -284,7 +316,7 @@ fn run<'a>(
       ms(printed - built)
     );
   }
-  Ok(output)
+  Ok(Ran::Printed)
 }
 
 /// `text` with its front matter, if any, blanked out, and the length of the front matter.
