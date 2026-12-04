@@ -10,6 +10,7 @@ use super::utilities::{Out, Utilities, as_color};
 use super::variants::Variants;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cmp::Ordering;
+use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex};
 
 pub(crate) struct Design {
@@ -20,8 +21,15 @@ pub(crate) struct Design {
   pub(crate) important: bool,
   /// The candidates of `@source not inline(..)`.
   pub(crate) invalid: FxHashSet<String>,
-  keys: Mutex<FxHashMap<String, Option<Arc<Key>>>>,
+  keys: [Shard; SHARDS],
 }
+
+const SHARDS: usize = 32;
+
+/// Part of the cache of keys, which threads lock one at a time. Each is on its own cache line.
+#[derive(Default)]
+#[repr(align(128))]
+struct Shard(Mutex<FxHashMap<String, Option<Arc<Key>>>>);
 
 /// Where a class sorts: by its variants, then by the properties it sets.
 #[derive(Debug)]
@@ -44,7 +52,7 @@ impl Design {
       variants,
       important: false,
       invalid: FxHashSet::default(),
-      keys: Mutex::default(),
+      keys: Default::default(),
     }
   }
 
@@ -54,11 +62,12 @@ impl Design {
 
   /// The key of `class`, or `None` if Tailwind doesn't know it.
   pub(crate) fn key(&self, class: &str) -> Option<Arc<Key>> {
-    if let Some(found) = self.keys.lock().ok().and_then(|it| it.get(class).cloned()) {
+    let shard = &self.keys[(rustc_hash::FxBuildHasher.hash_one(class) as usize) % SHARDS].0;
+    if let Some(found) = shard.lock().ok().and_then(|it| it.get(class).cloned()) {
       return found;
     }
     let key = self.compute_key(class).map(Arc::new);
-    if let Ok(mut keys) = self.keys.lock() {
+    if let Ok(mut keys) = shard.lock() {
       keys.insert(class.to_owned(), key.clone());
     }
     key
