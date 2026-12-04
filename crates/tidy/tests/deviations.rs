@@ -9,9 +9,33 @@ use tidy::embed::Verbatim;
 use tidy::js;
 use tidy::{Language, css, dockerfile, graphql, handlebars, html, ini, toml, xml};
 
-fn format(parser: &str, input: &str, option: Option<&str>, width: Option<usize>) -> String {
+/// Tailwind CSS class sorting with the style sheet `css`, whose imports are the bundled files of the `tailwindcss`
+/// package. `None` without it, or without the feature.
+#[cfg(feature = "tailwind")]
+fn sort(css: Option<&str>) -> Option<tidy::tailwind::Sort> {
+  use tidy::tailwind::{Loaded, Sort, Tailwind};
+  let mut load = |id: &str, base: &str| match Tailwind::bundled(id) {
+    Some(content) => Ok(Loaded { content: content.to_owned(), base: base.to_owned() }),
+    None => Err(format!("Can't resolve '{id}'")),
+  };
+  let tailwind = match css? {
+    "" => Tailwind::default(),
+    css => Tailwind::from_css(css, "", &mut load).unwrap(),
+  };
+  Some(Sort::new(std::sync::Arc::new(tailwind)))
+}
+
+fn format(
+  parser: &str,
+  input: &str,
+  option: Option<&str>,
+  width: Option<usize>,
+  tailwind: Option<&str>,
+) -> String {
   #[cfg(not(feature = "svelte"))]
   let _ = width;
+  #[cfg(not(feature = "tailwind"))]
+  let _ = tailwind;
   let whitespace = match option {
     Some("ignore") => tidy::Whitespace::Ignore,
     Some("strict") => tidy::Whitespace::Strict,
@@ -25,8 +49,14 @@ fn format(parser: &str, input: &str, option: Option<&str>, width: Option<usize>)
     }
     "html" | "vue" => {
       let parser = if parser == "vue" { html::Parser::Vue } else { html::Parser::Html };
-      let options =
-        html::Options { parser, whitespace, format_embedded: false, ..html::Options::default() };
+      let options = html::Options {
+        parser,
+        whitespace,
+        format_embedded: false,
+        #[cfg(feature = "tailwind")]
+        tailwind: sort(tailwind),
+        ..html::Options::default()
+      };
       html::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
     "markdown" => {
@@ -48,7 +78,13 @@ fn format(parser: &str, input: &str, option: Option<&str>, width: Option<usize>)
     }
     "handlebars" => {
       let dialect = handlebars::Dialect::Handlebars;
-      let options = handlebars::Options { dialect, whitespace, ..handlebars::Options::default() };
+      let options = handlebars::Options {
+        dialect,
+        whitespace,
+        #[cfg(feature = "tailwind")]
+        tailwind: sort(tailwind),
+        ..handlebars::Options::default()
+      };
       handlebars::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
     "css" | "scss" | "less" => {
@@ -77,8 +113,14 @@ fn format(parser: &str, input: &str, option: Option<&str>, width: Option<usize>)
       tidy::svelte::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
     }
     #[cfg(feature = "astro")]
-    "astro" => tidy::astro::format(input, &tidy::astro::Options::default(), &mut Verbatim)
-      .map_err(|error| error.to_string()),
+    "astro" => {
+      let options = tidy::astro::Options {
+        #[cfg(feature = "tailwind")]
+        tailwind: sort(tailwind),
+        ..tidy::astro::Options::default()
+      };
+      tidy::astro::format(input, &options, &mut Verbatim).map_err(|error| error.to_string())
+    }
     #[cfg(feature = "js")]
     "babel" | "typescript" => {
       let (dialect, path) =
@@ -101,15 +143,17 @@ fn every_deviation_holds() {
       let input = row["input"].as_str().unwrap();
       let whitespace = row.get("whitespace").and_then(Value::as_str);
       let width = row.get("width").and_then(Value::as_u64).map(|it| it as usize);
+      let tailwind = row.get("tailwind").and_then(Value::as_str);
       for parser in row["parsers"].as_array().unwrap() {
         let parser = parser.as_str().unwrap();
         let skipped = (!cfg!(feature = "js") && matches!(parser, "babel" | "typescript"))
           || (!cfg!(feature = "astro") && parser == "astro")
-          || (!cfg!(feature = "svelte") && parser == "svelte");
+          || (!cfg!(feature = "svelte") && parser == "svelte")
+          || (!cfg!(feature = "tailwind") && tailwind.is_some());
         if skipped {
           continue;
         }
-        let printed = format(parser, input, whitespace, width);
+        let printed = format(parser, input, whitespace, width, tailwind);
         if printed != row["tidy"].as_str().unwrap() {
           failures.push(format!(
             "{id} [{parser}] {input:?}\n  expected {:?}\n  printed  {printed:?}",

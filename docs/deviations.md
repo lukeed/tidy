@@ -78,6 +78,9 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [svelte-pattern-defaults](#svelte-pattern-defaults)                                       | svelte                       | approved 2026-12-03 |
 | [svelte-script-regexes](#svelte-script-regexes)                                           | svelte                       | approved 2026-12-03 |
 | [svelte-script-parsing](#svelte-script-parsing)                                           | svelte                       | approved 2026-12-03 |
+| [tailwind-handlebars-concat](#tailwind-handlebars-concat)                                 | tailwind                     | approved 2026-12-03 |
+| [tailwind-astro](#tailwind-astro)                                                         | tailwind                     | approved 2026-12-03 |
+| [tailwind-js-plugins](#tailwind-js-plugins)                                               | tailwind                     | approved 2026-12-03 |
 | [astro-unclosed-comment](#astro-unclosed-comment)                                         | astro                        | approved 2026-12-02 |
 | [xml-embed-by-name](#xml-embed-by-name)                                                   | xml                          | approved 2026-11-23 |
 | [xml-hex-character-reference](#xml-hex-character-reference)                               | xml                          | approved 2026-11-23 |
@@ -1022,6 +1025,47 @@ tidy:     "<script>\n  function f() {\n    await g();\n  }\n</script>\n"
 input:    "<script>\nconst a = b::c\n</script>\n"
 Prettier: "<script>\n  const a = b::c;\n</script>\n"
 tidy:     "<script>\nconst a = b::c\n</script>\n"
+```
+
+## Tailwind CSS
+
+### tailwind-handlebars-concat
+
+- Status: approved 2026-12-03
+- Why: `prettier-plugin-tailwindcss` sorts each string of a `{{concat}}` as a class list of its own, and removes the whitespace at its ends. The whitespace at an end that something else follows is what separates the last class from it: `{{concat "p-4 m-2 " extra}}` renders `p-4 m-2 flex`, and the plugin's `{{concat "m-2 p-4" extra}}` renders `m-2 p-4flex`, which loses two classes. tidy keeps one space at an end of a string that another argument follows, or comes before, without whitespace between them, as bun does.
+- Where: crates/tidy/src/handlebars/tailwind.rs (`touches_of`)
+- Parser: handlebars
+
+```
+input:    "<div class={{concat \"p-4 m-2 \" extra}}></div>\n"
+Prettier: "<div class={{concat \"m-2 p-4\" extra}}></div>"
+tidy:     "<div class={{concat \"m-2 p-4 \" extra}}></div>"
+```
+
+### tailwind-astro
+
+- Status: approved 2026-12-03
+- Why: `prettier-plugin-tailwindcss` 0.8.1 reads the tree of Astro's old compiler, and `prettier-plugin-astro` 1.1.2 gives it a tree of another shape, so Prettier sorts no class in an Astro component. tidy sorts them with the plugin's rules for Astro: `class`, `className` and `class:list`, as oxfmt does.
+- Where: crates/tidy/src/astro/tailwind.rs
+- Parser: astro
+
+```
+input:    "<div class=\"p-4 m-2\"></div>\n"
+Prettier: "<div class=\"p-4 m-2\"></div>\n"
+tidy:     "<div class=\"m-2 p-4\"></div>\n"
+```
+
+### tailwind-js-plugins
+
+- Status: approved 2026-12-03
+- Why: A style sheet's `@plugin` and `@config` load JavaScript, which tidy doesn't run. The classes that the script adds are unknown to tidy, so they sort first, in their order, as the plugin sorts any class that Tailwind doesn't know. tidy says which scripts it didn't run once per run.
+- Where: crates/tidy/src/tailwind/stylesheet.rs (`build`)
+- Parser: html, with `@import "tailwindcss"; @plugin "./plugin.js";`, where the plugin adds `.fancy { color: red }`
+
+```
+input:    "<div class=\"fancy p-4\"></div>\n"
+Prettier: "<div class=\"p-4 fancy\"></div>\n"
+tidy:     "<div class=\"fancy p-4\"></div>\n"
 ```
 
 ## XML

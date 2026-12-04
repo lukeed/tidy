@@ -3089,5 +3089,47 @@
         "tidy": "<script>\nconst a = b::c\n</script>\n"
       }
     ]
+  },
+  {
+    "id": "tailwind-handlebars-concat",
+    "rows": [
+      {
+        "parsers": [
+          "handlebars"
+        ],
+        "input": "<div class={{concat \"p-4 m-2 \" extra}}></div>\n",
+        "prettier": "<div class={{concat \"m-2 p-4\" extra}}></div>",
+        "tidy": "<div class={{concat \"m-2 p-4 \" extra}}></div>",
+        "tailwind": ""
+      }
+    ]
+  },
+  {
+    "id": "tailwind-astro",
+    "rows": [
+      {
+        "parsers": [
+          "astro"
+        ],
+        "input": "<div class=\"p-4 m-2\"></div>\n",
+        "prettier": "<div class=\"p-4 m-2\"></div>\n",
+        "tidy": "<div class=\"m-2 p-4\"></div>\n",
+        "tailwind": ""
+      }
+    ]
+  },
+  {
+    "id": "tailwind-js-plugins",
+    "rows": [
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<div class=\"fancy p-4\"></div>\n",
+        "prettier": "<div class=\"p-4 fancy\"></div>\n",
+        "tidy": "<div class=\"fancy p-4\"></div>\n",
+        "tailwind": "@import \"tailwindcss\";\n@plugin \"./plugin.js\";\n"
+      }
+    ]
   }
 ]
