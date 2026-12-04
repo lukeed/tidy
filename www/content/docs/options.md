@@ -42,20 +42,21 @@ The schema is generated from the same table the parser is checked against, so it
 
 These are valid at the top level and inside any language section.
 
-| Option                   | Type                             | Default             | Prettier                     |
-| ------------------------ | -------------------------------- | ------------------- | ---------------------------- |
-| `width`                  | number                           | `80`                | `printWidth`                 |
-| `indent`                 | number                           | `2`                 | `tabWidth`                   |
-| `tabs`                   | boolean                          | `false`             | `useTabs`                    |
-| `eol`                    | `"lf"`, `"crlf"`, `"cr"`         | `"lf"`              | `endOfLine`                  |
-| `whitespace`             | `"strict"`, `"auto"`, `"ignore"` | `"auto"`            | `htmlWhitespaceSensitivity`  |
-| `quote`                  | `"double"`, `"single"`           | `"double"`          | `singleQuote`                |
-| `trailingComma`          | boolean                          | `true`              | `trailingComma`              |
-| `bracketSpacing`         | boolean                          | `true`              | `bracketSpacing`             |
-| `bracketSameLine`        | boolean                          | `false`             | `bracketSameLine`            |
-| `singleAttributePerLine` | boolean                          | `false`             | `singleAttributePerLine`     |
-| `ignore`                 | string                           | `"prettier-ignore"` | —                            |
-| `embedded`               | boolean                          | `true`              | `embeddedLanguageFormatting` |
+| Option                   | Type                             | Default             | Prettier                      |
+| ------------------------ | -------------------------------- | ------------------- | ----------------------------- |
+| `width`                  | number                           | `80`                | `printWidth`                  |
+| `indent`                 | number                           | `2`                 | `tabWidth`                    |
+| `tabs`                   | boolean                          | `false`             | `useTabs`                     |
+| `eol`                    | `"lf"`, `"crlf"`, `"cr"`         | `"lf"`              | `endOfLine`                   |
+| `whitespace`             | `"strict"`, `"auto"`, `"ignore"` | `"auto"`            | `htmlWhitespaceSensitivity`   |
+| `quote`                  | `"double"`, `"single"`           | `"double"`          | `singleQuote`                 |
+| `trailingComma`          | boolean                          | `true`              | `trailingComma`               |
+| `bracketSpacing`         | boolean                          | `true`              | `bracketSpacing`              |
+| `bracketSameLine`        | boolean                          | `false`             | `bracketSameLine`             |
+| `singleAttributePerLine` | boolean                          | `false`             | `singleAttributePerLine`      |
+| `ignore`                 | string                           | `"prettier-ignore"` | —                             |
+| `embedded`               | boolean                          | `true`              | `embeddedLanguageFormatting`  |
+| `tailwind`               | boolean, object                  | `false`             | `prettier-plugin-tailwindcss` |
 
 `width`, `indent`, `tabs`, `eol`, `ignore` and `embedded` reach every language. `width` defaults to 120 for Dockerfiles, and `whitespace` to `"strict"` for XML. The rest reach only where the idea applies:
 
@@ -64,8 +65,9 @@ These are valid at the top level and inside any language section.
 - `trailingComma`: SCSS, Sass, JSONC, JSON5, YAML flow collections, TOML arrays and JS.
 - `bracketSpacing`: JSON and JS objects, and YAML flow mappings.
 - `bracketSameLine`, `singleAttributePerLine`: HTML, Vue, Astro, Svelte, XML and JSX.
+- `tailwind`: HTML, Vue, Handlebars, Astro, Svelte, JS and JSX, and `@apply` in style sheets.
 
-`ignore` names the [ignore directive](/docs/ignore/); `embedded` turns [embedded code](/docs/embedded/) on and off.
+`ignore` names the [ignore directive](/docs/ignore/); `embedded` turns [embedded code](/docs/embedded/) on and off. `tailwind` is in [Sorting Tailwind CSS classes](#sorting-tailwind-css-classes).
 
 ```json [tidy.json]
 {
@@ -75,6 +77,42 @@ These are valid at the top level and inside any language section.
   "css": { "quote": "double" }
 }
 ```
+
+## Sorting Tailwind CSS classes
+
+Off by default. `tailwind` turns it on, and sorts classes in the order that `prettier-plugin-tailwindcss` gives them: the order in which Tailwind CSS emits their rules. tidy runs no JavaScript to find that order. It has its own port of the parts of Tailwind CSS 4.3.5 that decide it, and reads your theme from your style sheet.
+
+```json [tidy.json]
+{
+  "tailwind": {
+    "stylesheet": "./src/app.css",
+    "functions": ["clsx", "cn", "cva"]
+  }
+}
+```
+
+| Option                | Type    | Default | Prettier                     |
+| --------------------- | ------- | ------- | ---------------------------- |
+| `stylesheet`          | string  | none    | `tailwindStylesheet`         |
+| `attributes`          | strings | `[]`    | `tailwindAttributes`         |
+| `functions`           | strings | `[]`    | `tailwindFunctions`          |
+| `preserve.whitespace` | boolean | `false` | `tailwindPreserveWhitespace` |
+| `preserve.duplicates` | boolean | `false` | `tailwindPreserveDuplicates` |
+
+- `stylesheet` is your entry style sheet, from the config's folder. tidy follows its `@import`s, from `node_modules` too, and reads `@theme`, `@utility`, `@custom-variant` and the options of `@import "tailwindcss"`, such as `prefix(…)`. Without it, tidy sorts with Tailwind's own theme.
+- `attributes` adds to `class`, `className` and the attributes each framework has, such as Vue's `:class`. `functions` names the calls whose arguments are classes. An entry in slashes is a regular expression: `"/^data-/"`.
+- `preserve: true` keeps both whitespace and duplicate classes.
+
+A section's settings override the top-level ones one by one. This turns sorting off for Svelte only:
+
+```json [tidy.json]
+{
+  "tailwind": true,
+  "svelte": { "tailwind": false }
+}
+```
+
+Sorting reads Tailwind CSS 4. A style sheet's `@plugin` and `@config` load JavaScript, which tidy doesn't run, so the classes they add sort as classes that Tailwind doesn't know: first, in the order they were in. See [Deviations](/docs/deviations/).
 
 ## Language sections
 
@@ -286,13 +324,13 @@ Shared options only. `css` covers SCSS, Less and Sass.
 
 ## Prettier options with no equivalent
 
-| Prettier                        | Why not                                                         |
-| ------------------------------- | --------------------------------------------------------------- |
-| `parser`                        | A command-line flag, `--lang`, which takes a code fence's name. |
-| `filepath`                      | A flag, `--stdin=<path>`.                                       |
-| `plugins`                       | tidy runs no plugins. Import sorters are `js.sortImports`.      |
-| `rangeStart`, `rangeEnd`        | Not supported. Use an [ignore directive](/docs/ignore/).        |
-| `requirePragma`, `insertPragma` | Not supported.                                                  |
-| `endOfLine: "auto"`             | Not supported. Name the ending you want.                        |
-| `overrides`                     | A language's section, or a `tidy.json` in the folder.           |
-| `jsxBracketSameLine`            | Removed in Prettier 3. Use `bracketSameLine`.                   |
+| Prettier                        | Why not                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| `parser`                        | A command-line flag, `--lang`, which takes a code fence's name.                             |
+| `filepath`                      | A flag, `--stdin=<path>`.                                                                   |
+| `plugins`                       | tidy runs no plugins. Import sorters are `js.sortImports`, and class sorting is `tailwind`. |
+| `rangeStart`, `rangeEnd`        | Not supported. Use an [ignore directive](/docs/ignore/).                                    |
+| `requirePragma`, `insertPragma` | Not supported.                                                                              |
+| `endOfLine: "auto"`             | Not supported. Name the ending you want.                                                    |
+| `overrides`                     | A language's section, or a `tidy.json` in the folder.                                       |
+| `jsxBracketSameLine`            | Removed in Prettier 3. Use `bracketSameLine`.                                               |
