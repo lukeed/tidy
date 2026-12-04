@@ -218,11 +218,57 @@ fn legacy_theme(design: &Design, _: bool, arguments: &[&str]) -> Result<String, 
     true => path.clone(),
     false => legacy_variable(&path),
   };
-  match resolve_theme_value(design, &variable, true) {
+  match resolve_theme_value(design, &variable, true).or_else(|| legacy_spacing(&path)) {
     Some(value) => Ok(value),
     None if !fallback.is_empty() => Ok(fallback.join(", ")),
     None => Err(format!("Could not resolve value for theme function: `theme({path})`.")),
   }
+}
+
+/// `spacing` of Tailwind 3's default theme, which `theme()` reads through Tailwind's compatibility with it.
+const LEGACY_SPACING: [(&str, &str); 35] = [
+  ("px", "1px"),
+  ("0", "0px"),
+  ("0.5", "0.125rem"),
+  ("1", "0.25rem"),
+  ("1.5", "0.375rem"),
+  ("2", "0.5rem"),
+  ("2.5", "0.625rem"),
+  ("3", "0.75rem"),
+  ("3.5", "0.875rem"),
+  ("4", "1rem"),
+  ("5", "1.25rem"),
+  ("6", "1.5rem"),
+  ("7", "1.75rem"),
+  ("8", "2rem"),
+  ("9", "2.25rem"),
+  ("10", "2.5rem"),
+  ("11", "2.75rem"),
+  ("12", "3rem"),
+  ("14", "3.5rem"),
+  ("16", "4rem"),
+  ("20", "5rem"),
+  ("24", "6rem"),
+  ("28", "7rem"),
+  ("32", "8rem"),
+  ("36", "9rem"),
+  ("40", "10rem"),
+  ("44", "11rem"),
+  ("48", "12rem"),
+  ("52", "13rem"),
+  ("56", "14rem"),
+  ("60", "15rem"),
+  ("64", "16rem"),
+  ("72", "18rem"),
+  ("80", "20rem"),
+  ("96", "24rem"),
+];
+
+/// A value of Tailwind 3's `spacing` scale: `spacing.4` or `spacing[2.5]`.
+fn legacy_spacing(path: &str) -> Option<String> {
+  let key = path.strip_prefix("spacing")?;
+  let key = key.strip_prefix('.').or_else(|| key.strip_prefix('[')?.strip_suffix(']'))?;
+  LEGACY_SPACING.iter().find(|(name, _)| *name == key).map(|(_, value)| (*value).to_owned())
 }
 
 /// The theme variable of a Tailwind 3 theme path.
@@ -286,6 +332,13 @@ mod tests {
     assert_eq!(dimension("1.5%"), Some(1.5));
     assert_eq!(dimension("1."), None);
     assert_eq!(dimension("a"), None);
+  }
+
+  #[test]
+  fn reads_legacy_spacing() {
+    assert_eq!(legacy_spacing("spacing.4").as_deref(), Some("1rem"));
+    assert_eq!(legacy_spacing("spacing[2.5]").as_deref(), Some("0.625rem"));
+    assert_eq!(legacy_spacing("spacing.13"), None);
   }
 
   #[test]
