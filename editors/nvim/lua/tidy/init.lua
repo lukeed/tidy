@@ -2,6 +2,7 @@ local M = {}
 
 -- The extension of the name an unnamed buffer gets, so that tidy can tell its language.
 local extensions = {
+	cs = "cs",
 	css = "css",
 	dockerfile = "dockerfile",
 	dosini = "ini",

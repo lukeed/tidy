@@ -1,4 +1,5 @@
-//! A fast formatter for markup, style sheets, data and Markdown, with Prettier's style by default.
+//! A fast formatter for markup, style sheets, data, Markdown and C#, with Prettier's style by default, and CSharpier's for
+//! C#.
 //!
 //! Each `Options` struct can gain fields in a minor release, so build one from its default:
 //! `tidy::Shared { width: Some(100), ..tidy::Shared::default() }`.
@@ -18,6 +19,8 @@ macro_rules! bench_pub {
 pub mod astro;
 #[cfg(feature = "config")]
 pub mod config;
+#[cfg(feature = "csharp")]
+pub mod csharp;
 pub mod css;
 mod directive;
 #[cfg(tidy_bench)]
@@ -171,6 +174,8 @@ pub mod bench {
     bench_dump as astro_dump, bench_parse as astro, bench_scan as astro_scan,
     bench_tsx as astro_tsx,
   };
+  #[cfg(feature = "csharp")]
+  pub use crate::csharp::bench::parse as csharp;
   pub use crate::css::bench_parse as css;
   pub use crate::dockerfile::bench_parse as dockerfile;
   pub use crate::graphql::bench_parse as graphql;

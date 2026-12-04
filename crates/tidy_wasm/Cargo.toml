@@ -17,6 +17,7 @@ tidy = { workspace = true, features = [
   "js",
   "astro",
   "svelte",
+  "csharp",
   "tailwind",
   "config",
 ] }

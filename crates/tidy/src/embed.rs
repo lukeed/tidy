@@ -165,7 +165,7 @@ impl Embed for Verbatim {
 }
 
 /// The parser name of a language that tidy formats and Prettier doesn't, so that it is never one of Prettier's: TOML,
-/// Dockerfile and INI.
+/// Dockerfile, INI and C#.
 pub(crate) fn own(language: &str) -> Option<&'static str> {
   match language {
     "sass" => Some("sass"),
@@ -176,6 +176,8 @@ pub(crate) fn own(language: &str) -> Option<&'static str> {
     "ini" | "dosini" | "cfg" | "cnf" | "properties" | "editorconfig" | "editor-config"
     | "npmrc" | "shellcheckrc" => Some("ini"),
     "gitconfig" | "gitmodules" => Some("gitconfig"),
+    #[cfg(feature = "csharp")]
+    "cs" | "csharp" | "c#" | "CSharp" | "C#" => Some("csharp"),
     _ => None,
   }
 }
@@ -194,10 +196,10 @@ pub(crate) type Scripts = crate::js::Options;
 pub(crate) type Scripts = ();
 
 /// Formats `request` with tidy's own formatter for its language, as a hook would, for the languages that tidy formats as
-/// text: JSON, YAML, TOML, Dockerfile, INI, GraphQL, and with the `js` feature, JavaScript and TypeScript, with
-/// `scripts` but the host's width and indent. `None` if it has none, or the code doesn't parse. TOML, Dockerfile and
-/// INI print at the start of a line only, since indenting their lines would change multi-line strings, heredocs and
-/// values over lines.
+/// text: JSON, YAML, TOML, Dockerfile, INI, GraphQL, C#, and with the `js` feature, JavaScript and TypeScript, with
+/// `scripts` but the host's width and indent. `None` if it has none, or the code doesn't parse. TOML, Dockerfile, INI
+/// and C# print at the start of a line only, since indenting their lines would change multi-line strings, heredocs and
+/// values over lines. C# keeps CSharpier's indent.
 pub(crate) fn builtin(
   request: &Request<'_>,
   tab_width: usize,
@@ -422,6 +424,14 @@ pub(crate) fn builtin_in(
     "dockerfile" if request.indent == 0 => {
       let options = dockerfile::Options { width: request.width, ..dockerfile::Options::default() };
       let formatted = dockerfile::format(request.code, &options).ok()?;
+      return Some(formatted.trim_end().to_owned());
+    }
+    #[cfg(feature = "csharp")]
+    "csharp" if request.indent == 0 => {
+      use crate::csharp::{Options, format};
+      let eol = Some(crate::doc::Eol::Lf);
+      let options = Options { width: request.width, eol, ..Options::default() };
+      let formatted = format(request.code, &options).ok()?;
       return Some(formatted.trim_end().to_owned());
     }
     "graphql" => {

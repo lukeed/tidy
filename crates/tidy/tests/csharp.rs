@@ -2,7 +2,7 @@
 //! if there's none, with tabs if its name ends with `_Tabs`, as CSharpier's tests run. `tests/oracle/csharp` compares
 //! tidy with CSharpier on any folder.
 
-#![cfg(any())]
+#![cfg(feature = "csharp")]
 
 use std::path::Path;
 use tidy::Language;

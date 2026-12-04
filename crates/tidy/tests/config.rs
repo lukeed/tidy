@@ -71,6 +71,18 @@ fn sets_dockerfile() {
   assert!(options.indent_stages && options.healthcheck_cmd_new_line);
 }
 
+#[cfg(feature = "csharp")]
+#[test]
+fn sets_csharp() {
+  let config =
+    Config::json(r#"{ "indent": 2, "csharp": { "width": 120, "tabs": true, "eol": "crlf" } }"#)
+      .unwrap();
+  let csharp = options(&config).csharp;
+  assert_eq!((csharp.width, csharp.tab_width, csharp.tabs), (120, 2, true));
+  assert_eq!(csharp.eol, Some(Eol::Crlf));
+  assert_eq!(options(&Config::default()).csharp.eol, None);
+}
+
 #[test]
 fn sets_graphql() {
   let config = Config::json(r#"{ "width": 100, "graphql": { "bracketSpacing": false } }"#).unwrap();

@@ -28,6 +28,8 @@ The authoritative list is [`docs/credits.md`](https://github.com/lukeed/tidy/blo
 - **[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)** 4.3.5: the parts of its compiler that decide the order of classes, and its style sheets, which tidy bundles. © Tailwind Labs, Inc.
 - **[prettier-plugin-tailwindcss](https://github.com/tailwindlabs/prettier-plugin-tailwindcss)** 0.8.1: which strings hold classes in each language, and how a class list is sorted, partly through Bun's port. © Tailwind Labs Inc.
 - **[prettier-plugin-ini](https://github.com/kddnewton/prettier-plugin-ini)** 1.3.0: the INI parser and printer. © Kevin Newton.
+- **[CSharpier](https://github.com/belav/csharpier)** 1.4.2: the C# printer, its doc printer, its preprocessor symbol sets, and its formatting tests. © Bela VanderVoort.
+- **[Roslyn](https://github.com/dotnet/roslyn)** 5.12.0: the kinds and fields of C#'s syntax nodes, and the decisions of the lexer and parser that tidy's C# parser follows. © .NET Foundation and Contributors.
 - **[dprint-plugin-dockerfile](https://github.com/dprint/dprint-plugin-dockerfile)** 0.7.0: the Dockerfile parser and generator, with the parts of dprint-core's printer they use. © David Sherret.
 - **[graphql-js](https://github.com/graphql/graphql-js)** 17: the GraphQL lexer and parser, through Bun's port. © GraphQL Contributors.
 - **[prettier-plugin-jsdoc](https://github.com/hosseinmd/prettier-plugin-jsdoc)**: how JSDoc comments are formatted, through Bun's port. © Hossein Mohammadi.

@@ -46,6 +46,7 @@ let sources: Record<string, string> = {
   "parse-dockerfile": "parse-dockerfile",
   "rust-ini": "rust-ini",
   configparser: "configparser",
+  "tree-sitter-c-sharp": "tree-sitter-c-sharp",
   oxc_parser: "oxc_parser",
   "oxc-toml": "oxc-toml",
   "oxc-yaml-parser": "oxc-yaml-parser",

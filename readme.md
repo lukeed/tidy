@@ -7,6 +7,7 @@ tidy is a code formatter written in Rust. It's a single binary that prints what 
 It's _fast_.<br>On a 12,000-file corpus of every language (except XML), tidy checks everything in 280ms. bun fmt takes 569ms. oxfmt 1.2s. Prettier 18.5s.
 
 - **Matches Prettier**<br>100% of 3,906 JavaScript files and 3,308 of 3,309 TypeScript files in the bench corpus (with JSDoc formatting off)
+- **Matches CSharpier for C#**<br>all 217 of CSharpier's formatting tests, and 22,009 of 22,009 files of ten C# repositories, as CSharpier 1.4.2 prints them
 - **Formats the code inside your code**<br>styles and scripts in HTML, Vue, Astro and Svelte, Markdown code blocks and front matter, CSS, GraphQL, HTML and Markdown in JS templates
 - **Sorts Tailwind CSS classes**<br>as prettier-plugin-tailwindcss does, in markup, JSX and `@apply`, with no JavaScript: it reads your theme from your style sheet
 - **Configurable, if needed**<br>Reads `tidy.json`, `tidy.jsonc` or `tidy.toml`, plus `.editorconfig`
@@ -28,6 +29,7 @@ It's _fast_.<br>On a 12,000-file corpus of every language (except XML), tidy che
 | TOML                                         | taplo                    |
 | Dockerfiles                                  | dprint-plugin-dockerfile |
 | INI, `.editorconfig`, `.npmrc`, `.gitconfig` | `prettier-plugin-ini`    |
+| C#                                           | CSharpier                |
 
 ## Install
 
@@ -133,6 +135,8 @@ Every tool checks every file of each corpus, using all cores, on an M1 Max. Time
 The total leaves out Astro, which bun fmt formats only through Prettier, so the bench does not run bun fmt on it.
 
 On 3,884 Svelte files, with their scripts and style sheets, tidy checks them in 71 ms, rsvelte in 102 ms, bun fmt in 113 ms, dprint in 537 ms, oxfmt in 4.2 s and Prettier in 13.5 s. tidy also prints Prettier's output on more of them than any other tool: 3,866 (99.5%), against 3,840 for rsvelte, 3,592 for bun fmt and 3,580 for oxfmt. Each of the other 18 is a fix, where Prettier wraps past the width or changes the text in a `<pre>`. See [`bench/results/format/svelte.md`](https://github.com/lukeed/tidy/blob/main/bench/results/format/svelte.md).
+
+On 9,863 files of seven C# repositories, tidy checks them in 308 ms, CSharpier in 32.5 s and `dotnet format whitespace` in 13.5 s. See [`bench/results/format/csharp.md`](https://github.com/lukeed/tidy/blob/main/bench/results/format/csharp.md). Much of that gap is outside the formatters: with the files already in memory, and .NET warmed up, tidy formats them 6.4x as fast as CSharpier on one thread, and 11.6x on 10. See [`bench/results/format/csharp-memory.md`](https://github.com/lukeed/tidy/blob/main/bench/results/format/csharp-memory.md).
 
 With embedded code formatted too, the gap grows: on all but XML, tidy takes 286 ms, bun fmt 609 ms, oxfmt 2.4 s, and Prettier 30.9 s.
 

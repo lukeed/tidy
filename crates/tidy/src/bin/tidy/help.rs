@@ -20,7 +20,7 @@ const FORMATTING: &str = "  Formatting Options
 
 const LANGUAGES: &str = "  Languages
     css, scss, sass, less, html, vue, astro, svelte, mjml, hbs, tempura, js, jsx, ts,
-    tsx, json, jsonc, json5, yaml, toml, md, graphql, xml, dockerfile, ini, gitconfig
+    tsx, json, jsonc, json5, yaml, toml, md, graphql, xml, dockerfile, ini, gitconfig, cs
 ";
 
 /// The help of `tidy` alone.

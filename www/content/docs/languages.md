@@ -23,8 +23,9 @@ tidy formats these, all from the same binary. Nothing to install, nothing to reg
 | TOML                                         | taplo                    |
 | Dockerfiles                                  | dprint-plugin-dockerfile |
 | INI, `.editorconfig`, `.npmrc`, `.gitconfig` | `prettier-plugin-ini`    |
+| C#                                           | CSharpier                |
 
-Six of those are separate plugins in Prettier: Astro, Svelte, XML, TOML, Dockerfiles and INI. Prettier doesn't format Sass. tidy prints Sass's indented syntax the way it prints SCSS, without braces and semicolons: see [Sass](#sass).
+Six of those are separate plugins in Prettier: Astro, Svelte, XML, TOML, Dockerfiles and INI. Prettier doesn't format C# or Sass. tidy prints Sass's indented syntax the way it prints SCSS, without braces and semicolons: see [Sass](#sass).
 
 ## File names
 
@@ -47,6 +48,7 @@ Walking a folder, tidy picks up:
 | MJML                   | `.mjml`                                                                                                            |
 | Dockerfile             | `Dockerfile`, `Containerfile`, `Dockerfile.dev`, `.dockerfile`                                                     |
 | INI                    | `.ini`, `.cfg`, `.editorconfig`, `.npmrc`, `.gitconfig`, `.gitmodules`, and the rest `prettier-plugin-ini` formats |
+| C#                     | `.cs`, but not the generated files CSharpier skips: `.g.cs`, `.designer.cs`, `.generated.cs`                       |
 | XML                    | `.xml`, `.svg`, `.plist`, `.csproj`, `pom.xml`, and the rest `@prettier/plugin-xml` formats                        |
 
 A file whose name tidy doesn't recognise is skipped, so pointing tidy at a folder of mixed content is never an error.
@@ -62,9 +64,9 @@ $ cat config | tidy up --stdin --lang ini
 
 `--lang` takes the name you would put on a code fence, the same names tidy reads from the code blocks of Markdown:
 
-`css`, `scss`, `sass`, `less`, `html`, `vue`, `astro`, `svelte`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`.
+`css`, `scss`, `sass`, `less`, `html`, `vue`, `astro`, `svelte`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini`, `gitconfig`, `cs`.
 
-Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars` and `markdown`. So does a file extension, such as `xml`, `svg` or `mts`: tidy takes the language a file with that extension would get.
+Other names work too, such as `javascript`, `typescript`, `yml`, `handlebars`, `markdown` and `csharp`. So does a file extension, such as `xml`, `svg` or `mts`: tidy takes the language a file with that extension would get.
 
 `tempura` is Handlebars in tempura's dialect, which tidy otherwise tells from the template.
 
@@ -93,7 +95,7 @@ tidy reads indentation as Dart Sass does, and rejects what Dart Sass rejects the
 
 ## Not formatted
 
-tidy has no plugin system, so this list is the list. Java, PHP, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
+tidy has no plugin system, so this list is the list. Java, PHP, F#, Solidity, Ruby and everything else Prettier reaches through plugins are not supported and cannot be added.
 
 If that is what you need, Prettier remains the right tool for those files. The two can live in the same repository: point tidy at what it knows, and Prettier at the rest.
 

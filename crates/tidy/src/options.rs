@@ -31,6 +31,9 @@ pub enum Language {
   Dockerfile,
   Ini(ini::Dialect),
   Graphql,
+  /// C#, as CSharpier formats it.
+  #[cfg(feature = "csharp")]
+  Csharp,
   #[cfg(feature = "js")]
   Js(js::Dialect),
   /// Astro components, as prettier-plugin-astro formats them.
@@ -80,6 +83,8 @@ impl Language {
       "ini" => Some(Language::Ini(ini::Dialect::Ini)),
       "gitconfig" => Some(Language::Ini(ini::Dialect::Git)),
       "graphql" => Some(Language::Graphql),
+      #[cfg(feature = "csharp")]
+      "csharp" => Some(Language::Csharp),
       "html" => Some(Language::Html),
       "vue" => Some(Language::Vue),
       "mjml" => Some(Language::Mjml),
@@ -106,6 +111,10 @@ impl Language {
     }
     if graphql::is_graphql_path(path) {
       return Some(Language::Graphql);
+    }
+    #[cfg(feature = "csharp")]
+    if crate::csharp::is_csharp_path(path) {
+      return Some(Language::Csharp);
     }
     #[cfg(feature = "js")]
     if let Some(dialect) = js::Dialect::of_path(path) {
@@ -158,6 +167,8 @@ pub struct Options {
   /// For every dialect of INI.
   pub ini: ini::Options,
   pub graphql: graphql::Options,
+  #[cfg(feature = "csharp")]
+  pub csharp: crate::csharp::Options,
   /// For JavaScript and TypeScript, in files and in the scripts, template expressions and code blocks of other
   /// languages, where the host's width and indent apply.
   #[cfg(feature = "js")]
@@ -187,6 +198,8 @@ impl Default for Options {
       dockerfile: dockerfile::Options::default(),
       ini: ini::Options::default(),
       graphql: graphql::Options::default(),
+      #[cfg(feature = "csharp")]
+      csharp: crate::csharp::Options::default(),
       #[cfg(feature = "js")]
       js: js::Options::default(),
       #[cfg(feature = "astro")]
@@ -223,6 +236,8 @@ impl Options {
     shared.dockerfile(&mut self.dockerfile);
     shared.ini(&mut self.ini);
     shared.graphql(&mut self.graphql);
+    #[cfg(feature = "csharp")]
+    shared.csharp(&mut self.csharp);
     #[cfg(feature = "js")]
     shared.js(&mut self.js);
     #[cfg(feature = "astro")]
@@ -405,6 +420,15 @@ impl Shared {
     set(&mut options.ignore, self.ignore.clone());
   }
 
+  /// The indent is CSharpier's `indentSize`.
+  #[cfg(feature = "csharp")]
+  pub fn csharp(&self, options: &mut crate::csharp::Options) {
+    set(&mut options.width, self.width);
+    set(&mut options.tab_width, self.indent);
+    set(&mut options.tabs, self.tabs);
+    set(&mut options.eol, self.eol.map(Some));
+  }
+
   /// `trailing_comma` turns trailing commas on or off, and keeps `es5` when on.
   #[cfg(feature = "js")]
   pub fn js(&self, options: &mut js::Options) {
@@ -504,6 +528,8 @@ pub struct Formatter {
   dockerfile: dockerfile::Formatter,
   ini: ini::Formatter,
   graphql: graphql::Formatter,
+  #[cfg(feature = "csharp")]
+  csharp: crate::csharp::Formatter,
   #[cfg(feature = "js")]
   js: js::Formatter,
   #[cfg(feature = "astro")]
@@ -567,6 +593,8 @@ impl Formatter {
         self.ini.format(text, &options)
       }
       Language::Graphql => self.graphql.format(text, &options.graphql),
+      #[cfg(feature = "csharp")]
+      Language::Csharp => self.csharp.format(text, &options.csharp),
       #[cfg(feature = "js")]
       Language::Js(dialect) => {
         let (wrap, whitespace) = (options.markdown.wrap, options.html.whitespace);

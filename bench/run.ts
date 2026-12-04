@@ -2,12 +2,13 @@
 // files of a corpus with embedded code left alone. Where a corpus has code of other languages in its files, the tools
 // that can also format it run again with it formatted. Each corpus only has the files that Prettier parses.
 // Each set runs in both orders; Prettier runs fewer times, since it is two orders of magnitude slower. The TOML corpus
-// only has the files that taplo parses, the Dockerfile corpus the ones that prettier-plugin-sh parses, and the INI
-// corpus the ones that prettier-plugin-ini parses, with the hidden files that hold INI, such as `.editorconfig`. The
-// GraphQL corpus is target/corpus/graphql, which `mise run corpus:graphql` builds: GitLab's queries and five public
-// schemas. The Astro corpus only has the files that Prettier parses with prettier-plugin-astro. Prettier has no Sass,
-// so the Sass corpus has the files that Dart Sass reads, where an undefined variable or a missing import, which a
-// partial gets from elsewhere, doesn't count against a file.
+// only has the files that taplo parses, the C# corpus the ones that Roslyn parses, without generated files, the
+// Dockerfile corpus the ones that prettier-plugin-sh parses, and the INI corpus the ones that prettier-plugin-ini
+// parses, with the hidden files that hold INI, such as `.editorconfig`. The GraphQL corpus is target/corpus/graphql,
+// which `mise run corpus:graphql` builds: GitLab's queries and five public schemas. The Astro corpus only has the files
+// that Prettier parses with prettier-plugin-astro. Prettier has no Sass, so the Sass corpus has the files that Dart
+// Sass reads, where an undefined variable or a missing import, which a partial gets from elsewhere, doesn't count
+// against a file.
 //
 // The incumbents, where they format a language:
 // - Prettier 3.9.9, with @prettier/plugin-xml for XML and prettier-plugin-astro for Astro;
@@ -24,15 +25,17 @@
 // - for Dockerfiles, which Prettier only formats with a plugin: prettier-plugin-sh 0.20.2, whose formatter is
 //   dockerfmt, and dprint-plugin-dockerfile, tidy's reference;
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
+// - for C#, which Prettier doesn't format: CSharpier 1.4.2, tidy's reference, and `dotnet format whitespace`, which
+//   only fixes whitespace, and keeps line breaks where they are;
 // - for Sass, which Prettier doesn't format: sass-formatter, which prettier-plugin-astro formats Sass with, and
 //   malva, dprint's;
 // - for Svelte: Prettier with prettier-plugin-svelte, bun fmt, oxfmt (with `svelte: true`), markup_fmt, and rsvelte,
 //   a Svelte toolchain in Rust on oxc;
 // - a naive formatter on @lukeed/html, as a floor for HTML in JavaScript.
 //
-// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, Sass, which neither
-// formats, and Svelte, whose embedded code is always formatted, and "all-but-xml" also leaves out XML, which bun fmt
-// doesn't format. Prettier skips the TOML files in both, and there is no Prettier row for TOML.
+// "all" is every corpus in one tree but Astro, which bun fmt only formats through Prettier, C# and Sass, which
+// neither formats, and Svelte, whose embedded code is always formatted, and "all-but-xml" also leaves out XML, which bun fmt doesn't format. Prettier skips the TOML files
+// in both, and there is no Prettier row for TOML.
 //
 // Each corpus's results go to bench/results/format/<corpus>.md.
 //
@@ -77,6 +80,13 @@ let dockerfile = (name: string) =>
   (/^(Dockerfile|Containerfile)(\.[\w-]+)?$/.test(name) &&
     !/\.(json|md|ya?ml|toml|txt|sh|go)$/i.test(name)) ||
   /\.(dockerfile|containerfile)$/i.test(name);
+
+/**
+ * The names of C# files, as tidy finds them: not the generated ones, as
+ * CSharpier.
+ */
+let csharp = (name: string) =>
+  !/^TemporaryGeneratedFile_|\.(designer|generated|g|g\.i)\.cs$/i.test(name);
 
 /** The names of INI files, as tidy finds them. */
 let ini = (name: string) => {
@@ -226,6 +236,15 @@ let sources: Record<
     repo,
     extensions: ["md"],
   })),
+  csharp: [
+    "Newtonsoft.Json",
+    "AutoMapper",
+    "Polly",
+    "serilog",
+    "MessagePack-CSharp",
+    "csharpier",
+    "aspire",
+  ].map((repo) => ({ repo, extensions: ["cs"], names: csharp })),
 };
 
 /**
@@ -272,9 +291,9 @@ async function parses(file: string, source: string, path: string) {
         () => false,
       );
   }
-  if (file.endsWith(".toml")) {
+  if (file.endsWith(".toml") || file.endsWith(".cs")) {
     try {
-      tidyFormat(source, { lang: "toml" });
+      tidyFormat(source, { lang: extname(file).slice(1) });
       return true;
     } catch {
       return false;
@@ -348,7 +367,11 @@ for (let file of readdirSync(graphql)) {
   cpSync(join(graphql, file), join(corpus, "graphql", file));
 }
 let corpora = Object.keys(sources).filter(
-  (name) => name !== "astro" && name !== "sass" && name !== "svelte",
+  (name) =>
+    name !== "astro" &&
+    name !== "csharp" &&
+    name !== "sass" &&
+    name !== "svelte",
 );
 for (let name of [...corpora, "pages", "graphql"]) {
   cpSync(join(corpus, name), join(corpus, "all", name), { recursive: true });
@@ -423,6 +446,8 @@ let commands = (dir: string): Record<string, string> => ({
   tombi: `${root}/node_modules/@tombi-toml/cli-darwin-arm64/tombi format --check ${dir}`,
   yamlfmt: `${yamlfmt} -lint ${dir}`,
   prettier: `${prettier} --check ${dir} ${off} --log-level silent ${pluginsFor(dir)}`,
+  csharpier: `csharpier check ${dir}`,
+  "dotnet format": `dotnet format whitespace ${dir} --folder --verify-no-changes`,
   "sass-formatter": `bun ${root}/bench/sass-formatter.ts ${dir}`,
 });
 
@@ -470,6 +495,8 @@ let versions: Record<string, string> = {
   taplo: `taplo ${await version([taplo, "--version"])}`,
   tombi: `tombi ${await version([join(root, "node_modules/@tombi-toml/cli-darwin-arm64/tombi"), "--version"])}`,
   yamlfmt: `yamlfmt ${await version([yamlfmt, "-version"])}`,
+  csharpier: `CSharpier ${await version(["csharpier", "--version"])}`,
+  "dotnet format": `dotnet format ${await version(["dotnet", "format", "--version"])}`,
   "sass-formatter": `sass-formatter ${(await import("sass-formatter/package.json")).version}`,
   rsvelte: `rsvelte ${await version([join(root, "node_modules/.bin/rsvelte"), "--version"])}`,
   prettier: `Prettier ${prettierApi.version}, @prettier/plugin-xml ${(await import("@prettier/plugin-xml/package.json")).version}, prettier-plugin-sh ${(await import("prettier-plugin-sh/package.json")).version}, prettier-plugin-ini ${(await import("prettier-plugin-ini/package.json")).version}, prettier-plugin-astro ${(await import("prettier-plugin-astro/package.json")).version}, prettier-plugin-svelte ${(await import("prettier-plugin-svelte/package.json")).version}`,
@@ -523,6 +550,8 @@ let formats: Record<string, string[]> = {
     "all-but-xml",
   ],
   biome: ["json", "graphql"],
+  csharpier: ["csharp"],
+  "dotnet format": ["csharp"],
   taplo: ["toml"],
   tombi: ["toml"],
   oxc: sheets,
@@ -571,6 +600,7 @@ let names = [
   "graphql",
   "xml",
   "markdown",
+  "csharp",
 ];
 let rows: string[] = [];
 for (let name of names.filter((name) => !only || only.includes(name))) {
@@ -582,7 +612,7 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
         tool !== "prettier" && (!formats[tool] || formats[tool].includes(name)),
     );
     let slow =
-      name === "toml" || name === "sass"
+      name === "toml" || name === "csharp" || name === "sass"
         ? {}
         : await time(["prettier"], all, Math.min(runs, 3));
     return { ...(await time(fast, all, runs)), ...slow };

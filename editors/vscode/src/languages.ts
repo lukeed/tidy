@@ -5,6 +5,7 @@
  */
 export const EXTENSIONS: Record<string, string> = {
   astro: "astro",
+  csharp: "cs",
   css: "css",
   dockerfile: "dockerfile",
   graphql: "graphql",
