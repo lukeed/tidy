@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// The names of a config file, in the order they are looked for.
 pub const NAMES: [&str; 3] = ["tidy.json", "tidy.jsonc", "tidy.toml"];
@@ -944,10 +944,15 @@ pub struct Resolver {
   /// The Tailwind CSS design systems, by their style sheet: the one a config names, or the `theme.css` of the
   /// `tailwindcss` package, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
-  tailwinds: Mutex<FxHashMap<PathBuf, Arc<crate::tailwind::Tailwind>>>,
+  #[allow(clippy::type_complexity)]
+  tailwinds:
+    Mutex<FxHashMap<PathBuf, Arc<OnceLock<Result<Arc<crate::tailwind::Tailwind>, String>>>>>,
   /// The `theme.css` of the `tailwindcss` package that each folder uses, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
   themes: Mutex<FxHashMap<PathBuf, PathBuf>>,
+  /// How each settings sorts, with the style sheet of its design system.
+  #[cfg(feature = "tailwind")]
+  sorts: Mutex<FxHashMap<(crate::TailwindConfig, PathBuf), crate::tailwind::Sort>>,
   /// What the run should say once: the scripts of Tailwind CSS style sheets that tidy doesn't run.
   notes: Mutex<Vec<String>>,
 }
@@ -988,6 +993,8 @@ impl Default for Resolver {
       tailwinds: Mutex::default(),
       #[cfg(feature = "tailwind")]
       themes: Mutex::default(),
+      #[cfg(feature = "tailwind")]
+      sorts: Mutex::default(),
       notes: Mutex::default(),
     }
   }
@@ -1079,17 +1086,7 @@ impl Resolver {
       if !settings.is_enabled() {
         continue;
       }
-      let tailwind = self.tailwind(settings.stylesheet.as_deref(), dir)?;
-      let names = |list: &Option<Vec<String>>| {
-        crate::tailwind::Names::new(list.as_deref().unwrap_or_default())
-      };
-      *target = Some(crate::tailwind::Sort {
-        tailwind,
-        attributes: names(&settings.attributes),
-        functions: names(&settings.functions),
-        preserve_whitespace: settings.preserve_whitespace.unwrap_or(false),
-        preserve_duplicates: settings.preserve_duplicates.unwrap_or(false),
-      });
+      *target = Some(self.sort(settings, dir)?);
     }
     Ok(())
   }
@@ -1100,44 +1097,65 @@ impl Resolver {
     self.sort_classes(options, Some(config), &self.cwd)
   }
 
-  /// The design system of `stylesheet`, or of Tailwind's own theme as the package that `dir` uses has it.
+  /// How `settings` sorts the classes of a file in `dir`.
   #[cfg(feature = "tailwind")]
-  fn tailwind(
+  fn sort(
     &self,
-    stylesheet: Option<&Path>,
+    settings: crate::TailwindConfig,
     dir: &Path,
-  ) -> Result<Arc<crate::tailwind::Tailwind>, String> {
-    use crate::tailwind::Tailwind;
-    let key = match stylesheet {
+  ) -> Result<crate::tailwind::Sort, String> {
+    let key = match settings.stylesheet.as_deref() {
       Some(path) => self.absolute(path),
       None => self.theme(dir),
     };
-    if let Some(found) = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+    let key = (settings, key);
+    if let Some(found) = self.sorts.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
       return Ok(found.clone());
     }
-    let tailwind = match key.as_os_str().is_empty() {
-      true => Tailwind::default(),
-      false => {
-        let shown = self.shown(&key);
-        let css =
-          std::fs::read_to_string(&key).map_err(|error| format!("{}: {error}", shown.display()))?;
-        let base = key.parent().unwrap_or(Path::new("")).to_string_lossy();
-        Tailwind::from_css(&css, &base, &mut crate::tailwind::load)
-          .map_err(|error| format!("{}: {error}", shown.display()))?
-      }
+    let (settings, stylesheet) = &key;
+    let names =
+      |list: &Option<Vec<String>>| crate::tailwind::Names::new(list.as_deref().unwrap_or_default());
+    let sort = crate::tailwind::Sort {
+      tailwind: self.tailwind(stylesheet)?,
+      attributes: names(&settings.attributes),
+      functions: names(&settings.functions),
+      preserve_whitespace: settings.preserve_whitespace.unwrap_or(false),
+      preserve_duplicates: settings.preserve_duplicates.unwrap_or(false),
     };
-    let tailwind = Arc::new(tailwind);
-    let mut tailwinds = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner);
-    if !tailwinds.contains_key(&key) {
-      let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
-      for script in tailwind.scripts() {
-        notes.push(format!(
-          "{}: `{script}`: tidy runs no JavaScript, so the classes it adds sort first",
-          self.shown(&key).display()
-        ));
-      }
+    let mut sorts = self.sorts.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(sorts.entry(key).or_insert(sort).clone())
+  }
+
+  /// The design system of the style sheet at `key`, or the bundled one for nothing. Each is built once.
+  #[cfg(feature = "tailwind")]
+  fn tailwind(&self, key: &Path) -> Result<Arc<crate::tailwind::Tailwind>, String> {
+    let cell = (self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner))
+      .entry(key.to_owned())
+      .or_default()
+      .clone();
+    cell.get_or_init(|| self.build_tailwind(key)).clone()
+  }
+
+  #[cfg(feature = "tailwind")]
+  fn build_tailwind(&self, key: &Path) -> Result<Arc<crate::tailwind::Tailwind>, String> {
+    use crate::tailwind::Tailwind;
+    if key.as_os_str().is_empty() {
+      return Ok(Arc::new(Tailwind::default()));
     }
-    Ok(tailwinds.entry(key).or_insert(tailwind).clone())
+    let shown = self.shown(key);
+    let css =
+      std::fs::read_to_string(key).map_err(|error| format!("{}: {error}", shown.display()))?;
+    let base = key.parent().unwrap_or(Path::new("")).to_string_lossy();
+    let tailwind = Tailwind::from_css(&css, &base, &mut crate::tailwind::load)
+      .map_err(|error| format!("{}: {error}", shown.display()))?;
+    let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
+    for script in tailwind.scripts() {
+      notes.push(format!(
+        "{}: `{script}`: tidy runs no JavaScript, so the classes it adds sort first",
+        shown.display()
+      ));
+    }
+    Ok(Arc::new(tailwind))
   }
 
   /// The `theme.css` of the `tailwindcss` package in the `node_modules` nearest `dir`, or nothing.

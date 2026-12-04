@@ -278,7 +278,7 @@ pub struct Shared {
 
 /// `tailwind`: sorts Tailwind CSS classes as prettier-plugin-tailwindcss does. A section's settings override the
 /// top-level ones one by one, so `{ "svelte": { "tailwind": false } }` turns sorting off for Svelte only.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TailwindConfig {
   /// `true`, `false`, or `true` for an object.
   pub enabled: Option<bool>,

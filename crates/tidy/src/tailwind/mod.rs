@@ -76,16 +76,19 @@ impl Tailwind {
 
 /// Names and name patterns, like `"clsx"` or `"/^tw/"`.
 #[derive(Clone, Debug, Default)]
-pub struct Names {
+pub struct Names(Arc<NameList>);
+
+#[derive(Debug, Default)]
+struct NameList {
   /// The entries as written.
   source: Vec<String>,
   names: Vec<String>,
-  patterns: Vec<Arc<regress::Regex>>,
+  patterns: Vec<regress::Regex>,
 }
 
 impl PartialEq for Names {
   fn eq(&self, other: &Names) -> bool {
-    self.source == other.source
+    self.0.source == other.0.source
   }
 }
 
@@ -94,37 +97,37 @@ impl Eq for Names {}
 impl Names {
   /// The plugin's `parseRegex`: an entry written `/pattern/flags` is a regular expression.
   pub fn new(list: &[String]) -> Names {
-    let mut all = Names { source: list.to_vec(), ..Names::default() };
+    let mut all = NameList { source: list.to_vec(), ..NameList::default() };
     for it in list {
       let pattern = it.strip_prefix('/').and_then(|rest| {
         let slash = rest.rfind('/')?;
         regress::Regex::with_flags(&rest[..slash], &rest[slash + 1..]).ok()
       });
       match pattern {
-        Some(pattern) => all.patterns.push(Arc::new(pattern)),
+        Some(pattern) => all.patterns.push(pattern),
         None => all.names.push(it.clone()),
       }
     }
-    all
+    Names(Arc::new(all))
   }
 
   pub fn is_empty(&self) -> bool {
-    self.names.is_empty() && self.patterns.is_empty()
+    self.0.names.is_empty() && self.0.patterns.is_empty()
   }
 
   /// The plugin's `hasMatch`
   pub fn has(&self, name: &str) -> bool {
-    self.names.iter().any(|it| it == name) || self.matches_pattern(name)
+    self.0.names.iter().any(|it| it == name) || self.matches_pattern(name)
   }
 
   /// The entries that aren't patterns.
   pub(crate) fn plain(&self) -> &[String] {
-    &self.names
+    &self.0.names
   }
 
   /// True if one of the patterns matches `name`.
   pub(crate) fn matches_pattern(&self, name: &str) -> bool {
-    self.patterns.iter().any(|it| it.find(name).is_some())
+    self.0.patterns.iter().any(|it| it.find(name).is_some())
   }
 }
 
