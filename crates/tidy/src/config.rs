@@ -1079,6 +1079,8 @@ impl Resolver {
     targets.push((Language::Astro, &mut options.astro.tailwind));
     #[cfg(feature = "svelte")]
     targets.push((Language::Svelte, &mut options.svelte.tailwind));
+    let mut theme = None;
+    let mut wanted = Vec::with_capacity(targets.len());
     for (language, target) in targets {
       let of =
         |config: Option<&Config>| config.map(|it| it.tailwind_of(language)).unwrap_or_default();
@@ -1086,7 +1088,23 @@ impl Resolver {
       if !settings.is_enabled() {
         continue;
       }
-      *target = Some(self.sort(settings, dir)?);
+      let stylesheet = match settings.stylesheet.as_deref() {
+        Some(path) => self.absolute(path),
+        None => theme.get_or_insert_with(|| self.theme(dir)).clone(),
+      };
+      wanted.push((target, (settings, stylesheet)));
+    }
+    let mut missing = Vec::new();
+    let sorts = self.sorts.lock().unwrap_or_else(PoisonError::into_inner);
+    for (target, key) in wanted {
+      match sorts.get(&key) {
+        Some(found) => *target = Some(found.clone()),
+        None => missing.push((target, key)),
+      }
+    }
+    drop(sorts);
+    for (target, key) in missing {
+      *target = Some(self.sort(key)?);
     }
     Ok(())
   }
@@ -1097,21 +1115,9 @@ impl Resolver {
     self.sort_classes(options, Some(config), &self.cwd)
   }
 
-  /// How `settings` sorts the classes of a file in `dir`.
+  /// How the settings of `key` sort, with the design system of its style sheet.
   #[cfg(feature = "tailwind")]
-  fn sort(
-    &self,
-    settings: crate::TailwindConfig,
-    dir: &Path,
-  ) -> Result<crate::tailwind::Sort, String> {
-    let key = match settings.stylesheet.as_deref() {
-      Some(path) => self.absolute(path),
-      None => self.theme(dir),
-    };
-    let key = (settings, key);
-    if let Some(found) = self.sorts.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
-      return Ok(found.clone());
-    }
+  fn sort(&self, key: (crate::TailwindConfig, PathBuf)) -> Result<crate::tailwind::Sort, String> {
     let (settings, stylesheet) = &key;
     let names =
       |list: &Option<Vec<String>>| crate::tailwind::Names::new(list.as_deref().unwrap_or_default());
