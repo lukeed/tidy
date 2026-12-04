@@ -20,6 +20,7 @@ tidy = { workspace = true, features = [
   "astro",
   "svelte",
   "csharp",
+  "tailwind",
   "config",
 ] }
 serde_json = "1"

@@ -18,6 +18,7 @@ tidy = { workspace = true, features = [
   "astro",
   "svelte",
   "csharp",
+  "tailwind",
   "config",
 ] }
 wasm-bindgen = "=0.2.130"

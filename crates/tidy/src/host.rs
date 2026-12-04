@@ -36,6 +36,12 @@ pub fn options(
   }
   let mut options = Options::default();
   config.apply(&mut options);
+  #[cfg(feature = "tailwind")]
+  {
+    static RESOLVER: std::sync::OnceLock<crate::config::Resolver> = std::sync::OnceLock::new();
+    let resolver = RESOLVER.get_or_init(crate::config::Resolver::without_files);
+    resolver.sort_for(&mut options, &config)?;
+  }
   Ok(options)
 }
 

@@ -1094,6 +1094,12 @@ impl Resolver {
     Ok(())
   }
 
+  /// Sets the Tailwind CSS sorting of `config`, for text from the folder that relative paths are in.
+  #[cfg(feature = "tailwind")]
+  pub(crate) fn sort_for(&self, options: &mut Options, config: &Config) -> Result<(), String> {
+    self.sort_classes(options, Some(config), &self.cwd)
+  }
+
   /// The design system of `stylesheet`, or of Tailwind's own theme as the package that `dir` uses has it.
   #[cfg(feature = "tailwind")]
   fn tailwind(
