@@ -21,13 +21,14 @@ fn as_string_literal_attribute_value(attribute: Prop<'_>) -> Option<Expr<'_>> {
 
 /// True if the string has a line break when Prettier sees it, which the plugin may already have joined away.
 fn has_line_break<'a>(string: Expr<'a>, f: &Formatter<'a>) -> bool {
+  let has = crate::js::strings::index_of_any(string.text(), b"\r\n").is_some();
   #[cfg(feature = "tailwind")]
-  if crate::js::utils::tailwindcss::loses_line_breaks(string, f) {
-    return false;
-  }
+  return has && !crate::js::utils::tailwindcss::loses_line_breaks(string, f);
   #[cfg(not(feature = "tailwind"))]
-  let _ = f;
-  crate::js::strings::index_of_any(string.text(), b"\r\n").is_some()
+  {
+    let _ = f;
+    has
+  }
 }
 
 /// ```jsx
