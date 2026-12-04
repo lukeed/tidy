@@ -941,6 +941,9 @@ pub struct Resolver {
   /// `tailwindcss` package, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
   tailwinds: Mutex<FxHashMap<PathBuf, Arc<crate::tailwind::Tailwind>>>,
+  /// The `theme.css` of the `tailwindcss` package that each folder uses, or nothing for the bundled one.
+  #[cfg(feature = "tailwind")]
+  themes: Mutex<FxHashMap<PathBuf, PathBuf>>,
   /// What the run should say once: the scripts of Tailwind CSS style sheets that tidy doesn't run.
   notes: Mutex<Vec<String>>,
 }
@@ -977,6 +980,8 @@ impl Default for Resolver {
       listings: Mutex::default(),
       #[cfg(feature = "tailwind")]
       tailwinds: Mutex::default(),
+      #[cfg(feature = "tailwind")]
+      themes: Mutex::default(),
       notes: Mutex::default(),
     }
   }
@@ -1073,10 +1078,7 @@ impl Resolver {
     use crate::tailwind::Tailwind;
     let key = match stylesheet {
       Some(path) => self.absolute(path),
-      None => (dir.ancestors())
-        .map(|it| it.join("node_modules/tailwindcss/theme.css"))
-        .find(|it| it.is_file())
-        .unwrap_or_default(),
+      None => self.theme(dir),
     };
     if let Some(found) = self.tailwinds.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
       return Ok(found.clone());
@@ -1104,6 +1106,25 @@ impl Resolver {
       }
     }
     Ok(tailwinds.entry(key).or_insert(tailwind).clone())
+  }
+
+  /// The `theme.css` of the `tailwindcss` package in the `node_modules` nearest `dir`, or nothing.
+  #[cfg(feature = "tailwind")]
+  fn theme(&self, dir: &Path) -> PathBuf {
+    if let Some(found) = self.themes.lock().unwrap_or_else(PoisonError::into_inner).get(dir) {
+      return found.clone();
+    }
+    let own = dir.join("node_modules/tailwindcss/theme.css");
+    let theme = match own.is_file() {
+      true => own,
+      false => dir.parent().map(|parent| self.theme(parent)).unwrap_or_default(),
+    };
+    self
+      .themes
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .insert(dir.to_owned(), theme.clone());
+    theme
   }
 
   /// What the run should say once, such as the `@plugin`s that tidy doesn't run. Each note is returned once.
