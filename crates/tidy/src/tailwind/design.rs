@@ -13,7 +13,7 @@ use std::cmp::Ordering;
 use std::sync::{Arc, Mutex};
 
 pub(crate) struct Design {
-  pub(crate) theme: Theme,
+  pub(crate) theme: Arc<Theme>,
   pub(crate) utilities: Utilities,
   pub(crate) variants: Variants,
   /// `@import "tailwindcss" important`
@@ -26,6 +26,7 @@ pub(crate) struct Design {
 /// Where a class sorts: by its variants, then by the properties it sets.
 #[derive(Debug)]
 pub(crate) struct Key {
+  /// From the highest rank to the lowest, one per rank.
   pub(crate) variants: Vec<Variant>,
   pub(crate) properties: Vec<u32>,
   pub(crate) count: u32,
@@ -34,6 +35,7 @@ pub(crate) struct Key {
 
 impl Design {
   pub(crate) fn new(theme: Theme) -> Design {
+    let theme = Arc::new(theme);
     let utilities = super::utilities::create(&theme);
     let variants = super::variants::create(&theme);
     Design {
@@ -76,6 +78,7 @@ impl Design {
       }
     }
     let (variants, sort) = best?;
+    let variants = self.ranked(variants);
     Some(Key { variants, properties: sort.order, count: sort.count, raw: class.to_owned() })
   }
 
@@ -150,17 +153,16 @@ impl Design {
   }
 
   /// The variants from the highest rank to the lowest, one per rank.
-  fn ranked<'v>(&self, variants: &'v [Variant]) -> Vec<&'v Variant> {
-    let mut sorted: Vec<&Variant> = variants.iter().collect();
-    sorted.sort_by(|a, z| self.variants.compare(Some(z), Some(a)));
-    sorted.dedup_by(|a, z| self.variants.compare(Some(a), Some(z)) == Ordering::Equal);
-    sorted
+  fn ranked(&self, mut variants: Vec<Variant>) -> Vec<Variant> {
+    variants.sort_by(|a, z| self.variants.compare(Some(z), Some(a)));
+    variants.dedup_by(|a, z| self.variants.compare(Some(a), Some(z)) == Ordering::Equal);
+    variants
   }
 
-  /// Compares the bit masks of the variants' ranks: by the highest rank that only one of them has.
+  /// Compares the bit masks of the ranks of `a` and `z`, which are [`Self::ranked`]: by the highest rank that only one
+  /// of them has.
   fn compare_variants(&self, a: &[Variant], z: &[Variant]) -> Ordering {
-    let (a, z) = (self.ranked(a), self.ranked(z));
-    for (a, z) in a.iter().zip(&z) {
+    for (a, z) in a.iter().zip(z) {
       match self.variants.compare(Some(a), Some(z)) {
         Ordering::Equal => continue,
         order => return order,

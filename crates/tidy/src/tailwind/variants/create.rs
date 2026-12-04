@@ -28,7 +28,7 @@ fn static_variant(
   );
 }
 
-pub(crate) fn create(theme: &Theme) -> Variants {
+pub(crate) fn create(theme: &Arc<Theme>) -> Variants {
   let mut variants = Variants::default();
   let prefix = theme.prefix.clone();
 
@@ -791,8 +791,8 @@ fn wrap_in_at_rule(rule: &mut Rule, name: &str, params: String) {
 }
 
 /// `max-*`, the breakpoints like `sm`, and `min-*`.
-fn register_breakpoints(variants: &mut Variants, theme: &Theme) {
-  let shared = Arc::new(theme.clone());
+fn register_breakpoints(variants: &mut Variants, theme: &Arc<Theme>) {
+  let shared = theme.clone();
   let lookup = shared.clone();
   variants.group(
     |variants| {
@@ -843,8 +843,8 @@ fn register_breakpoints(variants: &mut Variants, theme: &Theme) {
 }
 
 /// The container queries: `@max-*`, `@*` and `@min-*`.
-fn register_containers(variants: &mut Variants, theme: &Theme) {
-  let shared = Arc::new(theme.clone());
+fn register_containers(variants: &mut Variants, theme: &Arc<Theme>) {
+  let shared = theme.clone();
   let query = |shared: &Arc<Theme>, operator: &'static str| {
     let theme = shared.clone();
     move |rule: &mut Rule, variant: &Variant, _: &Design| {
