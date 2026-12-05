@@ -1,5 +1,5 @@
 //! Times ways to walk a folder tree, alone or with reading each matching file. It chose the design of `tidy::walk`.
-//! `--real md` builds against mdtidy, which must sit next to this repo until it merges in.
+//! `--real md` runs `tidy::markdown::format` alone, without the rest of tidy's pipeline.
 //!
 //!   walk-bench <strategy> <dir>... [--threads <n>] [--read] [--ext md,markdown] [--work <n>] [--real tidy|md]
 //!              [--readers <n>] [--cap <n>] [--write] [--gate <n>]
@@ -10,7 +10,7 @@
 //! parallel walker), sem (tidy's queue of folder and file tasks, with at most --readers threads listing or reading),
 //! pipe (stealing readers send to --threads workers), pipe-queue (the same with a mutex queue of folders), and
 //! pipe-tasks (readers share folder and file tasks). Each skips hidden folders and node_modules, and doesn't follow
-//! links. `--real` runs tidy or mdtidy on each file, `--work` times. `ops` runs one call per listed path.
+//! links. `--real` runs tidy or `tidy::markdown` on each file, `--work` times. `ops` runs one call per listed path.
 
 use crossbeam_deque::{Injector, Stealer, Worker};
 use crossbeam_utils::Backoff;
@@ -37,9 +37,9 @@ struct Settings {
   /// Open each file without reading it.
   open: bool,
   extensions: Vec<String>,
-  /// Run a real formatter instead of the simulated work: tidy or mdtidy.
+  /// Run a real formatter instead of the simulated work: tidy or `tidy::markdown`.
   real: Real,
-  markdown: mdtidy::Options,
+  markdown: tidy::markdown::Options,
   /// For `pipe`: the channel's capacity in files.
   capacity: usize,
   /// For `pipe`: write each file's bytes back from the worker, through at most `gate` writers at once (0: no limit).
@@ -100,7 +100,7 @@ fn work(state: &mut State, path: &Path, bytes: &[u8], settings: &Settings) -> us
       let Ok(text) = std::str::from_utf8(bytes) else { return 0 };
       let mut changed = 0;
       for _ in 0..settings.work.max(1) {
-        changed = (mdtidy::format(text, &settings.markdown) != text) as usize;
+        changed = (tidy::markdown::format(text, &settings.markdown) != text) as usize;
       }
       changed
     }
@@ -947,7 +947,7 @@ fn main() {
     open: false,
     extensions: Vec::new(),
     real: Real::None,
-    markdown: mdtidy::Options::default(),
+    markdown: tidy::markdown::Options::default(),
     capacity: 256,
     write: false,
     gate: 0,
