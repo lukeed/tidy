@@ -1,0 +1,4 @@
+{
+  "$schema": "https://unpkg.com/bump/schema.json",
+  "packages": ["crates/*", "crates/tidy_wasm/npm", "bench/*", "tests/oracle/*"]
+}
