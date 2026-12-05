@@ -354,10 +354,10 @@ fn takes_a_schema_key_in_a_config() {
 }
 
 #[test]
-fn prints_a_versioned_schema() {
+fn prints_a_schema_without_the_version() {
   let folder = Folder::new("schema", &[]);
   let output = tidy(&["schema"], &folder.0);
-  let id =
-    format!("\"$id\": \"https://tidy.lukeed.com/{}/schema.json\"", env!("CARGO_PKG_VERSION"));
-  assert!(stdout(&output).contains(&id), "{}", stdout(&output));
+  let text = stdout(&output);
+  assert!(text.contains("\"$schema\": \"https://json-schema.org/draft/2020-12/schema\""), "{text}");
+  assert!(!text.contains(env!("CARGO_PKG_VERSION")), "{text}");
 }

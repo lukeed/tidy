@@ -619,7 +619,6 @@ pub fn schema() -> String {
 
   let document = json!({
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": url(),
     "title": "tidy",
     "description": "Options for tidy, a code formatter with Prettier's style. https://tidy.lukeed.com/docs/options/",
     "type": "object",

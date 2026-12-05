@@ -1,5 +1,4 @@
 {
-  "$id": "https://tidy.lukeed.com/2.1.2/schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Options for tidy, a code formatter with Prettier's style. https://tidy.lukeed.com/docs/options/",
