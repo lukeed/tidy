@@ -70,6 +70,14 @@ pub(crate) fn html_trim_preserve_indentation(text: &[u8]) -> &[u8] {
 
 // ───────────────────────────── nodes ─────────────────────────────
 
+/// Where a node is in an SVG: in a `<foreignObject>`, in a `<text>`, or neither. Each includes the element itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SvgPlace {
+  Outside,
+  Text,
+  ForeignObject,
+}
+
 /// `isUnknownNamespace`
 pub(crate) fn is_unknown_namespace(node: &Node<'_>) -> bool {
   node.kind == Kind::Element
@@ -422,13 +430,8 @@ impl<'a> Tree<'a> {
     id
   }
 
-  /// `getNodeCssStyleDisplay`. `is_in_svg_foreign_object` is true if the node or one of its ancestors is one.
-  pub(crate) fn css_display(
-    &self,
-    id: Id,
-    is_in_svg_foreign_object: bool,
-    options: &Context<'_>,
-  ) -> Display {
+  /// `getNodeCssStyleDisplay`, except what an SVG `<text>` holds is inline, so its rendered text does not change.
+  pub(crate) fn css_display(&self, id: Id, svg: SvgPlace, options: &Context<'_>) -> Display {
     if self.is_vue_sfc_block(id, options) {
       return Display::Block;
     }
@@ -444,8 +447,13 @@ impl<'a> Tree<'a> {
       return Display::from_name(value);
     }
     let is_svg = node.kind == Kind::Element && node.namespace == b"svg";
-    if is_svg && !is_in_svg_foreign_object {
-      return if &node.name[..] == b"svg" { Display::InlineBlock } else { Display::Block };
+    if is_svg && svg != SvgPlace::ForeignObject {
+      return match (&node.name[..], svg) {
+        (b"svg", _) => Display::InlineBlock,
+        (b"text", _) => Display::Block,
+        (_, SvgPlace::Text) => Display::Inline,
+        _ => Display::Block,
+      };
     }
     match options.whitespace {
       HtmlWhitespaceSensitivity::Strict => Display::Inline,
