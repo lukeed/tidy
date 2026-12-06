@@ -6,6 +6,7 @@
 use super::Context;
 use super::ast::{self, Call, Head, Kind, NOTHING, Node, NodeId, Range, Tree};
 use super::lexer::id_len;
+use super::svg::Svg;
 use super::tokenizer::is_void_tag;
 use crate::doc::{Align, Branch, Docs, Mark};
 use crate::embed::{Embed, Hole as Purpose, Request};
@@ -44,7 +45,7 @@ enum StyleSheet {
 
 /// A text's parent.
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum Parent {
+pub(super) enum Parent {
   Template,
   Block,
   Element,
@@ -80,11 +81,14 @@ pub(crate) struct Printer<'a, 'p> {
   pub(crate) indents: usize,
   /// The number of enclosing elements in which all whitespace is significant.
   pub(crate) pre_depth: usize,
+  /// `is_white_space_sensitive` outside SVG.
+  pub(crate) is_document_white_space_sensitive: bool,
+  pub(crate) svg: Svg,
   pub(crate) stack: Stack,
 }
 
 impl<'a> Printer<'a, '_> {
-  fn text(&self, text: ast::Text) -> &'a [u8] {
+  pub(super) fn text(&self, text: ast::Text) -> &'a [u8] {
     self.tree.text(self.source.as_bytes(), text)
   }
 
@@ -97,7 +101,7 @@ impl<'a> Printer<'a, '_> {
     }
   }
 
-  fn close(&mut self) {
+  pub(super) fn close(&mut self) {
     if let Some((mark, added)) = self.open.pop() {
       self.indents = self.indents.saturating_add_signed(-added);
       self.docs.close(mark);
@@ -137,7 +141,7 @@ impl<'a> Printer<'a, '_> {
     self.open.push((mark, 0));
   }
 
-  fn list(&self, range: Range) -> &'a [NodeId] {
+  pub(super) fn list(&self, range: Range) -> &'a [NodeId] {
     self.tree.list(range)
   }
 
@@ -146,19 +150,19 @@ impl<'a> Printer<'a, '_> {
     self.docs.text(text);
   }
 
-  fn start_group(&mut self) {
+  pub(super) fn start_group(&mut self) {
     let mark = self.docs.group();
     self.open.push((mark, 0));
   }
 
-  fn start_indent(&mut self) {
+  pub(super) fn start_indent(&mut self) {
     let mark = self.docs.indent();
     self.indents += 1;
     self.open.push((mark, 1));
   }
 
   /// `generateHardlines`
-  fn hard_lines(&mut self, count: usize) {
+  pub(super) fn hard_lines(&mut self, count: usize) {
     for _ in 0..count.min(2) {
       self.docs.hardline();
     }
@@ -266,7 +270,7 @@ impl<'a> Printer<'a, '_> {
 
   /// `isWhitespaceNode`. Prettier uses JavaScript's definition of whitespace, which includes a no-break space. HTML's
   /// doesn't.
-  fn is_white_space_node(&self, node: NodeId) -> bool {
+  pub(super) fn is_white_space_node(&self, node: NodeId) -> bool {
     matches!(self.tree.kind(node), Kind::Text { chars } if self.text(chars).trim_ascii_start().is_empty())
   }
 
@@ -284,12 +288,12 @@ impl<'a> Printer<'a, '_> {
   }
 
   /// `isPrettierIgnoreNode`
-  fn is_prettier_ignore(&self, node: NodeId) -> bool {
+  pub(super) fn is_prettier_ignore(&self, node: NodeId) -> bool {
     matches!(self.tree.kind(node), Kind::MustacheComment { value } if crate::directive::is(strings::trim_js_whitespace(self.text(value)), self.ignore))
   }
 
   /// Prints the node's source text.
-  fn ignored(&mut self, node: Node) {
+  pub(super) fn ignored(&mut self, node: Node) {
     self.verbatim(
       self.source.as_bytes().get(node.start as usize..node.end as usize).unwrap_or_default(),
     );
@@ -306,11 +310,33 @@ impl<'a> Printer<'a, '_> {
   }
 
   /// `path.map(print, "body")` or `"children"`. `outer` is set if `nodes` is the `{{else}}` part of that block.
-  fn children(&mut self, nodes: &'a [NodeId], parent: Parent, outer: Option<(Call, u8)>) {
+  pub(super) fn children(
+    &mut self,
+    nodes: &'a [NodeId],
+    parent: Parent,
+    outer: Option<(Call, u8)>,
+  ) {
     if !self.stack.has_room() {
       return;
     }
-    for (index, &id) in nodes.iter().enumerate() {
+    if self.svg == Svg::Layout {
+      return self.svg_items(nodes, parent, outer);
+    }
+    for index in 0..nodes.len() {
+      self.child(nodes, index, parent, outer);
+    }
+  }
+
+  /// Prints `nodes[index]`.
+  pub(super) fn child(
+    &mut self,
+    nodes: &'a [NodeId],
+    index: usize,
+    parent: Parent,
+    outer: Option<(Call, u8)>,
+  ) {
+    {
+      let id = nodes[index];
       let node = self.tree.node(id);
       let is_verbatim = node.is_verbatim
         || self.is_prettier_ignore(id)
@@ -336,16 +362,17 @@ impl<'a> Printer<'a, '_> {
           true => self.escaped(&chars),
           false => self.text_node(&chars, nodes, index, parent),
         }
-        continue;
+        return;
       }
       if is_verbatim {
         self.ignored(node);
-        continue;
+        return;
       }
       match node.kind {
         Kind::Element { .. } => {
-          let follows_element =
-            index > 0 && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
+          let follows_element = self.svg != Svg::Layout
+            && index > 0
+            && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
           self.element(node, follows_element);
         }
         Kind::BlockStatement { .. } => {
@@ -518,6 +545,7 @@ impl<'a> Printer<'a, '_> {
     if is_void {
       return;
     }
+    let svg = self.enter_svg(self.svg_of(tag, children));
 
     // Prettier fills the text of `<script>` and `<textarea>` like any other text, which joins the lines.
     let is_raw_text = match tag == b"style" {
@@ -536,6 +564,8 @@ impl<'a> Printer<'a, '_> {
       || ((!self.is_white_space_sensitive || is_style) && self.are_white_space(children));
     if is_empty {
       // Nothing.
+    } else if self.svg == Svg::Layout {
+      self.svg_element_children(children);
     } else if is_style || !self.is_white_space_sensitive {
       self.start_indent();
       self.docs.softline();
@@ -566,6 +596,7 @@ impl<'a> Printer<'a, '_> {
     }
     self.pre_depth -= usize::from(keeps_white_space);
     self.is_white_space_sensitive = was_white_space_sensitive;
+    self.leave_svg(svg);
     self.token("</");
     self.put(tag);
     self.token(">");

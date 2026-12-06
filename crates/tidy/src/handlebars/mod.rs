@@ -16,6 +16,7 @@ mod ast;
 mod lexer;
 mod parser;
 mod printer;
+mod svg;
 #[cfg(feature = "tailwind")]
 mod tailwind;
 mod tempura;
@@ -311,6 +312,8 @@ impl Formatter {
       front_matter: &text[..front_matter_end],
       options: &context,
       is_white_space_sensitive: options.whitespace != crate::Whitespace::Ignore,
+      is_document_white_space_sensitive: options.whitespace != crate::Whitespace::Ignore,
+      svg: svg::Svg::Outside,
       single_quote: options.single_quote,
       ignore: options.ignore.as_bytes(),
       docs: &mut docs,
