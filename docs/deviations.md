@@ -38,6 +38,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [hbs-else-chain](#hbs-else-chain)                                                         | handlebars                   | approved 2026-11-01 |
 | [hbs-line-separator-columns](#hbs-line-separator-columns)                                 | handlebars                   | approved 2026-11-01 |
 | [hbs-ws-ignore-escaped-mustache](#hbs-ws-ignore-escaped-mustache)                         | handlebars                   | approved 2026-11-01 |
+| [hbs-svg-layout](#hbs-svg-layout)                                                         | handlebars                   | proposed            |
 | [css-escaped-space-before-semicolon](#css-escaped-space-before-semicolon)                 | css/scss/less                | approved 2026-11-01 |
 | [css-escaped-space-in-value](#css-escaped-space-in-value)                                 | css/scss/less                | approved 2026-11-01 |
 | [css-selector-without-namespace](#css-selector-without-namespace)                         | css/scss/less                | approved 2026-11-01 |
@@ -78,6 +79,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [svelte-pattern-defaults](#svelte-pattern-defaults)                                       | svelte                       | approved 2026-12-03 |
 | [svelte-script-regexes](#svelte-script-regexes)                                           | svelte                       | approved 2026-12-03 |
 | [svelte-script-parsing](#svelte-script-parsing)                                           | svelte                       | approved 2026-12-03 |
+| [svelte-svg-layout](#svelte-svg-layout)                                                   | svelte                       | proposed            |
 | [tailwind-handlebars-concat](#tailwind-handlebars-concat)                                 | tailwind                     | approved 2026-12-03 |
 | [tailwind-astro](#tailwind-astro)                                                         | tailwind                     | approved 2026-12-03 |
 | [tailwind-js-plugins](#tailwind-js-plugins)                                               | tailwind                     | approved 2026-12-03 |
@@ -89,6 +91,7 @@ Most entries come from bun's ports, which correct the places where Prettier's ou
 | [xml-ignore-next-node](#xml-ignore-next-node)                                             | xml                          | approved 2026-11-30 |
 | [html-borrowed-markers-once](#html-borrowed-markers-once)                                 | html                         | approved 2026-11-01 |
 | [html-svg-text-xml-space-preserve](#html-svg-text-xml-space-preserve)                     | html/vue                     | approved 2026-11-30 |
+| [html-svg-text-content-inline](#html-svg-text-content-inline)                             | html/vue                     | proposed            |
 | [toml-byte-order-mark](#toml-byte-order-mark)                                             | toml                         | approved 2026-11-01 |
 | [toml-embedded](#toml-embedded)                                                           | markdown/css/html/handlebars | approved 2026-11-01 |
 | [dockerfile-bare-continuation](#dockerfile-bare-continuation)                             | dockerfile                   | approved 2026-11-23 |
@@ -430,6 +433,23 @@ Prettier: "p\\{{a}} {{q}}"
 tidy:     "p \\{{a}} {{q}}"
 ```
 
+### hbs-svg-layout
+
+- Status: proposed
+- Why: The Glimmer printer keeps the whitespace between tags as it is written, so the children of an `<svg>` stay on the line of its tags. Whitespace between SVG elements does not render, so tidy puts each one on its own line, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. In a `<text>`, in an element that holds text (such as `<title>`) and in a `<foreignObject>`, whitespace renders, so their content prints as the rest of the template. Blocks in an SVG print on their own lines too, as they do with `--html-whitespace-sensitivity ignore`.
+- Where: crates/tidy/src/handlebars/svg.rs, printer.rs:322 (`children`), printer.rs:548-568 (`element`)
+- Parser: handlebars
+
+```
+input:    "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /></svg>\n"
+Prettier: "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /></svg>"
+tidy:     "<svg viewBox=\"0 0 24 24\">\n  <circle r=\"6\" />\n  <path d=\"m1 1\" />\n</svg>"
+
+input:    "<svg><g>{{#if a}}<rect />{{/if}}</g><text x=\"0\">a<tspan>b</tspan></text></svg>\n"
+Prettier: "<svg><g>{{#if a}}<rect />{{/if}}</g><text x=\"0\">a<tspan>b</tspan></text></svg>"
+tidy:     "<svg>\n  <g>\n    {{#if a}}\n      <rect />\n    {{/if}}\n  </g>\n  <text x=\"0\">a<tspan>b</tspan></text>\n</svg>"
+```
+
 ## CSS, SCSS and Less
 
 ### css-escaped-space-before-semicolon
@@ -762,6 +782,23 @@ Prettier: "<svg xml:space=\"preserve\">\n  <text x=\"0\">\n    a\n    <tspan>b c
 tidy:     "<svg xml:space=\"preserve\">\n  <text x=\"0\">a  <tspan>b  c</tspan>  d</text>\n</svg>\n"
 ```
 
+### html-svg-text-content-inline
+
+- Status: proposed
+- Why: Prettier prints every SVG element as a block, including the `<tspan>` and `<a>` elements in a `<text>`. The line breaks it puts around them render as spaces, so `a<tspan>b</tspan>` reads "a b", and a word split over two `<tspan>` elements comes apart. tidy prints what a `<text>` holds as inline, so it breaks only where the source has whitespace. The `<text>` itself stays a block, because whitespace between `<text>` elements does not render. Astro already prints it this way.
+- Where: crates/tidy/src/html/utilities.rs:434-456 (`css_display`), preprocess.rs:25 (`svg_place`)
+- Parser: html, vue
+
+```
+input:    "<svg><text x=\"0\">a<tspan>b</tspan> c</text></svg>\n"
+Prettier: "<svg>\n  <text x=\"0\">\n    a\n    <tspan>b</tspan>\n    c\n  </text>\n</svg>\n"
+tidy:     "<svg>\n  <text x=\"0\">a<tspan>b</tspan> c</text>\n</svg>\n"
+
+input:    "<svg><text x=\"0\">a <tspan font-weight=\"bold\">bold</tspan><tspan>er</tspan></text><text y=\"9\">b</text></svg>\n"
+Prettier: "<svg>\n  <text x=\"0\">\n    a\n    <tspan font-weight=\"bold\">bold</tspan>\n    <tspan>er</tspan>\n  </text>\n  <text y=\"9\">b</text>\n</svg>\n"
+tidy:     "<svg>\n  <text x=\"0\">a <tspan font-weight=\"bold\">bold</tspan><tspan>er</tspan></text>\n  <text y=\"9\">b</text>\n</svg>\n"
+```
+
 ### vue-v-pre-interpolation
 
 - Status: approved 2026-11-01
@@ -1025,6 +1062,19 @@ tidy:     "<script>\n  function f() {\n    await g();\n  }\n</script>\n"
 input:    "<script>\nconst a = b::c\n</script>\n"
 Prettier: "<script>\n  const a = b::c;\n</script>\n"
 tidy:     "<script>\nconst a = b::c\n</script>\n"
+```
+
+### svelte-svg-layout
+
+- Status: proposed
+- Why: prettier-plugin-svelte treats SVG elements as inline, so the children of an `<svg>` stay on one line, with the `>` of each tag moved to hug the next. Whitespace between SVG elements does not render, so tidy treats them as block elements, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. In a `<text>`, in an element that holds text (such as `<title>`) and in a `<foreignObject>`, whitespace renders, so their elements print as before. Components in an SVG print as before.
+- Where: crates/tidy/src/svelte/svg.rs, print.rs:490 (`is_block_element`)
+- Parser: svelte
+
+```
+input:    "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /><text x=\"0\">a<tspan>b</tspan></text></svg>\n"
+Prettier: "<svg viewBox=\"0 0 24 24\"\n  ><circle r=\"6\" /><path d=\"m1 1\" /><text x=\"0\">a<tspan>b</tspan></text></svg\n>\n"
+tidy:     "<svg viewBox=\"0 0 24 24\">\n  <circle r=\"6\" />\n  <path d=\"m1 1\" />\n  <text x=\"0\">a<tspan>b</tspan></text>\n</svg>\n"
 ```
 
 ## Tailwind CSS
