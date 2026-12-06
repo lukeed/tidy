@@ -353,6 +353,8 @@ pub(crate) struct Printer<'a, 'o> {
   element_comments: FxHashMap<Id, Vec<Comment>>,
   /// Elements whose start tag ends with a comment that runs to the end of the line or is printed there.
   ends_tag_with_line_comment: FxHashSet<Id>,
+  /// The elements of SVGs that print as blocks.
+  svg_blocks: FxHashSet<Id>,
 }
 
 impl<'a, 'o> Printer<'a, 'o> {
@@ -364,6 +366,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     stack: &'o Stack,
   ) -> Self {
     let preserves_white_space = preserves_white_space(&tree, text);
+    let svg_blocks = super::svg::block_elements(&tree);
     Printer {
       tree,
       text,
@@ -380,6 +383,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       attribute_comments: FxHashMap::default(),
       element_comments: FxHashMap::default(),
       ends_tag_with_line_comment: FxHashSet::default(),
+      svg_blocks,
     }
   }
 
@@ -481,15 +485,17 @@ impl<'a, 'o> Printer<'a, 'o> {
     }
   }
 
+  /// `isBlockElement`, and an element of an SVG outside its text.
   fn is_block_element(&self, id: Id) -> bool {
-    self.element(id).is_some_and(|element| {
-      element.kind == ElementKind::RegularElement
-        && match self.options.html_whitespace_sensitivity {
-          HtmlWhitespaceSensitivity::Strict => false,
-          HtmlWhitespaceSensitivity::Ignore => true,
-          HtmlWhitespaceSensitivity::Css => is_block_element_name(element.name),
-        }
-    })
+    self.svg_blocks.contains(&id)
+      || self.element(id).is_some_and(|element| {
+        element.kind == ElementKind::RegularElement
+          && match self.options.html_whitespace_sensitivity {
+            HtmlWhitespaceSensitivity::Strict => false,
+            HtmlWhitespaceSensitivity::Ignore => true,
+            HtmlWhitespaceSensitivity::Css => is_block_element_name(element.name),
+          }
+      })
   }
 
   /// `isInlineElement`, with `isPreTagContent` taken from the printer's current position.
