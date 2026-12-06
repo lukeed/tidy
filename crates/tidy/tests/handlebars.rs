@@ -139,6 +139,14 @@ fn lays_out_svg_as_html_does() {
       "<svg>\n  {{#if a}}\n    <rect />\n  {{else}}\n    <circle />\n    <path />\n  {{/if}}\n</svg>",
     ),
     (
+      "<svg><g>{{#if a}}  x  {{/if}}<path/></g></svg>",
+      "<svg>\n  <g>{{#if a}} x {{/if}}<path /></g>\n</svg>",
+    ),
+    (
+      "<svg>{{#if a}}<rect/>{{else}}{{/if}}</svg>",
+      "<svg>\n  {{#if a}}\n    <rect />\n  {{else}}\n  {{/if}}\n</svg>",
+    ),
+    (
       "<svg>{{! prettier-ignore }}\n<g   ><circle/></g><path/></svg>",
       "<svg>\n  {{! prettier-ignore }}\n  <g   ><circle/></g>\n  <path />\n</svg>",
     ),

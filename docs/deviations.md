@@ -436,8 +436,8 @@ tidy:     "p \\{{a}} {{q}}"
 ### hbs-svg-layout
 
 - Status: proposed
-- Why: The Glimmer printer keeps the whitespace between tags as it is written, so the children of an `<svg>` stay on the line of its tags. Whitespace between SVG elements does not render, so tidy puts each one on its own line, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. In a `<text>`, in an element that holds text (such as `<title>`) and in a `<foreignObject>`, whitespace renders, so their content prints as the rest of the template. Blocks in an SVG print on their own lines too, as they do with `--html-whitespace-sensitivity ignore`.
-- Where: crates/tidy/src/handlebars/svg.rs, printer.rs:322 (`children`), printer.rs:548-568 (`element`)
+- Why: The Glimmer printer keeps the whitespace between tags as it is written, so the children of an `<svg>` stay on the line of its tags. Whitespace between SVG elements does not render, so tidy puts each one on its own line, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. In a `<text>`, in an element that holds text (such as `<title>`, or a block with text in it) and in a `<foreignObject>`, whitespace renders, so their content prints as the rest of the template. Blocks in an SVG print on their own lines too, as they do with `--whitespace ignore`, but an empty `{{else}}` gets no empty line.
+- Where: crates/tidy/src/handlebars/svg.rs, printer.rs:322 (`children`), printer.rs:546-566 (`element`), printer.rs:1041 (an empty `{{else}}`)
 - Parser: handlebars
 
 ```
@@ -1067,7 +1067,7 @@ tidy:     "<script>\nconst a = b::c\n</script>\n"
 ### svelte-svg-layout
 
 - Status: proposed
-- Why: prettier-plugin-svelte treats SVG elements as inline, so the children of an `<svg>` stay on one line, with the `>` of each tag moved to hug the next. Whitespace between SVG elements does not render, so tidy treats them as block elements, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. In a `<text>`, in an element that holds text (such as `<title>`) and in a `<foreignObject>`, whitespace renders, so their elements print as before. Components in an SVG print as before.
+- Why: prettier-plugin-svelte treats SVG elements as inline, so the children of an `<svg>` stay on one line, with the `>` of each tag moved to hug the next. Whitespace between SVG elements does not render, so tidy treats them as block elements, as Prettier's HTML printer does. This is only layout, so it is an exception to rule 2 above: Luke asked for SVG to print the same in every markup language. Components and `<svelte:element>` in an SVG count as SVG elements. In a `<text>`, in an element that holds text (such as `<title>`) and in a `<foreignObject>`, whitespace renders, so their elements print as before. Blocks such as `{#if}` keep the plugin's layout, as they do beside a `<div>`.
 - Where: crates/tidy/src/svelte/svg.rs, print.rs:490 (`is_block_element`)
 - Parser: svelte
 

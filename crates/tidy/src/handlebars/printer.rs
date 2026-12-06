@@ -335,65 +335,63 @@ impl<'a> Printer<'a, '_> {
     parent: Parent,
     outer: Option<(Call, u8)>,
   ) {
-    {
-      let id = nodes[index];
-      let node = self.tree.node(id);
-      let is_verbatim = node.is_verbatim
-        || self.is_prettier_ignore(id)
-        || (index >= 2 && self.is_prettier_ignore(nodes[index - 2]));
-      if let Kind::Text { chars } = node.kind {
-        let mut chars = Cow::Borrowed(self.text(chars));
-        // Add a backslash, or the last one would escape the `{{` that's printed next. Before a mustache the
-        // tree already has the extra one (Prettier's `addBackslash`).
-        if chars.ends_with(b"\\")
-          && match nodes.get(index + 1).map(|next| self.tree.kind(*next)) {
-            Some(Kind::MustacheComment { .. }) => true,
-            // When whitespace is insignificant, the block goes on the next line anyway.
-            Some(Kind::BlockStatement { .. }) => {
-              self.is_white_space_sensitive || self.pre_depth > 0 || is_verbatim
-            }
-            Some(_) => false,
-            None => parent == Parent::Block && self.is_white_space_sensitive,
+    let id = nodes[index];
+    let node = self.tree.node(id);
+    let is_verbatim = node.is_verbatim
+      || self.is_prettier_ignore(id)
+      || (index >= 2 && self.is_prettier_ignore(nodes[index - 2]));
+    if let Kind::Text { chars } = node.kind {
+      let mut chars = Cow::Borrowed(self.text(chars));
+      // Add a backslash, or the last one would escape the `{{` that's printed next. Before a mustache the
+      // tree already has the extra one (Prettier's `addBackslash`).
+      if chars.ends_with(b"\\")
+        && match nodes.get(index + 1).map(|next| self.tree.kind(*next)) {
+          Some(Kind::MustacheComment { .. }) => true,
+          // When whitespace is insignificant, the block goes on the next line anyway.
+          Some(Kind::BlockStatement { .. }) => {
+            self.is_white_space_sensitive || self.pre_depth > 0 || is_verbatim
           }
-        {
-          chars.to_mut().push(b'\\');
+          Some(_) => false,
+          None => parent == Parent::Block && self.is_white_space_sensitive,
         }
-        match is_verbatim {
-          true => self.escaped(&chars),
-          false => self.text_node(&chars, nodes, index, parent),
-        }
-        return;
+      {
+        chars.to_mut().push(b'\\');
       }
-      if is_verbatim {
-        self.ignored(node);
-        return;
+      match is_verbatim {
+        true => self.escaped(&chars),
+        false => self.text_node(&chars, nodes, index, parent),
       }
-      match node.kind {
-        Kind::Element { .. } => {
-          let follows_element = self.svg != Svg::Layout
-            && index > 0
-            && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
-          self.element(node, follows_element);
-        }
-        Kind::BlockStatement { .. } => {
-          let outer = outer.filter(|outer| nodes.len() == 1 && self.is_else_if(id, *outer));
-          self.block_statement(node, outer.map(|outer| outer.1));
-        }
-        Kind::Mustache { .. } => self.mustache_node(node, false),
-        Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
-        Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
-        Kind::Section { .. } => self.section(node),
-        Kind::Opaque => self.ignored(node),
-        Kind::MustacheComment { value } => self.mustache_comment(node, self.text(value)),
-        Kind::Comment { value } => {
-          self.token("<!--");
-          self.verbatim(self.text(value));
-          self.token("-->");
-        }
-        Kind::Doctype => self.ignored(node),
-        Kind::FrontMatter => self.print_front_matter(self.front_matter),
-        _ => {}
+      return;
+    }
+    if is_verbatim {
+      self.ignored(node);
+      return;
+    }
+    match node.kind {
+      Kind::Element { .. } => {
+        let follows_element = self.svg != Svg::Layout
+          && index > 0
+          && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
+        self.element(node, follows_element);
       }
+      Kind::BlockStatement { .. } => {
+        let outer = outer.filter(|outer| nodes.len() == 1 && self.is_else_if(id, *outer));
+        self.block_statement(node, outer.map(|outer| outer.1));
+      }
+      Kind::Mustache { .. } => self.mustache_node(node, false),
+      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
+      Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
+      Kind::Section { .. } => self.section(node),
+      Kind::Opaque => self.ignored(node),
+      Kind::MustacheComment { value } => self.mustache_comment(node, self.text(value)),
+      Kind::Comment { value } => {
+        self.token("<!--");
+        self.verbatim(self.text(value));
+        self.token("-->");
+      }
+      Kind::Doctype => self.ignored(node),
+      Kind::FrontMatter => self.print_front_matter(self.front_matter),
+      _ => {}
     }
   }
 
@@ -929,7 +927,7 @@ impl<'a> Printer<'a, '_> {
     }
   }
 
-  fn body_of(&self, block: NodeId) -> (&'a [NodeId], Range) {
+  pub(super) fn body_of(&self, block: NodeId) -> (&'a [NodeId], Range) {
     match self.tree.kind(block) {
       Kind::Block { body, block_params } => (self.list(body), block_params),
       _ => (&[], Range::default()),
@@ -1040,7 +1038,8 @@ impl<'a> Printer<'a, '_> {
         self.close_mustache(strip & ast::INVERSE_CLOSE != 0);
         self.start_indent();
       }
-      if is_ignoring_white_space {
+      let is_empty_in_svg = self.svg == Svg::Layout && self.are_white_space(body);
+      if is_ignoring_white_space && !is_empty_in_svg {
         self.docs.hardline();
       }
       self.start_group();

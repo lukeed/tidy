@@ -2,7 +2,7 @@
 //! them does not render. In a `<text>`, in an element that holds text, and in a `<foreignObject>`, whitespace renders,
 //! so their content prints as the rest of the template.
 
-use super::ast::{Call, Kind, NodeId};
+use super::ast::{Call, Kind, NOTHING, NodeId};
 use super::printer::{Parent, Printer};
 
 /// Where the children being printed are, for SVG.
@@ -19,12 +19,7 @@ pub(crate) enum Svg {
 impl<'a> Printer<'a, '_> {
   /// Where the children of the element `tag` are, for SVG.
   pub(super) fn svg_of(&self, tag: &[u8], children: &[NodeId]) -> Svg {
-    let holds_text = || {
-      children.iter().any(|child| {
-        matches!(self.tree.kind(*child), Kind::Text { .. }) && !self.is_white_space_node(*child)
-      })
-    };
-    let layout_or_content = || if holds_text() { Svg::Content } else { Svg::Layout };
+    let layout_or_content = || if self.holds_text(children) { Svg::Content } else { Svg::Layout };
     match self.svg {
       Svg::Outside if tag.eq_ignore_ascii_case(b"svg") => layout_or_content(),
       Svg::Outside => Svg::Outside,
@@ -33,6 +28,25 @@ impl<'a> Printer<'a, '_> {
       Svg::Layout if tag.eq_ignore_ascii_case(b"text") => Svg::Content,
       Svg::Layout => layout_or_content(),
     }
+  }
+
+  /// True if `nodes`, or the bodies of the blocks among them, have a text that isn't whitespace.
+  fn holds_text(&self, nodes: &[NodeId]) -> bool {
+    let mut work = vec![nodes];
+    while let Some(nodes) = work.pop() {
+      for &node in nodes {
+        match self.tree.kind(node) {
+          Kind::Text { .. } if !self.is_white_space_node(node) => return true,
+          Kind::BlockStatement { program, inverse, .. }
+          | Kind::Section { program, inverse, .. } => {
+            let blocks = [program, inverse].into_iter().filter(|block| *block != NOTHING);
+            work.extend(blocks.map(|block| self.body_of(block).0));
+          }
+          _ => {}
+        }
+      }
+    }
+    false
   }
 
   /// Enters the children of an element, and returns what to restore after them.
@@ -69,20 +83,17 @@ impl<'a> Printer<'a, '_> {
     parent: Parent,
     outer: Option<(Call, u8)>,
   ) {
-    let items: Vec<usize> =
-      (0..nodes.len()).filter(|&index| !self.is_white_space_node(nodes[index])).collect();
-    if items.iter().any(|&index| matches!(self.tree.kind(nodes[index]), Kind::Text { .. })) {
-      let was = self.enter_svg(Svg::Content);
-      self.children(nodes, parent, outer);
-      return self.leave_svg(was);
-    }
-    if let [only] = items[..]
+    let mut items = (0..nodes.len()).filter(|&index| !self.is_white_space_node(nodes[index]));
+    if let (Some(only), None) = (items.next(), items.next())
       && self.holds_more_than_text(nodes[only])
     {
       self.docs.break_parent();
     }
     let mut previous: Option<usize> = None;
-    for index in items {
+    for index in 0..nodes.len() {
+      if self.is_white_space_node(nodes[index]) {
+        continue;
+      }
       if let Some(previous) = previous {
         let gap = &nodes[previous + 1..index];
         let new_lines: usize = gap.iter().map(|node| self.new_lines_in(*node)).sum();

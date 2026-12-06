@@ -279,6 +279,10 @@ fn lays_out_svg_as_html_does() {
       "<svg>\n  <title>Icon name</title>\n  <path d=\"m1 1\"></path>\n</svg>\n",
     ),
     ("<svg><path d=\"m1 1\">\n</path></svg>\n", "<svg><path d=\"m1 1\"></path></svg>\n"),
+    (
+      "<svg><svelte:element this={t}/><Foo/></svg>\n",
+      "<svg>\n  <svelte:element this={t} />\n  <Foo />\n</svg>\n",
+    ),
   ];
   let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
   for (input, expected) in cases {

@@ -2,7 +2,7 @@
 //! not render. In a `<text>`, in an element that holds text, and in a `<foreignObject>`, whitespace renders, so their
 //! elements print as the rest of the template.
 
-use super::ast::{ElementKind, FragmentId, Id, Kind, Tree};
+use super::ast::{FragmentId, Id, Kind, Tree};
 use rustc_hash::FxHashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -21,7 +21,7 @@ pub(crate) fn block_elements(tree: &Tree<'_>) -> FxHashSet<Id> {
     for &id in tree.fragment(fragment) {
       let fragments: [Option<FragmentId>; 3] = match &tree[id].kind {
         Kind::Element(element) => {
-          if place == Place::Layout && element.kind == ElementKind::RegularElement {
+          if place == Place::Layout {
             blocks.insert(id);
           }
           work.push((element.fragment, place_in(tree, element.name, element.fragment, place)));
