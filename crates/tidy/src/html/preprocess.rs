@@ -4,7 +4,7 @@
 //! a node, in the same order, before its children are visited. Only the last step runs after them.
 
 use super::ast::{Flags, Id, Kind, Node, Span, Tree};
-use super::utilities::{is_pre_like, is_script_like_tag};
+use super::utilities::{SvgPlace, is_pre_like, is_script_like_tag};
 use super::{Context, Parser};
 use crate::strings;
 use std::borrow::Cow;
@@ -21,6 +21,14 @@ impl Scope {
   fn preserves_space(self) -> bool {
     self.is_in_svg_text && self.is_in_xml_space_preserve
   }
+
+  fn svg_place(self) -> SvgPlace {
+    match (self.is_in_svg_foreign_object, self.is_in_svg_text) {
+      (true, _) => SvgPlace::ForeignObject,
+      (false, true) => SvgPlace::Text,
+      (false, false) => SvgPlace::Outside,
+    }
+  }
 }
 
 struct Preprocessor<'t, 'a, 'o> {
@@ -33,7 +41,7 @@ struct Preprocessor<'t, 'a, 'o> {
 /// Returns false if the tree is nested too deeply.
 pub(crate) fn preprocess<'a>(tree: &mut Tree<'a>, options: &Context<'_>) -> bool {
   let root = tree.root;
-  tree[root].css_display = tree.css_display(root, false, options);
+  tree[root].css_display = tree.css_display(root, SvgPlace::Outside, options);
   let mut preprocessor = Preprocessor { tree, options, depth: 0, is_nested_too_deeply: false };
   preprocessor.visit(root, Scope::default());
   !preprocessor.is_nested_too_deeply
@@ -84,7 +92,7 @@ impl<'a> Preprocessor<'_, 'a, '_> {
       next = self.tree.next(child);
       let child_scope = self.scope_of(child, scope);
       self.tree[child].css_display =
-        self.tree.css_display(child, child_scope.is_in_svg_foreign_object, self.options);
+        self.tree.css_display(child, child_scope.svg_place(), self.options);
       self.tree[child].flags.set(Flags::PRESERVES_SPACE, child_scope.preserves_space());
       self.add_is_self_closing(child);
       self.add_has_htm_component_closing_tag(child);

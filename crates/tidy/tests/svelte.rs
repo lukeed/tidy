@@ -266,3 +266,27 @@ fn keeps_a_comment_in_brackets_of_an_expression() {
     assert_eq!(svelte(stable), stable);
   }
 }
+
+#[test]
+fn lays_out_svg_as_html_does() {
+  let cases = [
+    (
+      "<div><svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /><text x=\"0\">a<tspan>b</tspan> {name}</text><foreignObject><span>hi</span><b>x</b></foreignObject></svg></div>\n",
+      "<div>\n  <svg viewBox=\"0 0 24 24\">\n    <circle r=\"6\" />\n    <path d=\"m1 1\" />\n    <text x=\"0\">a<tspan>b</tspan> {name}</text>\n    <foreignObject><span>hi</span><b>x</b></foreignObject>\n  </svg>\n</div>\n",
+    ),
+    (
+      "<svg><title>Icon  name</title><path d=\"m1 1\"></path></svg>\n",
+      "<svg>\n  <title>Icon name</title>\n  <path d=\"m1 1\"></path>\n</svg>\n",
+    ),
+    ("<svg><path d=\"m1 1\">\n</path></svg>\n", "<svg><path d=\"m1 1\"></path></svg>\n"),
+    (
+      "<svg><svelte:element this={t}/><Foo/></svg>\n",
+      "<svg>\n  <svelte:element this={t} />\n  <Foo />\n</svg>\n",
+    ),
+  ];
+  let svelte = |text: &str| format(text, &Options::default(), &mut Verbatim).unwrap();
+  for (input, expected) in cases {
+    assert_eq!(svelte(input), expected, "{input}");
+    assert_eq!(svelte(expected), expected, "{expected}");
+  }
+}

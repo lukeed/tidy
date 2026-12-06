@@ -625,6 +625,27 @@
     ]
   },
   {
+    "id": "hbs-svg-layout",
+    "rows": [
+      {
+        "parsers": [
+          "handlebars"
+        ],
+        "input": "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /></svg>\n",
+        "prettier": "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /></svg>",
+        "tidy": "<svg viewBox=\"0 0 24 24\">\n  <circle r=\"6\" />\n  <path d=\"m1 1\" />\n</svg>"
+      },
+      {
+        "parsers": [
+          "handlebars"
+        ],
+        "input": "<svg><g>{{#if a}}<rect />{{/if}}</g><text x=\"0\">a<tspan>b</tspan></text></svg>\n",
+        "prettier": "<svg><g>{{#if a}}<rect />{{/if}}</g><text x=\"0\">a<tspan>b</tspan></text></svg>",
+        "tidy": "<svg>\n  <g>\n    {{#if a}}\n      <rect />\n    {{/if}}\n  </g>\n  <text x=\"0\">a<tspan>b</tspan></text>\n</svg>"
+      }
+    ]
+  },
+  {
     "id": "css-escaped-space-before-semicolon",
     "rows": [
       {
@@ -2318,6 +2339,27 @@
     ]
   },
   {
+    "id": "html-svg-text-content-inline",
+    "rows": [
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<svg><text x=\"0\">a<tspan>b</tspan> c</text></svg>\n",
+        "prettier": "<svg>\n  <text x=\"0\">\n    a\n    <tspan>b</tspan>\n    c\n  </text>\n</svg>\n",
+        "tidy": "<svg>\n  <text x=\"0\">a<tspan>b</tspan> c</text>\n</svg>\n"
+      },
+      {
+        "parsers": [
+          "html"
+        ],
+        "input": "<svg><text x=\"0\">a <tspan font-weight=\"bold\">bold</tspan><tspan>er</tspan></text><text y=\"9\">b</text></svg>\n",
+        "prettier": "<svg>\n  <text x=\"0\">\n    a\n    <tspan font-weight=\"bold\">bold</tspan>\n    <tspan>er</tspan>\n  </text>\n  <text y=\"9\">b</text>\n</svg>\n",
+        "tidy": "<svg>\n  <text x=\"0\">a <tspan font-weight=\"bold\">bold</tspan><tspan>er</tspan></text>\n  <text y=\"9\">b</text>\n</svg>\n"
+      }
+    ]
+  },
+  {
     "id": "xml-embed-by-name",
     "rows": [
       {
@@ -3087,6 +3129,19 @@
         "input": "<script>\nconst a = b::c\n</script>\n",
         "prettier": "<script>\n  const a = b::c;\n</script>\n",
         "tidy": "<script>\nconst a = b::c\n</script>\n"
+      }
+    ]
+  },
+  {
+    "id": "svelte-svg-layout",
+    "rows": [
+      {
+        "parsers": [
+          "svelte"
+        ],
+        "input": "<svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /><text x=\"0\">a<tspan>b</tspan></text></svg>\n",
+        "prettier": "<svg viewBox=\"0 0 24 24\"\n  ><circle r=\"6\" /><path d=\"m1 1\" /><text x=\"0\">a<tspan>b</tspan></text></svg\n>\n",
+        "tidy": "<svg viewBox=\"0 0 24 24\">\n  <circle r=\"6\" />\n  <path d=\"m1 1\" />\n  <text x=\"0\">a<tspan>b</tspan></text>\n</svg>\n"
       }
     ]
   },

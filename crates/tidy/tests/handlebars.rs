@@ -115,3 +115,48 @@ fn fits_values_inside_their_braces() {
     "{{#if user}}\n  {{#each user.projects as project}}\n    {{#if project.visible}}\n      {{#each project.findings as finding}}\n        <li>\n          <p>{{\n            formatDate(finding.createdAt, {\n              month: \"short\",\n              day: \"numeric\",\n              y: 1,\n            })\n          }}</p>\n          <p>{{\n            formatDate(finding.createdAt, { month: \"short\", day: \"numeric\" })\n          }}</p>\n          <p>{{{\n            renderMarkdown(finding.description, {\n              sanitize: true,\n              inline: true,\n            })\n          }}}</p>\n        </li>\n      {{/each}}\n    {{/if}}\n  {{/each}}\n{{/if}}"
   );
 }
+
+#[test]
+fn lays_out_svg_as_html_does() {
+  let cases = [
+    (
+      "<button><svg viewBox=\"0 0 24 24\"><circle r=\"6\" /><path d=\"m1 1\" /></svg> <span>Search</span></button>",
+      "<button><svg viewBox=\"0 0 24 24\">\n    <circle r=\"6\" />\n    <path d=\"m1 1\" />\n  </svg>\n  <span>Search</span></button>",
+    ),
+    ("<svg><circle/></svg>", "<svg><circle /></svg>"),
+    (
+      "<svg class=\"moon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" aria-hidden=\"true\"><path d=\"M20 14.5A8 8 0 0 1 9.5 4\" /></svg>",
+      "<svg\n  class=\"moon\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  aria-hidden=\"true\"\n>\n  <path d=\"M20 14.5A8 8 0 0 1 9.5 4\" />\n</svg>",
+    ),
+    ("<svg><g><circle/></g></svg>", "<svg>\n  <g><circle /></g>\n</svg>"),
+    (
+      "<svg><title>Icon  name</title><text x=\"0\">a<tspan>b</tspan> {{name}}</text></svg>",
+      "<svg>\n  <title>Icon name</title>\n  <text x=\"0\">a<tspan>b</tspan> {{name}}</text>\n</svg>",
+    ),
+    (
+      "<svg><foreignObject><span>hi</span><b>x</b></foreignObject></svg>",
+      "<svg>\n  <foreignObject><span>hi</span><b>x</b></foreignObject>\n</svg>",
+    ),
+    ("<svg>\n<circle/>\n\n\n<path/>\n</svg>", "<svg>\n  <circle />\n\n  <path />\n</svg>"),
+    (
+      "<svg>{{#if a}}<rect/>{{else}}<circle/><path/>{{/if}}</svg>",
+      "<svg>\n  {{#if a}}\n    <rect />\n  {{else}}\n    <circle />\n    <path />\n  {{/if}}\n</svg>",
+    ),
+    (
+      "<svg><g>{{#if a}}  x  {{/if}}<path/></g></svg>",
+      "<svg>\n  <g>{{#if a}} x {{/if}}<path /></g>\n</svg>",
+    ),
+    (
+      "<svg>{{#if a}}<rect/>{{else}}{{/if}}</svg>",
+      "<svg>\n  {{#if a}}\n    <rect />\n  {{else}}\n  {{/if}}\n</svg>",
+    ),
+    (
+      "<svg>{{! prettier-ignore }}\n<g   ><circle/></g><path/></svg>",
+      "<svg>\n  {{! prettier-ignore }}\n  <g   ><circle/></g>\n  <path />\n</svg>",
+    ),
+  ];
+  for (input, expected) in cases {
+    assert_eq!(hbs(input), expected, "{input}");
+    assert_eq!(hbs(expected), expected, "{expected}");
+  }
+}

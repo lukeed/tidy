@@ -6,6 +6,7 @@
 use super::Context;
 use super::ast::{self, Call, Head, Kind, NOTHING, Node, NodeId, Range, Tree};
 use super::lexer::id_len;
+use super::svg::Svg;
 use super::tokenizer::is_void_tag;
 use crate::doc::{Align, Branch, Docs, Mark};
 use crate::embed::{Embed, Hole as Purpose, Request};
@@ -44,7 +45,7 @@ enum StyleSheet {
 
 /// A text's parent.
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum Parent {
+pub(super) enum Parent {
   Template,
   Block,
   Element,
@@ -80,11 +81,14 @@ pub(crate) struct Printer<'a, 'p> {
   pub(crate) indents: usize,
   /// The number of enclosing elements in which all whitespace is significant.
   pub(crate) pre_depth: usize,
+  /// `is_white_space_sensitive` outside SVG.
+  pub(crate) is_document_white_space_sensitive: bool,
+  pub(crate) svg: Svg,
   pub(crate) stack: Stack,
 }
 
 impl<'a> Printer<'a, '_> {
-  fn text(&self, text: ast::Text) -> &'a [u8] {
+  pub(super) fn text(&self, text: ast::Text) -> &'a [u8] {
     self.tree.text(self.source.as_bytes(), text)
   }
 
@@ -97,7 +101,7 @@ impl<'a> Printer<'a, '_> {
     }
   }
 
-  fn close(&mut self) {
+  pub(super) fn close(&mut self) {
     if let Some((mark, added)) = self.open.pop() {
       self.indents = self.indents.saturating_add_signed(-added);
       self.docs.close(mark);
@@ -137,7 +141,7 @@ impl<'a> Printer<'a, '_> {
     self.open.push((mark, 0));
   }
 
-  fn list(&self, range: Range) -> &'a [NodeId] {
+  pub(super) fn list(&self, range: Range) -> &'a [NodeId] {
     self.tree.list(range)
   }
 
@@ -146,19 +150,19 @@ impl<'a> Printer<'a, '_> {
     self.docs.text(text);
   }
 
-  fn start_group(&mut self) {
+  pub(super) fn start_group(&mut self) {
     let mark = self.docs.group();
     self.open.push((mark, 0));
   }
 
-  fn start_indent(&mut self) {
+  pub(super) fn start_indent(&mut self) {
     let mark = self.docs.indent();
     self.indents += 1;
     self.open.push((mark, 1));
   }
 
   /// `generateHardlines`
-  fn hard_lines(&mut self, count: usize) {
+  pub(super) fn hard_lines(&mut self, count: usize) {
     for _ in 0..count.min(2) {
       self.docs.hardline();
     }
@@ -266,7 +270,7 @@ impl<'a> Printer<'a, '_> {
 
   /// `isWhitespaceNode`. Prettier uses JavaScript's definition of whitespace, which includes a no-break space. HTML's
   /// doesn't.
-  fn is_white_space_node(&self, node: NodeId) -> bool {
+  pub(super) fn is_white_space_node(&self, node: NodeId) -> bool {
     matches!(self.tree.kind(node), Kind::Text { chars } if self.text(chars).trim_ascii_start().is_empty())
   }
 
@@ -284,12 +288,12 @@ impl<'a> Printer<'a, '_> {
   }
 
   /// `isPrettierIgnoreNode`
-  fn is_prettier_ignore(&self, node: NodeId) -> bool {
+  pub(super) fn is_prettier_ignore(&self, node: NodeId) -> bool {
     matches!(self.tree.kind(node), Kind::MustacheComment { value } if crate::directive::is(strings::trim_js_whitespace(self.text(value)), self.ignore))
   }
 
   /// Prints the node's source text.
-  fn ignored(&mut self, node: Node) {
+  pub(super) fn ignored(&mut self, node: Node) {
     self.verbatim(
       self.source.as_bytes().get(node.start as usize..node.end as usize).unwrap_or_default(),
     );
@@ -306,67 +310,88 @@ impl<'a> Printer<'a, '_> {
   }
 
   /// `path.map(print, "body")` or `"children"`. `outer` is set if `nodes` is the `{{else}}` part of that block.
-  fn children(&mut self, nodes: &'a [NodeId], parent: Parent, outer: Option<(Call, u8)>) {
+  pub(super) fn children(
+    &mut self,
+    nodes: &'a [NodeId],
+    parent: Parent,
+    outer: Option<(Call, u8)>,
+  ) {
     if !self.stack.has_room() {
       return;
     }
-    for (index, &id) in nodes.iter().enumerate() {
-      let node = self.tree.node(id);
-      let is_verbatim = node.is_verbatim
-        || self.is_prettier_ignore(id)
-        || (index >= 2 && self.is_prettier_ignore(nodes[index - 2]));
-      if let Kind::Text { chars } = node.kind {
-        let mut chars = Cow::Borrowed(self.text(chars));
-        // Add a backslash, or the last one would escape the `{{` that's printed next. Before a mustache the
-        // tree already has the extra one (Prettier's `addBackslash`).
-        if chars.ends_with(b"\\")
-          && match nodes.get(index + 1).map(|next| self.tree.kind(*next)) {
-            Some(Kind::MustacheComment { .. }) => true,
-            // When whitespace is insignificant, the block goes on the next line anyway.
-            Some(Kind::BlockStatement { .. }) => {
-              self.is_white_space_sensitive || self.pre_depth > 0 || is_verbatim
-            }
-            Some(_) => false,
-            None => parent == Parent::Block && self.is_white_space_sensitive,
+    if self.svg == Svg::Layout {
+      return self.svg_items(nodes, parent, outer);
+    }
+    for index in 0..nodes.len() {
+      self.child(nodes, index, parent, outer);
+    }
+  }
+
+  /// Prints `nodes[index]`.
+  pub(super) fn child(
+    &mut self,
+    nodes: &'a [NodeId],
+    index: usize,
+    parent: Parent,
+    outer: Option<(Call, u8)>,
+  ) {
+    let id = nodes[index];
+    let node = self.tree.node(id);
+    let is_verbatim = node.is_verbatim
+      || self.is_prettier_ignore(id)
+      || (index >= 2 && self.is_prettier_ignore(nodes[index - 2]));
+    if let Kind::Text { chars } = node.kind {
+      let mut chars = Cow::Borrowed(self.text(chars));
+      // Add a backslash, or the last one would escape the `{{` that's printed next. Before a mustache the
+      // tree already has the extra one (Prettier's `addBackslash`).
+      if chars.ends_with(b"\\")
+        && match nodes.get(index + 1).map(|next| self.tree.kind(*next)) {
+          Some(Kind::MustacheComment { .. }) => true,
+          // When whitespace is insignificant, the block goes on the next line anyway.
+          Some(Kind::BlockStatement { .. }) => {
+            self.is_white_space_sensitive || self.pre_depth > 0 || is_verbatim
           }
-        {
-          chars.to_mut().push(b'\\');
+          Some(_) => false,
+          None => parent == Parent::Block && self.is_white_space_sensitive,
         }
-        match is_verbatim {
-          true => self.escaped(&chars),
-          false => self.text_node(&chars, nodes, index, parent),
-        }
-        continue;
+      {
+        chars.to_mut().push(b'\\');
       }
-      if is_verbatim {
-        self.ignored(node);
-        continue;
+      match is_verbatim {
+        true => self.escaped(&chars),
+        false => self.text_node(&chars, nodes, index, parent),
       }
-      match node.kind {
-        Kind::Element { .. } => {
-          let follows_element =
-            index > 0 && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
-          self.element(node, follows_element);
-        }
-        Kind::BlockStatement { .. } => {
-          let outer = outer.filter(|outer| nodes.len() == 1 && self.is_else_if(id, *outer));
-          self.block_statement(node, outer.map(|outer| outer.1));
-        }
-        Kind::Mustache { .. } => self.mustache_node(node, false),
-        Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
-        Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
-        Kind::Section { .. } => self.section(node),
-        Kind::Opaque => self.ignored(node),
-        Kind::MustacheComment { value } => self.mustache_comment(node, self.text(value)),
-        Kind::Comment { value } => {
-          self.token("<!--");
-          self.verbatim(self.text(value));
-          self.token("-->");
-        }
-        Kind::Doctype => self.ignored(node),
-        Kind::FrontMatter => self.print_front_matter(self.front_matter),
-        _ => {}
+      return;
+    }
+    if is_verbatim {
+      self.ignored(node);
+      return;
+    }
+    match node.kind {
+      Kind::Element { .. } => {
+        let follows_element = self.svg != Svg::Layout
+          && index > 0
+          && matches!(self.tree.kind(nodes[index - 1]), Kind::Element { .. });
+        self.element(node, follows_element);
       }
+      Kind::BlockStatement { .. } => {
+        let outer = outer.filter(|outer| nodes.len() == 1 && self.is_else_if(id, *outer));
+        self.block_statement(node, outer.map(|outer| outer.1));
+      }
+      Kind::Mustache { .. } => self.mustache_node(node, false),
+      Kind::Value { code, is_trusting } => self.value(code, is_trusting, false, 0),
+      Kind::Directive { name, args } => self.directive(self.text(name), self.text(args)),
+      Kind::Section { .. } => self.section(node),
+      Kind::Opaque => self.ignored(node),
+      Kind::MustacheComment { value } => self.mustache_comment(node, self.text(value)),
+      Kind::Comment { value } => {
+        self.token("<!--");
+        self.verbatim(self.text(value));
+        self.token("-->");
+      }
+      Kind::Doctype => self.ignored(node),
+      Kind::FrontMatter => self.print_front_matter(self.front_matter),
+      _ => {}
     }
   }
 
@@ -485,9 +510,14 @@ impl<'a> Printer<'a, '_> {
     };
     let (tag, attributes, children) = (self.text(tag), self.list(attributes), self.list(children));
     let is_void = self.is_void_element(tag, children, is_self_closing);
+    let svg = self.svg_of(tag, children);
+    let lays_out_svg = svg == Svg::Layout && !is_void;
 
     if !self.is_white_space_sensitive && follows_element {
       self.docs.softline();
+    }
+    if lays_out_svg {
+      self.start_group();
     }
     // `printStartingTag`
     self.start_group();
@@ -518,6 +548,7 @@ impl<'a> Printer<'a, '_> {
     if is_void {
       return;
     }
+    let svg = self.enter_svg(svg);
 
     // Prettier fills the text of `<script>` and `<textarea>` like any other text, which joins the lines.
     let is_raw_text = match tag == b"style" {
@@ -536,6 +567,8 @@ impl<'a> Printer<'a, '_> {
       || ((!self.is_white_space_sensitive || is_style) && self.are_white_space(children));
     if is_empty {
       // Nothing.
+    } else if self.svg == Svg::Layout {
+      self.svg_element_children(children);
     } else if is_style || !self.is_white_space_sensitive {
       self.start_indent();
       self.docs.softline();
@@ -566,9 +599,13 @@ impl<'a> Printer<'a, '_> {
     }
     self.pre_depth -= usize::from(keeps_white_space);
     self.is_white_space_sensitive = was_white_space_sensitive;
+    self.leave_svg(svg);
     self.token("</");
     self.put(tag);
     self.token(">");
+    if lays_out_svg {
+      self.close();
+    }
   }
 
   /// True if the `children` of a `<style>` have an escaped mustache, which Prettier prints without its backslash, or
@@ -898,7 +935,7 @@ impl<'a> Printer<'a, '_> {
     }
   }
 
-  fn body_of(&self, block: NodeId) -> (&'a [NodeId], Range) {
+  pub(super) fn body_of(&self, block: NodeId) -> (&'a [NodeId], Range) {
     match self.tree.kind(block) {
       Kind::Block { body, block_params } => (self.list(body), block_params),
       _ => (&[], Range::default()),
@@ -1009,7 +1046,8 @@ impl<'a> Printer<'a, '_> {
         self.close_mustache(strip & ast::INVERSE_CLOSE != 0);
         self.start_indent();
       }
-      if is_ignoring_white_space {
+      let is_empty_in_svg = self.svg == Svg::Layout && self.are_white_space(body);
+      if is_ignoring_white_space && !is_empty_in_svg {
         self.docs.hardline();
       }
       self.start_group();

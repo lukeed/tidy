@@ -113,7 +113,7 @@ fn keeps_whitespace_in_svg_text_under_xml_space_preserve() {
     ),
     (
       "<svg><text>a  <tspan xml:space=\"preserve\">b  c</tspan>  d</text></svg>\n",
-      "<svg>\n  <text>\n    a\n    <tspan xml:space=\"preserve\">b  c</tspan>\n    d\n  </text>\n</svg>\n",
+      "<svg>\n  <text>a <tspan xml:space=\"preserve\">b  c</tspan> d</text>\n</svg>\n",
     ),
     (
       "<svg xml:space=\"preserve\"><text xml:space=\"default\">a  b</text></svg>\n",
@@ -138,7 +138,7 @@ fn keeps_whitespace_in_svg_text_under_xml_space_preserve() {
     ("<svg><text>two  spaces</text></svg>\n", "<svg><text>two spaces</text></svg>\n"),
     (
       "<svg><text x=\"0\">a  <tspan>b  c</tspan>  d</text><text>e\n\n  f</text></svg>\n",
-      "<svg>\n  <text x=\"0\">\n    a\n    <tspan>b c</tspan>\n    d\n  </text>\n  <text>e f</text>\n</svg>\n",
+      "<svg>\n  <text x=\"0\">a <tspan>b c</tspan> d</text>\n  <text>e f</text>\n</svg>\n",
     ),
     (
       "<svg><text xml:space=\"preserve\">a  <tspan/></text></svg>\n",

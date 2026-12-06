@@ -14,6 +14,7 @@ mod js;
 mod parser;
 mod pattern;
 mod print;
+mod svg;
 #[cfg(feature = "tailwind")]
 mod tailwind;
 mod writer;
