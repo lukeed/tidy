@@ -510,9 +510,14 @@ impl<'a> Printer<'a, '_> {
     };
     let (tag, attributes, children) = (self.text(tag), self.list(attributes), self.list(children));
     let is_void = self.is_void_element(tag, children, is_self_closing);
+    let svg = self.svg_of(tag, children);
+    let lays_out_svg = svg == Svg::Layout && !is_void;
 
     if !self.is_white_space_sensitive && follows_element {
       self.docs.softline();
+    }
+    if lays_out_svg {
+      self.start_group();
     }
     // `printStartingTag`
     self.start_group();
@@ -543,7 +548,7 @@ impl<'a> Printer<'a, '_> {
     if is_void {
       return;
     }
-    let svg = self.enter_svg(self.svg_of(tag, children));
+    let svg = self.enter_svg(svg);
 
     // Prettier fills the text of `<script>` and `<textarea>` like any other text, which joins the lines.
     let is_raw_text = match tag == b"style" {
@@ -598,6 +603,9 @@ impl<'a> Printer<'a, '_> {
     self.token("</");
     self.put(tag);
     self.token(">");
+    if lays_out_svg {
+      self.close();
+    }
   }
 
   /// True if the `children` of a `<style>` have an escaped mustache, which Prettier prints without its backslash, or

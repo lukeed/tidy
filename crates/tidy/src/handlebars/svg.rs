@@ -64,15 +64,14 @@ impl<'a> Printer<'a, '_> {
     self.is_white_space_sensitive = is_white_space_sensitive;
   }
 
-  /// The children of an element in `Svg::Layout`, indented on their own lines unless they fit beside its tags.
+  /// The children of an element in `Svg::Layout`, indented on their own lines unless they fit beside its tags. The
+  /// element's group holds its start tag too, as Prettier's HTML printer does, so its children break if its tag does.
   pub(super) fn svg_element_children(&mut self, children: &'a [NodeId]) {
-    self.start_group();
     self.start_indent();
     self.docs.softline();
     self.children(children, Parent::Element, None);
     self.close();
     self.docs.softline();
-    self.close();
   }
 
   /// Prints `nodes` one to a line, keeping one empty line where the source has one. A lone node stays beside the

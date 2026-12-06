@@ -124,6 +124,10 @@ fn lays_out_svg_as_html_does() {
       "<button><svg viewBox=\"0 0 24 24\">\n    <circle r=\"6\" />\n    <path d=\"m1 1\" />\n  </svg>\n  <span>Search</span></button>",
     ),
     ("<svg><circle/></svg>", "<svg><circle /></svg>"),
+    (
+      "<svg class=\"moon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" aria-hidden=\"true\"><path d=\"M20 14.5A8 8 0 0 1 9.5 4\" /></svg>",
+      "<svg\n  class=\"moon\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  aria-hidden=\"true\"\n>\n  <path d=\"M20 14.5A8 8 0 0 1 9.5 4\" />\n</svg>",
+    ),
     ("<svg><g><circle/></g></svg>", "<svg>\n  <g><circle /></g>\n</svg>"),
     (
       "<svg><title>Icon  name</title><text x=\"0\">a<tspan>b</tspan> {{name}}</text></svg>",
