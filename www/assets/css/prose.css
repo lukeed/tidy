@@ -171,6 +171,10 @@
   margin-top: 8px;
 }
 
+.prose li > :is(p, blockquote) + :is(p, blockquote) {
+  margin-top: 12px;
+}
+
 .prose blockquote {
   border-left: 3px solid var(--pop2);
   padding: 2px 0 2px 18px;
