@@ -12,8 +12,14 @@
 // The incumbents, where they format a language:
 // - Prettier 3.9.9, with @prettier/plugin-xml for XML and prettier-plugin-astro for Astro;
 // - bun fmt (not XML);
-// - dprint's plugins: markup_fmt for HTML, Vue, Astro and XML, malva for style sheets, dprint-plugin-json, and
-//   pretty_graphql (dprint-plugin-graphql), and dprint-plugin-markdown;
+// - the dprint CLI, with --incremental=false and DPRINT_AUTO_INSTALL=0. Downloading and compiling the plugins is
+//   setup rather than formatting, so `dprint install` runs before the timing, and the timed runs don't install.
+//   bench/dprint.json has markup_fmt for HTML, Vue, Astro, Svelte, Handlebars and XML, malva for style sheets,
+//   dprint-plugin-json, pretty_yaml, dprint-plugin-toml, dprint-plugin-dockerfile, dprint-plugin-ini, pretty_graphql
+//   and dprint-plugin-markdown. With embedded code off, it has no plugin for scripts, which stay as written, and
+//   markdown front matter and code blocks stay as written, but markup_fmt still formats embedded style sheets and JSON
+//   scripts. With it on, bench/dprint-embedded.json adds dprint-plugin-typescript and formats markdown front matter
+//   and code blocks;
 // - oxc's CSS formatter and lightningcss (CSS only, which reprints rather than formats) for style sheets;
 // - Biome 2.6.4 for JSON and GraphQL, with spaces, as Prettier indents;
 // - for TOML, which Prettier doesn't format: taplo 0.10.0, tidy's reference, tombi 1.9.8, and dprint-plugin-toml;
@@ -23,7 +29,8 @@
 //   bundles, in Node;
 // - for Dockerfiles, which Prettier only formats with a plugin: prettier-plugin-sh 0.20.2, whose formatter is
 //   dockerfmt, and dprint-plugin-dockerfile, tidy's reference;
-// - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
+// - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference, and
+//   dprint-plugin-ini;
 // - for Sass, which Prettier doesn't format: sass-formatter, which prettier-plugin-astro formats Sass with, and
 //   malva, dprint's;
 // - for Svelte: Prettier with prettier-plugin-svelte, bun fmt, oxfmt (with `svelte: true`), markup_fmt, and rsvelte,
@@ -38,7 +45,7 @@
 //
 //   mise run bench -- [--runs <n>] [--oss <dir>] [--only <corpus,...>]
 import { $ } from "bun";
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import * as prettierApi from "prettier";
@@ -65,7 +72,6 @@ await $`cargo build --release -p tidy --features cli`
   .cwd(root)
   .env({ ...process.env, CARGO_TARGET_DIR: target })
   .quiet();
-await build("bench/dprint", "dprint");
 await build("bench/css", "css");
 
 /**
@@ -375,6 +381,13 @@ function size(path: string): [number, number] {
 
 let prettier = join(root, "node_modules/.bin/prettier");
 let taplo = (await $`mise which taplo`.cwd(root).text()).trim();
+let dprint = (await $`mise which dprint`.cwd(root).text()).trim();
+// installs the plugins before anything is timed, as downloading and compiling them is setup rather than formatting (the
+// timed runs set DPRINT_AUTO_INSTALL=0, so they'd error without them)
+for (let config of ["dprint.json", "dprint-embedded.json"])
+  await $`${dprint} install --config ${join(root, "bench", config)} --config-discovery=ignore-descendants`
+    .cwd(root)
+    .quiet();
 let yamlfmt = (await $`mise which yamlfmt`.cwd(root).text()).trim();
 let off = "--no-config --embedded-language-formatting off";
 let oxfmt = join(corpus, "oxfmtrc.json");
@@ -413,7 +426,7 @@ let commands = (dir: string): Record<string, string> => ({
   tidy: `${target}/release/tidy check ${dir} --no-config --no-embedded`,
   "tidy (1 thread)": `${target}/release/tidy check ${dir} --no-config --no-embedded --threads 1`,
   bun: `bun fmt --cwd=${dir} --check --no-editorconfig --no-script ${off}`,
-  dprint: `${target}/dprint/release/dprint-bench ${dir}`,
+  dprint: `DPRINT_AUTO_INSTALL=0 ${dprint} check --config ${root}/bench/dprint.json --incremental=false --config-discovery=ignore-descendants --list-different ${dir}`,
   oxc: `${target}/css/release/css-bench oxc ${dir}`,
   lightningcss: `${target}/css/release/css-bench lightningcss ${dir}`,
   naive: `bun ${root}/bench/naive.ts ${dir}`,
@@ -432,16 +445,17 @@ let embedding = (dir: string): Record<string, string> => ({
   "tidy (1 thread)": `${target}/release/tidy check ${dir} --no-config --threads 1`,
   bun: `bun fmt --cwd=${dir} --check --no-editorconfig --no-script --no-config`,
   oxfmt: `${root}/node_modules/.bin/oxfmt --check -c ${oxfmtEmbedded} --disable-nested-config ${dir}`,
+  dprint: `DPRINT_AUTO_INSTALL=0 ${dprint} check --config ${root}/bench/dprint-embedded.json --incremental=false --config-discovery=ignore-descendants --list-different ${dir}`,
   prettier: `${prettier} --check ${dir} --no-config --log-level silent ${pluginsFor(dir)}`,
 });
 
 /**
- * The commands for Svelte, whose embedded code every tool formats but dprint:
- * the plugin can't print a component's scripts and style sheets as written.
+ * The commands for Svelte, whose embedded code every tool formats, as
+ * prettier-plugin-svelte can't print a component's scripts and style sheets as
+ * written.
  */
 let svelteCommands = (dir: string): Record<string, string> => ({
   ...embedding(dir),
-  dprint: commands(dir).dprint,
   rsvelte: `${root}/node_modules/.bin/rsvelte format --check -c ${oxfmtEmbedded} --disable-nested-config ${dir}`,
 });
 
@@ -461,7 +475,7 @@ let embeds = [
 let versions: Record<string, string> = {
   tidy: "tidy at the commit above",
   bun: `bun fmt ${await version(["bun", "--version"])}`,
-  dprint: `dprint plugins: ${(await crates("bench/dprint/Cargo.lock", ["markup_fmt", "malva", "dprint-plugin-json", "pretty_yaml", "dprint-plugin-toml", "dprint-plugin-dockerfile", "dprint-plugin-markdown", "pretty_graphql"])).join(", ")}`,
+  dprint: `dprint ${await version([dprint, "--version"])}, with ${dprintPlugins(join(root, "bench/dprint-embedded.json"), join(root, "bench/dprint.json"))}`,
   oxc: (await crates("bench/css/Cargo.lock", ["oxc_formatter_css"]))[0],
   lightningcss: (await crates("bench/css/Cargo.lock", ["lightningcss"]))[0],
   oxfmt: `oxfmt ${await version([join(root, "node_modules/.bin/oxfmt"), "--version"])}`,
@@ -495,12 +509,14 @@ let formats: Record<string, string[]> = {
     ...markup,
     "svelte",
     "astro",
+    "handlebars",
     ...sheets,
     "sass",
     "json",
     "yaml",
     "toml",
     "dockerfile",
+    "ini",
     "graphql",
     "xml",
     "markdown",
@@ -619,10 +635,10 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
   let summary = `${files} files, ${megabytes(bytes)}. Each tool checks every file. A time is the mean of ${runs} runs in each order${prettierRuns}.`;
   if (name === "svelte")
     summary +=
-      " Every tool formats the scripts and style sheets too, as the plugin can't print a component without them, but dprint, which formats only the markup.";
+      " Every tool formats the scripts and style sheets too, as the plugin can't print a component without them.";
   if (embedded)
     summary +=
-      " With embedded code formatted, only tidy, bun fmt, oxfmt and Prettier run, as the other tools can't format it.";
+      " With embedded code formatted, only tidy, bun fmt, oxfmt, dprint and Prettier run, as the other tools can't format it.";
   let head = embedded
     ? ["Tool", "Embedded off", "Against tidy", "Embedded on", "Against tidy"]
     : ["Tool", "Time", "Against tidy"];
@@ -635,4 +651,10 @@ for (let name of names.filter((name) => !only || only.includes(name))) {
     [{ summary, head, rows: table }],
     used.map((tool) => versions[tool] ?? tool),
   );
+}
+
+/** The plugins of dprint configs, by their npm packages, such as `@dprint/json@0.28.3`. */
+function dprintPlugins(...configs: string[]): string {
+  let names = configs.flatMap((config) => [...readFileSync(config, "utf8").matchAll(/"npm:([^"]+)"/g)]);
+  return names.map((match) => match[1]).join(", ");
 }

@@ -1,0 +1,12 @@
+{
+  // bench/dprint.json with the TypeScript plugin, so embedded scripts are formatted too, and with markdown front
+  // matter and code blocks formatted, as tidy does with embedded code on
+  "extends": "./dprint.json",
+  // formats markdown front matter and code blocks, which bench/dprint.json leaves as written
+  "markdown": {
+    "frontMatter.skipFormat": false,
+    "codeBlock.skipFormat": false
+  },
+  // added to the plugins of bench/dprint.json
+  "plugins": ["npm:@dprint/typescript@0.104.1"]
+}
