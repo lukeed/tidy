@@ -1,0 +1,33 @@
+{
+  // the dprint CLI with its plugins at Prettier's width and indent, without a JavaScript or TypeScript plugin, so
+  // embedded scripts stay as written. markup_fmt still formats embedded style sheets with malva, and JSON scripts with
+  // dprint-plugin-json, as no option skips them.
+  "lineWidth": 80,
+  "indentWidth": 2,
+  // leaves markdown front matter and code blocks as written, as tidy does with embedded code off
+  "markdown": {
+    "frontMatter.skipFormat": true,
+    "codeBlock.skipFormat": true
+  },
+  // the files that tidy formats as Dockerfiles and INI, as `dockerfile` and `ini` in bench/run.ts find them, that the
+  // plugins don't match by default (associations add to a plugin's default file matching)
+  "dockerfile": {
+    "associations": ["**/Dockerfile.*", "**/Containerfile.*"]
+  },
+  "ini": {
+    "associations": [
+      "**/*.{cfg,dof,prefs,properties,url,sfv,mc,outjob,pcbdoc,prjpcb,schdoc}"
+    ]
+  },
+  "plugins": [
+    "npm:@dprint/json@0.28.3",
+    "npm:@dprint/markdown@0.31.0",
+    "npm:@dprint/toml@0.11.3",
+    "npm:@dprint/dockerfile@0.11.0",
+    "npm:@dprint/ini@0.2.0",
+    "npm:dprint-plugin-malva@0.16.2",
+    "npm:dprint-plugin-markup@0.28.0",
+    "npm:dprint-plugin-yaml@0.6.0",
+    "npm:dprint-plugin-graphql@0.2.3"
+  ]
+}
