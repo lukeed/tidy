@@ -404,6 +404,20 @@ pub(crate) fn builtin_in(
   if parser == "markdown" && request.indent == 0 {
     return Some(markdown(request, tab_width, tabs, scripts).trim_end().to_owned());
   }
+  #[cfg(feature = "mdx")]
+  if parser == "mdx" && request.indent == 0 {
+    let options = crate::markdown::Options { width: request.width, ..Default::default() };
+    let scripts = script_options(request, tab_width, tabs, scripts);
+    let mut formatter = crate::mdx::Formatter::default();
+    let formatted = formatter
+      .format(request.code, &options, &scripts, |code| {
+        let parser = crate::languages::parser(code.lang).or(own(code.lang))?;
+        let request = Request { width: code.width, ..Request::new(code.text, parser, Hole::Block) };
+        builtin_in_markdown(&request, tab_width, tabs, &scripts)
+      })
+      .ok()?;
+    return Some(formatted.trim_end().to_owned());
+  }
   let dialect = match parser {
     "json" => json::Dialect::Json,
     "jsonc" => json::Dialect::Jsonc,

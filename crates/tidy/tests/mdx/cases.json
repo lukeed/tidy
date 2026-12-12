@@ -1,0 +1,139 @@
+[
+  {
+    "name": "ESM and attributes",
+    "input": "import {Meta,Canvas} from '@storybook/addon-docs/blocks';\nimport * as Stories from './thing.stories';\n\n<Meta of={Stories}/>\n\n<Canvas of={Stories.Primary} story={{inline:false,height:'720px'}}/>\n",
+    "output": "import { Meta, Canvas } from \"@storybook/addon-docs/blocks\";\nimport * as Stories from \"./thing.stories\";\n\n<Meta of={Stories} />\n\n<Canvas of={Stories.Primary} story={{ inline: false, height: \"720px\" }} />\n"
+  },
+  {
+    "name": "Multiline function export and JSX",
+    "input": "export const Cell=({item})=>{\nif(item.count===0){return '-';}\nreturn <>{item.count} rule(s):{item.values.map((v,i)=><span key={v}>{i===0?' ':', '}<code>{v}</code></span>)}</>;\n};\n\n# Heading\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4
+    },
+    "output": "export const Cell = ({ item }) => {\n    if (item.count === 0) {\n        return \"-\";\n    }\n    return (\n        <>\n            {item.count} rule(s):\n            {item.values.map((v, i) => (\n                <span key={v}>\n                    {i === 0 ? \" \" : \", \"}\n                    <code>{v}</code>\n                </span>\n            ))}\n        </>\n    );\n};\n\n# Heading\n"
+  },
+  {
+    "name": "Nested Markdown",
+    "input": "<Card>\n\n# Heading\n\n* one\n* two\n\nProse with **bold**, `code`, and [links](?path=/story/a--b).\n\n</Card>\n",
+    "output": "<Card>\n\n# Heading\n\n- one\n- two\n\nProse with **bold**, `code`, and [links](?path=/story/a--b).\n\n</Card>\n"
+  },
+  {
+    "name": "Inline JSX and expressions",
+    "input": "Before <Badge count={1+2}>**bold** and `code`</Badge> after {1+2}.\n",
+    "output": "Before <Badge count={1+2}>**bold** and `code`</Badge> after {1+2}.\n"
+  },
+  {
+    "name": "Nested elements and mapping expression",
+    "input": "<table style={styles.table}><tbody>{data.items.map(s=><tr key={s.id}><td>{s.name}</td><td><Cell item={s}/></td></tr>)}</tbody></table>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4
+    },
+    "output": "<table style={styles.table}>\n    <tbody>\n        {data.items.map((s) => (\n            <tr key={s.id}>\n                <td>{s.name}</td>\n                <td>\n                    <Cell item={s} />\n                </td>\n            </tr>\n        ))}\n    </tbody>\n</table>\n"
+  },
+  {
+    "name": "Expression grammar",
+    "input": "{/}/.test(value) ? `a${value}` : \"b\"}\n\nValue {`a${{ x: '}' }.x}b`}.\n\n{/* a } comment */}\n",
+    "output": "{/}/.test(value) ? `a${value}` : \"b\"}\n\nValue {`a${{ x: '}' }.x}b`}.\n\n{/* a } comment */}\n"
+  },
+  {
+    "name": "Spread and escaped attributes",
+    "input": "<Thing {...{x: /}/, y: `v${value}`}} title=\"a &amp; b &quot; c\" />\n",
+    "output": "<Thing {...{ x: /}/, y: `v${value}` }} title='a &amp; b \" c' />\n"
+  },
+  {
+    "name": "Fenced and inline code",
+    "input": "# Title\n\n```text\nimport this is not JS\n<unclosed>{ invalid\n```\n\n`{ invalid <tag>`\n\n```js\nconst a={x:1};\n```\n",
+    "options": {
+      "embeddedLanguageFormatting": "off"
+    },
+    "output": "# Title\n\n```text\nimport this is not JS\n<unclosed>{ invalid\n```\n\n`{ invalid <tag>`\n\n```js\nconst a={x:1};\n```\n"
+  },
+  {
+    "name": "Table",
+    "input": "| Col A | Col B |\n| --- | --- |\n| x | [y](?path=/story/a--c) |\n",
+    "output": "| Col A | Col B                  |\n| ----- | ---------------------- |\n| x     | [y](?path=/story/a--c) |\n"
+  },
+  {
+    "name": "Literal contents at two-space indentation",
+    "input": "# Title\n\n<style>\n    {`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 2
+    },
+    "output": "# Title\n\n<style>\n  {`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n"
+  },
+  {
+    "name": "Literal contents at four-space indentation",
+    "input": "# Title\n\n<style>\n    {`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4
+    },
+    "output": "# Title\n\n<style>\n    {`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n"
+  },
+  {
+    "name": "Literal contents with tabs",
+    "input": "# Title\n\n<style>\n    {`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4,
+      "useTabs": true
+    },
+    "output": "# Title\n\n<style>\n\t{`\n    .a {\n      color: red;\n    }\n    `}\n</style>\n"
+  },
+  {
+    "name": "Nested JSX siblings at two-space indentation",
+    "referenceIssue": "structure",
+    "input": "# Title\n\n<div>\n    <div>\n        <span>\n            text\n        </span>\n    </div>\n    <div>after</div>\n</div>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 2
+    },
+    "output": "# Title\n\n<div>\n  <div>\n    <span>text</span>\n  </div>\n  <div>after</div>\n</div>\n"
+  },
+  {
+    "name": "Nested JSX siblings at four-space indentation",
+    "referenceIssue": "structure",
+    "input": "# Title\n\n<div>\n    <div>\n        <span>\n            text\n        </span>\n    </div>\n    <div>after</div>\n</div>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4
+    },
+    "output": "# Title\n\n<div>\n    <div>\n        <span>text</span>\n    </div>\n    <div>after</div>\n</div>\n"
+  },
+  {
+    "name": "Nested JSX siblings with tabs",
+    "referenceIssue": "structure",
+    "input": "# Title\n\n<div>\n    <div>\n        <span>\n            text\n        </span>\n    </div>\n    <div>after</div>\n</div>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4,
+      "useTabs": true
+    },
+    "output": "# Title\n\n<div>\n\t<div>\n\t\t<span>text</span>\n\t</div>\n\t<div>after</div>\n</div>\n"
+  },
+  {
+    "name": "Markdown children and a multiline opening tag inside a quote",
+    "referenceIssue": "syntax",
+    "input": "> <Panel\n>   title={value}\n> >\n>\n> # Heading\n>\n> - item\n>\n> > quote\n>\n> </Panel>\n",
+    "options": {
+      "printWidth": 120,
+      "tabWidth": 4
+    },
+    "output": "> <Panel\n  title={value}\n>\n>\n> # Heading\n>\n> - item\n>\n> > quote\n>\n> </Panel>\n"
+  },
+  {
+    "name": "Malformed expression",
+    "invalid": true,
+    "input": "# Heading\n\n{value +}\n",
+    "output": "# Heading\n\n{value +}\n"
+  },
+  {
+    "name": "Unclosed JSX",
+    "invalid": true,
+    "input": "# Heading\n\n<Card>\n",
+    "output": "# Heading\n\n<Card>\n"
+  }
+]

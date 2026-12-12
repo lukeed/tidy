@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 tidy = { workspace = true, features = [
   "js",
+  "mdx",
   "astro",
   "svelte",
   "csharp",

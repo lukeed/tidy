@@ -32,6 +32,16 @@ fn tidy(args: &[&str], cwd: &Path) -> Output {
 }
 
 #[test]
+fn preserves_invalid_csharp_snippets_without_panicking() {
+  let input = "# Example\n\n```csharp\ncatch (Exception e)\n{\n}\n```\n";
+  let folder = Folder::new("csharp-snippet", &[("a.md", input)]);
+  let output = tidy(&["up", "a.md"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+  assert_eq!(std::fs::read_to_string(folder.0.join("a.md")).unwrap(), input);
+  assert_eq!(tidy(&["check", "a.md"], &folder.0).status.code(), Some(0));
+}
+
+#[test]
 fn lists_files_to_format() {
   let folder = Folder::new("check", &[("docs/a.md", "* a\n"), ("docs/b.md", "- b\n")]);
   let output = tidy(&["check", "docs"], &folder.0);

@@ -28,6 +28,23 @@ mod unicode;
 use super::syntax::{Elem, NONE, Tree};
 use crate::Error;
 
+/// Look only at leading trivia: a generated header must also protect malformed generated source.
+pub(crate) fn begins_with_auto_generated_comment(text: &str, tree: &mut Tree) -> bool {
+  if memchr::memmem::find(text.as_bytes(), b"<auto").is_none() {
+    return false;
+  }
+  tree.clear();
+  let mut lexer = lexer::Lexer::new(text, &[], &mut tree.trivia);
+  // A later error doesn't invalidate a header already read. Without a header the ordinary parse reports it.
+  let _ = lexer.lex_trivia(false, false);
+  tree.trivia.iter().any(|trivia| {
+    super::is_generated_comment(
+      trivia.kind,
+      &text[trivia.start as usize..(trivia.start + trivia.len) as usize],
+    )
+  })
+}
+
 /// Why the parse failed.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Fail {

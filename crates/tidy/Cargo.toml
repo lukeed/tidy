@@ -1,6 +1,6 @@
 [package]
 name = "tidy"
-description = "A fast formatter for JavaScript, TypeScript, HTML, Vue, Astro, Handlebars, CSS, JSON, YAML, TOML, XML, GraphQL, INI, Dockerfiles, Markdown and C#, with Prettier's style by default, and CSharpier's for C#"
+description = "A fast formatter for JavaScript, TypeScript, HTML, Vue, Astro, Handlebars, CSS, JSON, YAML, TOML, XML, GraphQL, INI, Dockerfiles, Markdown, MDX and C#, with Prettier's style by default, and CSharpier's for C#"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,6 +22,7 @@ bumpalo = { workspace = true }
 ec4rs = { version = "1.2.0", optional = true }
 fast-glob = { version = "1.1.2", optional = true }
 memchr = "2"
+markdown_mdx = { package = "markdown", version = "=1.0.0", optional = true }
 oxc_allocator = { version = "=0.160.0", optional = true }
 oxc_ast = { version = "=0.160.0", optional = true }
 oxc_ast_visit = { version = "=0.160.0", optional = true }
@@ -47,7 +48,7 @@ workspace = true
 serde_json = "1"
 
 [features]
-default = ["js", "astro", "svelte", "csharp", "tailwind"]
+default = ["js", "mdx", "astro", "svelte", "csharp", "tailwind"]
 # Formats JavaScript and TypeScript, and the scripts in markup and Markdown, with oxc's parser. Without it, they go to
 # the embed hook.
 js = [
@@ -65,6 +66,8 @@ js = [
 ]
 # Formats Astro components, as prettier-plugin-astro does, with the JavaScript and TypeScript formatter of `js`.
 astro = ["js"]
+# Parses MDX with markdown-rs and formats its JavaScript with the `js` formatter.
+mdx = ["js", "dep:markdown_mdx"]
 # Formats Svelte components, as prettier-plugin-svelte does, with the JavaScript and TypeScript formatter of `js`.
 svelte = ["js"]
 # Sorts Tailwind CSS classes in markup, scripts and style sheets, as prettier-plugin-tailwindcss does.
@@ -79,6 +82,7 @@ walk = ["dep:ignore"]
 # it.
 cli = [
   "js",
+  "mdx",
   "astro",
   "svelte",
   "csharp",

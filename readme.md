@@ -24,7 +24,7 @@ It's _fast_.<br>On a 12,000-file corpus of every language (except XML), tidy che
 | CSS, SCSS, Less                              | Prettier                 |
 | Sass                                         | tidy's SCSS style        |
 | JSON, JSONC, JSON5                           | Prettier                 |
-| YAML, GraphQL, Markdown                      | Prettier                 |
+| YAML, GraphQL, Markdown, MDX                 | Prettier                 |
 | XML, SVG                                     | `@prettier/plugin-xml`   |
 | TOML                                         | taplo                    |
 | Dockerfiles                                  | dprint-plugin-dockerfile |

@@ -64,6 +64,35 @@ const LONG: &str = "<p class=\"aaaa bbbb\">hi there friend</p>";
 const NARROW: &str = "<p\n  class=\"aaaa bbbb\"\n>\n  hi there friend\n</p>\n";
 const WIDE: &str = "<p class=\"aaaa bbbb\">hi there friend</p>\n";
 
+#[test]
+fn filters_stdin_by_its_path() {
+  let folder = Folder::new("selection", &[]);
+  for command in ["up", "check"] {
+    let output =
+      tidy(&[command, "--stdin=src/app.ts", "--include", "*.cs"], "invalid {", &folder.0);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), if command == "up" { "invalid {" } else { "" });
+  }
+  let output = tidy(&["up", "--stdin=src/app.cs", "--include", "*.cs"], "class   A{}", &folder.0);
+  assert_eq!(stdout(&output), "class A { }\n", "{}", stderr(&output));
+  let output =
+    tidy(&["up", "--stdin", "--lang", "cs", "--include", "*.cs"], "class A{}", &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn generated_stdin_can_be_enabled() {
+  let folder = Folder::new("generated", &[]);
+  for path in ["Api.g.cs", "Form.Designer.cs", "TemporaryGeneratedFile_123.cs"] {
+    let flag = format!("--stdin={path}");
+    let output = tidy(&["up", &flag], "class   A{}", &folder.0);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "class   A{}");
+    let output = tidy(&["up", &flag, "--include-generated"], "class   A{}", &folder.0);
+    assert_eq!(stdout(&output), "class A { }\n", "{}", stderr(&output));
+  }
+}
+
 /// Two sibling folders with different configs, and none above them.
 fn siblings(name: &str) -> Folder {
   Folder::new(name, &[("narrow/tidy.json", "{ \"width\": 20 }\n"), ("wide/tidy.json", "{}\n")])

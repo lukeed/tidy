@@ -42,6 +42,8 @@ pub mod js;
 pub mod json;
 mod languages;
 pub mod markdown;
+#[cfg(feature = "mdx")]
+pub mod mdx;
 mod options;
 #[cfg(feature = "config")]
 #[doc(hidden)]

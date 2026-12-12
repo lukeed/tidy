@@ -1,4 +1,4 @@
-//! `tidy init`: a config as `tidy.jsonc`, `tidy.json` or `tidy.toml`, with the options of a Prettier or oxfmt config
+//! `tidy init`: a config as `tidy.jsonc`, `tidy.json` or `tidy.toml`, with the options of another formatter's config
 //! here, or with the default options.
 
 use std::ffi::OsString;
@@ -14,7 +14,7 @@ use crate::migrate::{self, Draft};
 const DOCS: &str = "https://tidy.lukeed.com/docs/configuration/";
 
 /// Options whose default differs by language: a value in the config would override it for every language.
-const VARIES: [&str; 2] = ["width", "whitespace"];
+const VARIES: [&str; 4] = ["width", "whitespace", "indent", "eol"];
 
 /// The kind of file to write.
 enum Format {

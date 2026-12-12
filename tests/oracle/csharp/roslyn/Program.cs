@@ -21,11 +21,13 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 var command = args.FirstOrDefault();
+var count = 0;
 switch (command)
 {
     case "tree":
         foreach (var (path, relative) in Inputs(args.Skip(2)))
         {
+            count++;
             var text = File.ReadAllText(path);
             var tree = Parse(text);
             var errors = Errors(tree);
@@ -33,9 +35,11 @@ switch (command)
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             if (errors.Count > 0)
             {
+                File.Delete(output + ".tree");
                 File.WriteAllText(output + ".error", string.Join("\n", errors));
                 continue;
             }
+            File.Delete(output + ".error");
             var dump = new StringBuilder(text.Length * 4);
             Dump.Node(tree.GetRoot(), dump);
             File.WriteAllText(output + ".tree", dump.ToString());
@@ -52,11 +56,13 @@ switch (command)
         var indent = Option("indent", 4);
         foreach (var (path, relative) in Inputs(args.Skip(2).Where(it => !it.StartsWith("--"))))
         {
+            count++;
             var tabs =
                 options.Contains("--tabs")
                 || (
                     options.Contains("--tabs=auto")
-                    && Path.GetFileNameWithoutExtension(path).EndsWith("_Tabs", StringComparison.Ordinal)
+                    && Path.GetFileNameWithoutExtension(path)
+                        .EndsWith("_Tabs", StringComparison.Ordinal)
                 );
             var result = await CSharpFormatter.FormatAsync(
                 File.ReadAllText(path),
@@ -70,19 +76,22 @@ switch (command)
             var output = Path.Combine(args[1], relative);
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             var errors = result.ErrorDiagnostics.Select(it => it.ToString()).ToList();
-            var failure = (string)typeof(CodeFormatterResult)
-                .GetProperty("FailureMessage", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(result)!;
+            var failure = (string)
+                typeof(CodeFormatterResult)
+                    .GetProperty("FailureMessage", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(result)!;
             if (failure != "")
             {
                 errors.Add(failure);
             }
             if (errors.Count > 0)
             {
+                File.Delete(output);
                 File.WriteAllText(output + ".error", string.Join("\n", errors));
             }
             else
             {
+                File.Delete(output + ".error");
                 // CSharpier's CLI writes a file back in its own encoding: with a byte order mark if it had one.
                 var bom = File.ReadAllBytes(path).AsSpan().StartsWith(Encoding.UTF8.Preamble);
                 File.WriteAllText(output, result.Code, new UTF8Encoding(bom));
@@ -92,6 +101,7 @@ switch (command)
     }
     case "doc":
     {
+        count++;
         var assembly = typeof(CodeFormatterResult).Assembly;
         var optionsType = assembly.GetType("CSharpier.Core.PrinterOptions")!;
         var formatter = Enum.ToObject(assembly.GetType("CSharpier.Core.Formatter")!, 1);
@@ -109,8 +119,9 @@ switch (command)
             BindingFlags.Static | BindingFlags.NonPublic,
             [typeof(string), optionsType]
         )!;
-        var task = (Task<CodeFormatterResult>)
-            format.Invoke(null, [File.ReadAllText(args.Last()), printerOptions])!;
+        var task =
+            (Task<CodeFormatterResult>)
+                format.Invoke(null, [File.ReadAllText(args.Last()), printerOptions])!;
         var result = await task;
         Console.Write(
             typeof(CodeFormatterResult)
@@ -120,8 +131,15 @@ switch (command)
         break;
     }
     default:
-        Console.Error.WriteLine("usage: tree <out> <path>... | format <out> [options] <path>... | doc <file>");
+        Console.Error.WriteLine(
+            "usage: tree <out> <path>... | format <out> [options] <path>... | doc <file>"
+        );
         return 1;
+}
+if (count == 0)
+{
+    Console.Error.WriteLine("No C# inputs found.");
+    return 1;
 }
 return 0;
 
@@ -196,8 +214,7 @@ static class Dump
         {
             if (!Properties.TryGetValue((type, field), out var property))
             {
-                property =
-                    type.GetProperty(field, BindingFlags.Instance | BindingFlags.Public)
+                property = type.GetProperty(field, BindingFlags.Instance | BindingFlags.Public)
                     ?? throw new Exception($"{type.Name} has no {field}");
                 Properties[(type, field)] = property;
             }

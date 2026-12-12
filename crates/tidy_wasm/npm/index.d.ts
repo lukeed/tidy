@@ -23,6 +23,7 @@ export type Lang =
   | "yaml"
   | "toml"
   | "md"
+  | "mdx"
   | "graphql"
   | "xml"
   | "dockerfile"
@@ -196,7 +197,14 @@ export namespace Options {
     };
 
     /** Options for C# only. */
-    csharp?: Common;
+    csharp?: Common & {
+      /**
+       * Format C# files with generated filenames or auto-generated headers too.
+       *
+       * @default false
+       */
+      generated?: boolean;
+    };
 
     /** Options for CSS, SCSS, Less and Sass only. */
     css?: Common;

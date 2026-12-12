@@ -27,8 +27,10 @@ use super::syntax::{Tree, Trivia};
 use crate::Error;
 use bumpalo::Bump;
 use bumpalo::collections::Vec as BumpVec;
+pub(super) use modifiers::get_index as modifier_index;
 #[cfg(tidy_bench)]
 use rustc_hash::FxHashMap;
+pub(super) use token::{is_raw_whitespace, raw_string_value_lines, split_lines};
 
 /// The arena and the doc buffers of the printers, which a `Formatter` keeps between files.
 #[derive(Default)]

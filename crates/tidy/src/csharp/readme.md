@@ -33,6 +33,11 @@ text ─ parse::parse ─→ syntax::Tree ─ print::print ─→ doc::Stream �
   - `width.rs` and `dotnet.rs`: widths as CSharpier measures them, and .NET's string functions.
 - `preprocessor.rs`: CSharpier's `PreprocessorSymbols`. After formatting, CSharpier parses its output again with each
   set of symbols that turns on a branch of an `#if`, and prints it again, so the code of every branch is formatted.
+  The first symbol varies fastest. The search assigns symbols in reverse order and prunes a branch as soon as
+  its result is known. It stops with an error after 65,536 search steps per query.
+- `verify.rs`: each changed pass is parsed again with the same symbols. The formatter keeps the second tree and
+  the stack of node pairs between files. It compares slots and token text, with exceptions for the transformations
+  the printer makes. Directives and inactive text are trivia, so they get a separate comparison.
 - `mod.rs`: options, and the whole run, CSharpier's `CSharpFormatter.FormatAsync`.
 
 ## The tree
@@ -51,7 +56,9 @@ A directive is trivia with a structure: a node, as in Roslyn, with the flags `Is
 Documentation comments are trivia without a structure. Disabled code is `DisabledTextTrivia`.
 
 The builder is `Tree::add_trivia`, `Tree::add_token` and `Tree::add_node`, bottom up. `checkpoint` and `truncate` undo
-what a speculative parse added.
+what a speculative parse added. A checkpoint only stores lengths: it cannot restore arena entries that a rewind
+discarded. Top-level statement/member alternatives reparse discarded return types and save the arena suffix when
+they must return to an earlier interpretation. Otherwise handles into the discarded suffix can lose tokens or panic.
 
 ## The oracle
 
@@ -69,10 +76,34 @@ $ cargo run --release -- fixtures ../../../target/csharp/fixtures/trees
 $ cargo run --release -- doc <file>.tree
 ```
 
-`trees` compares tidy's parser with Roslyn's trees. `fixtures` prints Roslyn's trees with tidy's printer, so the
-printer can be checked without tidy's parser. `doc` prints tidy's doc as CSharpier's `DocSerializer` does, to compare with CSharpier's. `crates/tidy/tests/fixtures/csharp`
+`trees` compares tidy's parser with Roslyn's trees. `fixtures` starts with Roslyn's trees and runs tidy's formatting
+pipeline, including generated-header skips and the reparses for preprocessor branches. `print` is the single-pass
+printer diagnostic; it must be compared with single-pass reference output, not a whole-file run with branch passes.
+`doc` prints tidy's doc as CSharpier's `DocSerializer` does, to compare with CSharpier's. `crates/tidy/tests/fixtures/csharp`
 has CSharpier's formatting tests, `X.test` with its output in `X.expected.test`, or the same if there's none; names that
 end with `_Tabs` indent with tabs. The oracle's `format` prints all of them as the tests expect.
+
+The Rust oracle exits unsuccessfully on differences, missing or unreadable cases, or an empty comparison. `files`
+and `trees` enumerate the source corpus, so a missing reference cannot turn a run into a passing subset. Reference
+`.error` files are rejection cases, not skipped inputs. The readers decode BOM-marked UTF-16 and UTF-32 input as
+the .NET oracle does; the library still receives UTF-8 text. `cargo test` in `tests/oracle/csharp` tests those failure
+paths.
+
+Output parity does not imply idempotence: `UsingDirectives_CSharpierIgnore4`, `6` and `7` change on a second
+format in both tidy and CSharpier 1.4.2. So does `=> $"""…{hole}…"""` when the hole is too long for its line:
+the first format breaks the hole, and the second prints the now multi-line string as it is and moves it after the
+`=>`. Compare repeated output with the reference too, rather than assuming every reference fixture is a fixed point.
+
+Use `bench/csharp` for in-memory performance and its `--cli <tidy>` mode for discovery, filtering and disk encodings:
+
+```sh
+$ cargo run --release --manifest-path bench/csharp/Cargo.toml -- <corpus> --runs 30 --threads 1
+$ cargo run --release --manifest-path bench/csharp/Cargo.toml -- --cli target/release/tidy <project> --include "*.cs" --include "*.{csproj,props,targets,slnx}" --exclude "**/{bin,obj}/**" --runs 30 --threads 1
+```
+
+CLI mode runs `check`, never writes the corpus, and rejects syntax, config or I/O failures rather than timing them
+as success. Include UTF-8 and BOM-marked UTF-16/UTF-32 files and generated headers in a project corpus. Compare the
+same corpus and options in both orders; fixture timings are not a substitute for the real-project corpus.
 
 `generate.ts` writes `kind.rs` and `nodes.rs`, and `roslyn/Fields.g.cs`, the fields that the oracle dumps:
 `mise run generate:csharp -- <roslyn>/src/Compilers/CSharp/Portable/Syntax`, with Roslyn at the commit above.

@@ -20,7 +20,7 @@ const FORMATTING: &str = "  Formatting Options
 
 const LANGUAGES: &str = "  Languages
     css, scss, sass, less, html, vue, astro, svelte, mjml, hbs, tempura, js, jsx, ts,
-    tsx, json, jsonc, json5, yaml, toml, md, graphql, xml, dockerfile, ini, gitconfig, cs
+    tsx, json, jsonc, json5, yaml, toml, md, mdx, graphql, xml, dockerfile, ini, gitconfig, cs
 ";
 
 /// The help of `tidy` alone.
@@ -63,16 +63,20 @@ pub(crate) fn global() -> String {
 fn files(stdin: &str, staged: &str) -> String {
   format!(
     "  Options
-    --stdin[=<path>]     {stdin}
-    --staged             {staged}
-    --changed[=<ref>]    Only files changed from <ref>  (default: main branch)
-    --no-gitignore       Include gitignored files
-    --threads <n>        Threads to use  (default: all cores)
-    --lang <name>        Force a language, as in a code fence
-    --config <path>      Use this config file
-    --no-config          Ignore config files
-    --skip-unknown       Skip unknown languages
-    --help, -h           Displays this message
+    --stdin[=<path>]       {stdin}
+    --staged               {staged}
+    --changed[=<ref>]      Only files changed from <ref>  (default: main branch)
+    --no-gitignore         Include gitignored files
+    --hidden               Walk hidden folders, except .git
+    --threads <n>          Threads to use  (default: all cores)
+    --lang <name>          Force a language, as in a code fence
+    --config <path>        Use this config file
+    --no-config            Ignore config files
+    --skip-unknown         Skip unknown languages
+    --include <glob>       Only matching paths; repeat to include more
+    --exclude <glob>       Skip matching paths, including named files
+    --include-generated    Format generated C# names and headers too
+    --help, -h             Displays this message
 
 {FORMATTING}
 {LANGUAGES}"
@@ -130,7 +134,7 @@ pub(crate) fn init() -> String {
   format!(
     "
   Description
-    Write a config file, migrated from Prettier or oxfmt if one is here.
+    Write a config file, migrated from Prettier, oxfmt or CSharpier if one is here.
     Documentation: {DOCS}
 
   Usage

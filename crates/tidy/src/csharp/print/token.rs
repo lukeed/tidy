@@ -274,7 +274,7 @@ fn verbatim_lines<'a>(text: &'a str, c: &mut Context<'a>) {
 }
 /// The lines of Roslyn's `ValueText` of a multi-line raw string literal: the lines between its quotes, without the
 /// whitespace of the last line before them.
-fn raw_string_value_lines(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn raw_string_value_lines(text: &str) -> impl Iterator<Item = &str> {
   let last = split_lines(text).last().unwrap_or_default();
   let indentation = last.len() - last.trim_start_matches(is_raw_whitespace).len();
   let count = split_lines(text).count();

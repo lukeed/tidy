@@ -91,7 +91,9 @@ Each language is its own module, with its own `Options` and `format`:
 let output = tidy::css::format(source, &tidy::css::Options::default(), &mut Verbatim)?;
 ```
 
-The modules are `astro`, `csharp`, `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `svelte`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
+The modules are `astro`, `csharp`, `css`, `dockerfile`, `graphql`, `handlebars`, `html`, `ini`, `js`, `json`, `markdown`, `mdx`, `svelte`, `toml`, `xml` and `yaml`. Use these when you know the language and want to skip the dispatch.
+
+MDX uses `mdx::Formatter::format`, taking Markdown options, JavaScript options, and a fenced-code callback. The default `mdx` feature enables the native markdown-rs parser and the `js` feature. Builds with `default-features = false` only recognize `.mdx` when `mdx` is enabled.
 
 ## Tailwind CSS classes
 
@@ -146,16 +148,17 @@ pub enum Error {
 
 ## Features
 
-| Feature    | Default | What it adds                                                                                                                                 |
-| ---------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `js`       | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.                                               |
-| `astro`    | on      | `tidy::astro`: Astro components. It turns on `js`.                                                                                           |
-| `svelte`   | on      | `tidy::svelte`: Svelte components. It turns on `js`.                                                                                         |
-| `csharp`   | on      | `tidy::csharp`: C#, as CSharpier formats it.                                                                                                 |
-| `tailwind` | on      | `tidy::tailwind`: Tailwind CSS class sorting in markup, scripts and style sheets.                                                            |
-| `config`   | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                                                        |
-| `walk`     | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back.                                        |
-| `cli`      | off     | The `tidy` binary. It turns on `js`, `astro`, `svelte`, `csharp`, `tailwind`, `config` and `walk`. `cargo binstall tidy` installs its build. |
+| Feature    | Default | What it adds                                                                                                                                        |
+| ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `js`       | on      | oxc's parser, for JavaScript and TypeScript. Without it, scripts go to the embed hook instead.                                                      |
+| `mdx`      | on      | `tidy::mdx`: MDX with markdown-rs and Oxc. It turns on `js`.                                                                                        |
+| `astro`    | on      | `tidy::astro`: Astro components. It turns on `js`.                                                                                                  |
+| `svelte`   | on      | `tidy::svelte`: Svelte components. It turns on `js`.                                                                                                |
+| `csharp`   | on      | `tidy::csharp`: C#, as CSharpier formats it.                                                                                                        |
+| `tailwind` | on      | `tidy::tailwind`: Tailwind CSS class sorting in markup, scripts and style sheets.                                                                   |
+| `config`   | off     | `tidy::config`: reading `tidy.json`, `tidy.toml` and `.editorconfig`.                                                                               |
+| `walk`     | off     | `tidy::walk`: a parallel walk that reads each file under some paths, works on it, and writes it back.                                               |
+| `cli`      | off     | The `tidy` binary. It turns on `js`, `mdx`, `astro`, `svelte`, `csharp`, `tailwind`, `config` and `walk`. `cargo binstall tidy` installs its build. |
 
 Markup, style sheets, data formats and Markdown are always built in. Turning `js` off makes the crate smaller and much faster to build:
 

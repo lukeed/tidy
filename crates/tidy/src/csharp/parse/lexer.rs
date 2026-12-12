@@ -278,7 +278,7 @@ impl<'t> Lexer<'t> {
   // ───────────────────────────── trivia ─────────────────────────────
 
   /// Roslyn's `LexSyntaxTrivia`. Returns whether any non-whitespace/non-EOL trivia was added.
-  fn lex_trivia(&mut self, following: bool, trailing: bool) -> LResult<bool> {
+  pub(super) fn lex_trivia(&mut self, following: bool, trailing: bool) -> LResult<bool> {
     let mut only_whitespace_on_line = !trailing;
     let mut has_non_ws = false;
     loop {

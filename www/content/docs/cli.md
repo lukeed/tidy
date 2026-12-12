@@ -83,17 +83,31 @@ When git names no file tidy can format, the run succeeds and prints nothing. A c
 
 ## Choosing files
 
-| Flag               | What it does                                                                                                                |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `--lang <name>`    | Force a language instead of guessing from the file name.                                                                    |
-| `--stdin[=<path>]` | Read the text from stdin. The path is the one the text would have, which decides its language and which config files apply. |
-| `--no-gitignore`   | Also format what `.gitignore` files leave out.                                                                              |
-| `--skip-unknown`   | Leave text in a language tidy can't tell as it is, instead of failing.                                                      |
-| `--threads <n>`    | How many files to format at once. Defaults to one per core; `1` uses a single thread.                                       |
+| Flag                  | What it does                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `--lang <name>`       | Force a language instead of guessing from the file name.                                                                    |
+| `--stdin[=<path>]`    | Read the text from stdin. The path is the one the text would have, which decides its language and which config files apply. |
+| `--no-gitignore`      | Also format what `.gitignore` files leave out.                                                                              |
+| `--hidden`            | Walk folders whose names start with `.`, except `.git`. Still skips `node_modules` and honors Git ignore rules.             |
+| `--skip-unknown`      | Leave text in a language tidy can't tell as it is, instead of failing.                                                      |
+| `--include <glob>`    | Select only matching paths. Repeat to include more patterns.                                                                |
+| `--exclude <glob>`    | Leave matching paths out, including explicitly named files and stdin paths.                                                 |
+| `--include-generated` | Format generated C# filenames and headers too; overrides `csharp.generated`.                                                |
+| `--threads <n>`       | How many files to format at once. Defaults to one per core; `1` uses a single thread.                                       |
 
-`--lang` takes the name a code fence would: `css`, `scss`, `less`, `html`, `vue`, `astro`, `svelte`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `graphql`, `dockerfile`, `ini` or `gitconfig`, and their other names, such as `typescript`, `yml` or `markdown`. It also takes a file extension, such as `xml`, `svg` or `mts`. See [Languages](/docs/languages/#language-names).
+`--lang` takes the name a code fence would: `css`, `scss`, `less`, `html`, `vue`, `astro`, `svelte`, `mjml`, `hbs`, `tempura`, `js`, `jsx`, `ts`, `tsx`, `json`, `jsonc`, `json5`, `yaml`, `toml`, `md`, `mdx`, `graphql`, `dockerfile`, `ini` or `gitconfig`, and their other names, such as `typescript`, `yml` or `markdown`. It also takes a file extension, such as `xml`, `svg`, `cs` or `mts`. See [Languages](/docs/languages/#language-names).
 
-When tidy walks a folder it skips `node_modules`, every folder whose name starts with `.`, and, inside a git repository, what git ignores: the `.gitignore` files, `.git/info/exclude` and your global excludes file. `--no-gitignore` formats those too. A path you name is always formatted. To leave other paths out, pass the paths you do want, or see [Ignoring code](/docs/ignore/).
+When tidy walks a folder it skips `node_modules`, every folder whose name starts with `.`, and, inside a git repository, what git ignores: the `.gitignore` files, `.git/info/exclude` and your global excludes file. `--hidden` opts into hidden folders at any depth, but not `.git` or `node_modules`. `--no-gitignore` disables Git ignore rules, not the other exclusions. Explicit paths bypass those traversal rules, but still obey `--include`, `--exclude` and the generated C# policy.
+
+The file filters use gitignore-style globs relative to the current directory. A pattern without a slash, such as `*.cs`, matches at any depth. Quote globs so the shell doesn't expand them. Includes are alternatives, and exclusions always win. Filters narrow directories, named files, `--staged`, `--changed` and `--stdin=<path>` alike; an excluded stdin buffer is returned unchanged. Bare `--stdin` cannot be filtered without a path. Filters do not force a parser or enable unsupported languages.
+
+For example, check C# and project XML without touching JavaScript, JSON or other supported languages:
+
+```sh
+$ tidy check . --include "*.cs" --include "*.{csproj,props,targets,slnx}" --exclude "**/{bin,obj}/**"
+```
+
+Use the same filters with `up` to rewrite those files. `--lang cs` is not a file filter: it forces the C# parser on the selected input. See [CSharpier migration](/docs/languages/#csharpier-migration) and [Ignoring code](/docs/ignore/).
 
 ## Config
 
@@ -110,6 +124,10 @@ Without either, each file takes the nearest `tidy.json`, `tidy.jsonc` or `tidy.t
 
 If a Prettier or oxfmt config is in this folder, `tidy init` migrates it: each option under tidy's name, an override for one language as that language's section, and the import sorter that `plugins` names as `js.sortImports`. It prints each option that doesn't carry over, and why.
 
+An omitted oxfmt `printWidth` stays unset, so per-file EditorConfig widths still apply. Without an explicit width or EditorConfig setting, oxfmt's fallback is 100; tidy keeps its own language defaults. `init` reports that difference.
+
+CSharpier's `.csharpierrc` (JSON or YAML), `.csharpierrc.json`, `.csharpierrc.yaml` and `.csharpierrc.yml` migrate through the same command. `printWidth`, `indentSize`, `useTabs` and `endOfLine` become `csharp.width`, `csharp.indent`, `csharp.tabs` and `csharp.eol`; `auto` leaves C#'s automatic line endings unset. These settings never change another language. XML options and per-glob overrides produce migration notes rather than silently changing tidy's behavior.
+
 ```sh
 $ tidy init
 tidy: wrote tidy.jsonc from .prettierrc.json
@@ -118,7 +136,7 @@ tidy: .prettierrc.json: the plugin `prettier-plugin-tailwindcss`: tidy runs no p
 
 It reads `.prettierrc` in JSON or YAML, `.prettierrc.json`, `.json5`, `.yaml`, `.yml` and `.toml`, the `prettier` key of `package.json`, `.oxfmtrc.json` and `.oxfmtrc.jsonc`, and the JavaScript and TypeScript configs of both: `prettier.config.js`, `oxfmt.config.ts` and the rest. It reads a script without running it, so a value that only running it would tell, such as a spread or a function call, doesn't carry over, and tidy says on which line. If there is more than one config, `--from <file>` picks one; it also takes a config in another folder.
 
-Without a config to migrate, it writes every option whose default is the same in every language. It leaves out `width` and `whitespace`, because a value at the top level would also change the languages whose default differs: Dockerfiles at 120 columns, and XML's `strict` whitespace.
+Without a config to migrate, it writes every option whose default is the same in every language. It leaves out `width`, `whitespace`, `indent` and `eol`, because a value at the top level would change language-specific defaults, including C#'s 100 columns, four spaces and automatic line endings.
 
 ## Style
 
@@ -156,6 +174,10 @@ Every one of these has a config equivalent, documented in [Options](/docs/option
 | `2`  | Something failed: a file would not parse, a path could not be read, or an option was wrong. |
 
 A `check` run that cannot parse a file exits `2`, not `1`, so a broken file is never reported as merely unformatted.
+
+## Encodings
+
+Disk files accept UTF-8 (with or without a BOM), and BOM-marked UTF-16 or UTF-32 in either byte order. Rewrites retain that encoding and BOM; unchanged files are not written. Invalid code units fail without rewriting the affected file. Stdin and the library's text APIs remain UTF-8; unmarked legacy encodings are not guessed.
 
 ## stdin
 

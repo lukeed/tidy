@@ -37,6 +37,7 @@ struct Request {
   paths: Vec<PathBuf>,
   threads: Option<usize>,
   gitignore: bool,
+  hidden: bool,
   sources: Sources,
 }
 
@@ -86,6 +87,7 @@ fn parse(mode: Mode, raw: Vec<OsString>) -> Result<Request, String> {
   let error = |error: pico_args::Error| error.to_string();
   let threads: Option<usize> = args.opt_value_from_str("--threads").map_err(error)?;
   let gitignore = !args.contains("--no-gitignore");
+  let hidden = args.contains("--hidden");
   let sources = sources(&mut args, mode)?;
   let mut paths = Vec::new();
   for arg in args.finish() {
@@ -102,7 +104,10 @@ fn parse(mode: Mode, raw: Vec<OsString>) -> Result<Request, String> {
   if stdin.is_some() && !matches!(scope, Scope::All) {
     return Err("--stdin can't be used with --staged or --changed".into());
   }
-  Ok(Request { mode, scope, stdin, paths, threads, gitignore, sources })
+  if matches!(stdin, Some(None)) && sources.selection.is_some() {
+    return Err("--include and --exclude need --stdin=<path> to select stdin".into());
+  }
+  Ok(Request { mode, scope, stdin, paths, threads, gitignore, hidden, sources })
 }
 
 /// The options and languages the flags choose, on top of the config files.
@@ -130,8 +135,25 @@ fn sources(args: &mut pico_args::Arguments, mode: Mode) -> Result<Sources, Strin
     (false, None) => Resolver::default(),
   };
   flags.shared = flags::shared(args)?;
+  flags.csharp.generated = args.contains("--include-generated").then_some(true);
+  let mut globs = ignore::overrides::OverrideBuilder::new(
+    std::env::current_dir().map_err(|error| error.to_string())?,
+  );
+  let mut filtered = false;
+  for flag in ["--include", "--exclude"] {
+    while let Some(glob) = args.opt_value_from_str::<_, String>(flag).map_err(error)? {
+      if glob.is_empty() || glob.starts_with('!') {
+        return Err(format!("{flag} needs a nonempty glob without a leading `!`"));
+      }
+      let pattern = if flag == "--exclude" { format!("!{glob}") } else { glob };
+      globs.add(&pattern).map_err(|error| format!("{flag}: {error}"))?;
+      filtered = true;
+    }
+  }
+  let selection =
+    if filtered { Some(globs.build().map_err(|error| error.to_string())?) } else { None };
   let resolver = resolver.with_flags(flags.clone());
-  Ok(Sources { resolver, flags, language, skip_unknown })
+  Ok(Sources { resolver, flags, language, skip_unknown, selection })
 }
 
 /// The files git names for `--staged` or `--changed`, below the paths given if any. `None` without either flag.
@@ -172,11 +194,6 @@ fn pick(scope: &Scope, paths: &[PathBuf]) -> Result<Option<Vec<PathBuf>>, String
   Ok(Some(listed.into_iter().filter(|path| under(path)).collect()))
 }
 
-/// Whether to format a file found in a folder: whether its language is known.
-fn wanted(_: &Path, name: &std::ffi::OsStr) -> bool {
-  Language::file(&name.to_string_lossy()).is_some()
-}
-
 /// Formats `paths`, rewriting them for `up`, and reports what needed it. `implicit` is the folder tidy took when
 /// given none, which goes unnamed in what it prints, as in ripgrep.
 fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCode, String> {
@@ -188,32 +205,69 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
   };
   let write = request.mode == Mode::Up;
   let gitignore = request.gitignore;
-  let mut options =
-    tidy::walk::Options { wanted: &wanted, gitignore, ..tidy::walk::Options::default() };
+  let sources = &request.sources;
+  let wanted = |dir: &Path, name: &std::ffi::OsStr| {
+    let text = name.to_string_lossy();
+    if Language::file(&text).is_none() {
+      return false;
+    }
+    if sources.selection.is_none() && !tidy::csharp::is_generated_path(&text) {
+      return true;
+    }
+    let path = dir.join(name);
+    // A config failure stays selected: the work callback reports it.
+    sources.selected(&path, false) && !sources.skip_generated(&path).is_ok_and(|skip| skip)
+  };
+  let skip = |dir: &Path, name: &std::ffi::OsStr| {
+    (if request.hidden {
+      name == ".git" || name == "node_modules"
+    } else {
+      tidy::walk::hidden_and_node_modules(dir, name)
+    }) || (sources.selection.is_some() && !sources.selected(&dir.join(name), true))
+  };
+  let mut options = tidy::walk::Options {
+    wanted: &wanted,
+    skip: &skip,
+    gitignore,
+    ..tidy::walk::Options::default()
+  };
   match request.threads.map(|threads| threads.max(1)) {
     Some(1) => (options.io, options.workers) = (1, 0),
     Some(threads) if options.workers == 0 => options.io = threads,
     Some(threads) => (options.io, options.workers) = (options.io.min(threads), threads),
     None => {}
   }
-  let sources = &request.sources;
   let listing = |dir: &Path, entries: &[tidy::walk::Entry]| {
     let configs = entries.iter().filter(|entry| entry.kind == tidy::walk::Kind::File);
     sources.resolver.listing(dir, configs.map(|entry| entry.name));
   };
   let report = tidy::walk::run(&paths, &options, listing, Formatter::default, |formatter, file| {
+    if !sources.selected(&file.path, false) {
+      return None;
+    }
+    if sources.skip_unknown
+      && sources.language.is_none()
+      && file.path.file_name().and_then(|name| name.to_str()).and_then(Language::file).is_none()
+    {
+      return None;
+    }
     let path = named(&file.path);
-    let source = match std::str::from_utf8(&file.bytes) {
+    match sources.skip_generated(&path) {
+      Ok(true) => return None,
+      Ok(false) => {}
+      Err(error) => return Some(Output { value: Err(error), write: None }),
+    }
+    let (source, encoding) = match crate::encoding::decode(&file.bytes) {
       Ok(source) => source,
       Err(error) => {
         return Some(Output { value: Err(format!("{}: {error}", shown(&path))), write: None });
       }
     };
-    match sources.format(formatter, source, &path) {
+    match sources.format(formatter, &source, &path) {
       Ok(None) => None,
       Ok(Some(output)) if output == source => None,
       Ok(Some(output)) => {
-        Some(Output { value: Ok(()), write: write.then(|| output.as_bytes().to_vec()) })
+        Some(Output { value: Ok(()), write: write.then(|| encoding.encode(output)) })
       }
       Err(error) => Some(Output { value: Err(error), write: None }),
     }

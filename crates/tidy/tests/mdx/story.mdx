@@ -1,0 +1,28 @@
+import {Meta,Canvas} from '@storybook/addon-docs/blocks';
+import * as Stories from './thing.stories';
+import data from '../data/status.json';
+
+export const styles={card:{border:'1px solid #d1d1d1',margin:'24px 0'}};
+export const pick=(...names)=>names.map(name=>({name})).filter(({name})=>typeof name==='string');
+export const Cell=({item})=>{
+if(item.count===0){return '-';}
+return <>
+{item.count} rule(s):
+{item.values.length===0?' none':item.values.map((v,i)=>(<span key={v}>{i===0?' ':', '}<code>{v}</code></span>))}
+</>;
+};
+
+<Meta of={Stories}/>
+<Meta title='Components/Design Tokens'/>
+
+# Heading
+
+Prose with `code`, **bold**, and [links](?path=/story/a--b).
+
+<Canvas of={Stories.Primary} story={{inline:false,height:'720px'}}/>
+
+| Col A | Col B |
+| --- | --- |
+| x | [y](?path=/story/a--c) |
+
+<table style={styles.table}><tbody>{data.items.map(s=><tr key={s.id}><td>{s.name}</td><td><Cell item={s}/></td></tr>)}</tbody></table>

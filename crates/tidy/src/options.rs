@@ -28,6 +28,9 @@ pub enum Language {
   Xml,
   Yaml,
   Markdown,
+  /// Markdown with native ESM, JSX and JavaScript expressions.
+  #[cfg(feature = "mdx")]
+  Mdx,
   Dockerfile,
   Ini(ini::Dialect),
   Graphql,
@@ -90,6 +93,8 @@ impl Language {
       "mjml" => Some(Language::Mjml),
       "glimmer" => Some(Language::Handlebars),
       "markdown" => Some(Language::Markdown),
+      #[cfg(feature = "mdx")]
+      "mdx" => Some(Language::Mdx),
       _ => None,
     });
     named.or_else(|| Language::file(&format!("stdin.{name}")))
@@ -142,6 +147,8 @@ impl Language {
       "vue" => Some(Language::Vue),
       "mjml" => Some(Language::Mjml),
       "md" | "markdown" => Some(Language::Markdown),
+      #[cfg(feature = "mdx")]
+      "mdx" => Some(Language::Mdx),
       _ => None,
     }
   }
@@ -537,6 +544,8 @@ pub struct Formatter {
   #[cfg(feature = "svelte")]
   svelte: svelte::Formatter,
   markdown: String,
+  #[cfg(feature = "mdx")]
+  mdx: crate::mdx::Formatter,
 }
 
 impl Formatter {
@@ -594,7 +603,7 @@ impl Formatter {
       }
       Language::Graphql => self.graphql.format(text, &options.graphql),
       #[cfg(feature = "csharp")]
-      Language::Csharp => self.csharp.format(text, &options.csharp),
+      Language::Csharp => self.csharp.format_path(text, &options.csharp, path),
       #[cfg(feature = "js")]
       Language::Js(dialect) => {
         let (wrap, whitespace) = (options.markdown.wrap, options.html.whitespace);
@@ -644,6 +653,21 @@ impl Formatter {
         };
         Ok(crate::with_bom(bom, &mut self.markdown))
       }
+      #[cfg(feature = "mdx")]
+      Language::Mdx => self.mdx.format(text, &options.markdown, &options.js, |code| {
+        if !options.markdown.format_embedded {
+          return None;
+        }
+        let styles = crate::embed::Styles { css: &options.css, sass: &options.sass };
+        crate::embed::code_block(
+          code,
+          styles,
+          options.js.tab_width,
+          options.js.tabs,
+          options.scripts(),
+          embed,
+        )
+      }),
     }
   }
 }

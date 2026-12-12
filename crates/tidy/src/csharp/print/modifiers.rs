@@ -3,7 +3,7 @@
 use super::prelude::*;
 
 /// `DefaultOrder.GetIndex`: the order of IDE0036.
-fn get_index(token: Token<'_>) -> u32 {
+pub(crate) fn get_index(token: Token<'_>) -> u32 {
   match token.kind() {
     SyntaxKind::PublicKeyword => 0,
     SyntaxKind::PrivateKeyword => 1,

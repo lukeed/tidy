@@ -7,7 +7,7 @@ order: 1
 
 tidy reads one config file per file it formats: the nearest one above it. There is no `extends`, no cascade of several configs, and no plugin resolution.
 
-`tidy init` writes one in the current folder. If a Prettier or oxfmt config is there, it migrates that config. See [init](/docs/cli/#init).
+`tidy init` writes one in the current folder. If a Prettier, oxfmt or CSharpier config is there, it migrates that config. See [init](/docs/cli/#init).
 
 ## File names
 
@@ -70,7 +70,7 @@ A key at the top level applies to every language that has it. A key inside a lan
 
 Everything is formatted at 100 columns with single quotes; Markdown prose wraps at 80. Without `"wrap": "always"`, Markdown keeps its prose lines as written, as Prettier's `proseWrap` does by default.
 
-The sections are `html`, `vue`, `astro`, `svelte`, `handlebars`, `css`, `sass`, `json`, `yaml`, `toml`, `xml`, `markdown`, `dockerfile`, `ini`, `graphql` and `js`. `css` covers SCSS, Less and Sass, and `sass` overrides it for Sass; `json` covers JSONC and JSON5; `js` covers TypeScript and JSX. See [Options](/docs/options/) for what each accepts.
+The sections are `html`, `vue`, `astro`, `svelte`, `handlebars`, `css`, `sass`, `json`, `yaml`, `toml`, `xml`, `markdown`, `dockerfile`, `ini`, `graphql`, `csharp` and `js`. `css` covers SCSS, Less and Sass, and `sass` overrides it for Sass; `json` covers JSONC and JSON5; `markdown` covers MDX; `js` covers TypeScript and JSX. See [Options](/docs/options/) for what each accepts.
 
 ## What wins
 

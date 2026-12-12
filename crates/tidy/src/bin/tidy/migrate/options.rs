@@ -12,8 +12,16 @@ const SORTERS: [(&str, &str); 3] = [
   ("prettier-plugin-organize-imports", "organize-imports"),
 ];
 
-/// `options`, a config of `tool`, as a tidy config, with a note for each option that doesn't carry over.
-pub(super) fn migrate(options: &Map<String, Value>, tool: Tool) -> (Draft, Vec<String>) {
+/// `options`, a config of `tool`, as a tidy config, with a note for each option that doesn't carry over. `editor_width`
+/// is whether `.editorconfig` sets a width, which oxfmt prefers to its default.
+pub(super) fn migrate(
+  options: &Map<String, Value>,
+  tool: Tool,
+  editor_width: bool,
+) -> (Draft, Vec<String>) {
+  if tool == Tool::Csharpier {
+    return csharpier(options);
+  }
   let mut migration = Migration { draft: Draft::default(), notes: Vec::new() };
   let plugins = strings(options.get("plugins"));
   let sorter = (plugins.iter())
@@ -38,13 +46,18 @@ pub(super) fn migrate(options: &Map<String, Value>, tool: Tool) -> (Draft, Vec<S
   let jsdoc = match tool {
     Tool::Prettier => plugins.iter().any(|it| it.ends_with("prettier-plugin-jsdoc")),
     Tool::Oxfmt => options.get("jsdoc").is_some_and(|it| it != &Value::Bool(false)),
+    Tool::Csharpier => false,
   };
   if !jsdoc {
     migration.draft.set(Some("js"), "jsdoc", Value::Bool(false));
   }
   if tool == Tool::Oxfmt {
     if !options.contains_key("printWidth") {
-      migration.draft.set(None, "width", Value::from(100));
+      if editor_width {
+        migration.note("`printWidth`: left unset so `.editorconfig`'s `max_line_length` applies, as it does for oxfmt".into());
+      } else {
+        migration.draft.set(None, "width", Value::from(100));
+      }
     }
     if options.get("sortPackageJson") != Some(&Value::Bool(false)) {
       migration
@@ -52,6 +65,43 @@ pub(super) fn migrate(options: &Map<String, Value>, tool: Tool) -> (Draft, Vec<S
     }
   }
   (migration.draft, migration.notes)
+}
+
+fn csharpier(options: &Map<String, Value>) -> (Draft, Vec<String>) {
+  let mut draft = Draft::default();
+  let mut notes = Vec::new();
+  for (key, value) in options {
+    // CSharpier reads its `endOfLine` enum case-insensitively; tidy's values are lowercase.
+    let mut value = value.clone();
+    if key == "endOfLine"
+      && let Value::String(eol) = &mut value
+    {
+      eol.make_ascii_lowercase();
+    }
+    let name = match key.as_str() {
+      "printWidth" => "width",
+      "indentSize" => "indent",
+      "useTabs" => "tabs",
+      "endOfLine" if value == "auto" => continue,
+      "endOfLine" => "eol",
+      "$schema" => continue,
+      "overrides" => {
+        notes.push("`overrides`: tidy's sections are per language, not per file; use nested tidy configs for path-specific settings".into());
+        continue;
+      }
+      "xmlWhitespaceSensitivity" => {
+        notes
+          .push("`xmlWhitespaceSensitivity`: tidy keeps its own XML formatter and defaults".into());
+        continue;
+      }
+      _ => {
+        notes.push(format!("`{key}`: tidy has no such C# option"));
+        continue;
+      }
+    };
+    draft.set(Some("csharp"), name, value);
+  }
+  (draft, notes)
 }
 
 /// `tailwind`, from prettier-plugin-tailwindcss's options or oxfmt's `sortTailwindcss`.
@@ -62,7 +112,7 @@ fn tailwind(
   migration: &mut Migration,
 ) -> Option<Value> {
   let settings: Vec<(&str, &Value)> = match tool {
-    Tool::Prettier => {
+    Tool::Prettier | Tool::Csharpier => {
       let keys = options.iter().filter(|(key, _)| key.starts_with("tailwind"));
       if !plugins.iter().any(|it| it.ends_with("prettier-plugin-tailwindcss")) {
         for (key, _) in keys {

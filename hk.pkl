@@ -3,6 +3,7 @@ amends "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Config.
 // The cases that the tests read, which must stay exactly as they were written.
 exclude = List(
   "crates/tidy/tests/fixtures",
+  "crates/tidy/tests/mdx",
   "crates/tidy/tests/*.json",
   "crates/tidy/src/tailwind/css",
   "tests/oracle/markdown/divergences",
@@ -29,6 +30,7 @@ steps {
       "*.json",
       "*.jsonc",
       "*.md",
+      "*.mdx",
       "*.yml",
       "*.yaml",
       "*.toml",
@@ -36,6 +38,11 @@ steps {
       "*.hbs",
       "*.svg",
       "*.html",
+      "*.cs",
+      "*.csproj",
+      "*.props",
+      "*.targets",
+      "*.slnx",
     )
     check = "cargo run -q -p tidy --features cli -- check {{files}}"
     fix = "cargo run -q -p tidy --features cli -- up {{files}}"

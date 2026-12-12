@@ -106,6 +106,40 @@ tidy: .prettierrc.json: the override for `src/**`: tidy's sections are per langu
 }
 
 #[test]
+fn migrates_csharpier_without_changing_other_languages() {
+  for (name, text) in [
+    (".csharpierrc", "printWidth: 120\nindentSize: 2\nuseTabs: true\nendOfLine: Auto\n"),
+    (".csharpierrc.json", r#"{"printWidth":120,"indentSize":2,"useTabs":true,"endOfLine":"auto"}"#),
+    (".csharpierrc.yaml", "printWidth: 120\nindentSize: 2\nuseTabs: true\n"),
+    (".csharpierrc.yml", "printWidth: 120\nindentSize: 2\nuseTabs: true\n"),
+  ] {
+    let (said, config) = migrate(name, &[(name, text)], &["--json"], "tidy.json");
+    assert_eq!(said, format!("tidy: wrote tidy.json from {name}\n"));
+    let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+    assert_eq!(config["csharp"], serde_json::json!({"width":120,"indent":2,"tabs":true}));
+    assert_eq!(config.as_object().unwrap().len(), 2);
+  }
+}
+
+#[test]
+fn reports_csharpier_options_that_do_not_carry_over() {
+  let text = r#"{"overrides":[{"files":"*.csx","formatter":"csharpscript"}],"xmlWhitespaceSensitivity":"ignore","endOfLine":"CRLF"}"#;
+  let (said, config) =
+    migrate("csharpier-notes", &[(".csharpierrc", text)], &["--toml"], "tidy.toml");
+  assert!(said.contains("`overrides`"), "{said}");
+  assert!(said.contains("tidy keeps its own XML formatter"), "{said}");
+  assert!(config.contains("[csharp]"), "{config}");
+  assert!(config.contains("eol = \"crlf\""), "{config}");
+  assert!(!config.contains("[xml]"), "{config}");
+
+  let folder = Folder::new("csharpier-invalid", &[(".csharpierrc", r#"{"useTabs":"yes"}"#)]);
+  let output = tidy(&["init"], &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+  assert!(stderr(&output).contains("`csharp.tabs` must be true or false"));
+  assert!(!folder.0.join("tidy.jsonc").exists());
+}
+
+#[test]
 fn formats_with_what_it_migrated() {
   let prettierrc =
     r#"{ "semi": false, "singleQuote": true, "plugins": ["@ianvs/prettier-plugin-sort-imports"] }"#;
@@ -269,6 +303,27 @@ tidy: .oxfmtrc.json: `sortPackageJson`: tidy keeps the keys of package.json in t
     migrate("oxfmt-ts", &[("oxfmt.config.ts", script)], &["--toml"], "tidy.toml");
   assert_eq!(said, "tidy: wrote tidy.toml from oxfmt.config.ts\n");
   assert!(config.ends_with("\n\nwidth = 80\n"), "{config}");
+}
+
+#[test]
+fn keeps_editorconfig_width_when_oxfmt_leaves_it_unset() {
+  let input = "const result = call(firstArgument, secondArgument, thirdArgument, fourthArgument, fifthArgument, sixthArgument);\n";
+  assert!(input.trim_end().len() > 100 && input.trim_end().len() <= 120);
+  let folder = Folder::new(
+    "oxfmt-editorconfig",
+    &[
+      (".oxfmtrc.json", r#"{"sortPackageJson":false}"#),
+      (".editorconfig", "root = true\n\n[*.ts]\nmax_line_length = 120\n"),
+      ("a.ts", input),
+    ],
+  );
+  let output = tidy(&["init", "--json"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert!(stderr(&output).contains("`printWidth`: left unset"), "{}", stderr(&output));
+  assert!(!folder.read("tidy.json").contains("width"));
+  let output = tidy(&["up", "a.ts"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read("a.ts"), input);
 }
 
 #[test]

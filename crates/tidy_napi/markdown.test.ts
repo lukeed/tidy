@@ -76,3 +76,24 @@ describe("check", () => {
     expect(check("<p>x</p>\n", { lang: "html" })).toBe(true);
   });
 });
+
+describe("mdx", () => {
+  test("dispatches by language and filename with shared script options", () => {
+    const source = "export const value={x:1};\n\n# Title\n\n<Thing a={1+2}/>\n";
+    const options = { lang: "mdx", width: 120, indent: 4 } as const;
+    const output = format(source, options);
+    expect(output).toContain("export const value = { x: 1 };");
+    expect(output).toContain("<Thing a={1 + 2} />");
+    expect(format(output, { ...options, filepath: "docs/story.mdx" })).toBe(
+      output,
+    );
+    expect(
+      format(source, { filepath: "docs/story.mdx", width: 120, indent: 4 }),
+    ).toBe(output);
+  });
+
+  test("rejects malformed MDX rather than returning partial output", () => {
+    expect(() => format("# Title\n\n<A></B>\n", { lang: "mdx" })).toThrow();
+    expect(() => format("# Title\n\n{value +}\n", { lang: "mdx" })).toThrow();
+  });
+});

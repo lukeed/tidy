@@ -77,7 +77,7 @@ pub(super) struct Parser<'a> {
 pub(super) struct Reset {
   pos: usize,
   /// The lengths of the tree's arrays.
-  tree: [usize; 4],
+  pub(super) tree: [usize; 4],
   /// The length of the scratch stack.
   pub(super) scratch: usize,
   term: u32,

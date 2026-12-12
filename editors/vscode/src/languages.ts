@@ -19,6 +19,7 @@ export const EXTENSIONS: Record<string, string> = {
   jsonc: "jsonc",
   less: "less",
   markdown: "md",
+  mdx: "mdx",
   mjml: "mjml",
   properties: "properties",
   sass: "sass",
