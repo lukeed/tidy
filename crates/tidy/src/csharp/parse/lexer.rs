@@ -123,8 +123,8 @@ impl<'t> Lexer<'t> {
   }
 
   /// Lexes the whole text. The tokens of interpolated strings' parts follow the text's, which end with
-  /// `EndOfFileToken`.
-  pub(super) fn run(&mut self) -> LResult<()> {
+  /// `EndOfFileToken`. Returns the number of tokens up to and including that end token.
+  pub(super) fn run(&mut self) -> LResult<usize> {
     let mut out = std::mem::take(&mut self.tokens);
     loop {
       let token = self.lex_token(&mut out)?;
@@ -132,20 +132,81 @@ impl<'t> Lexer<'t> {
         break;
       }
     }
-    let offset = out.len() as u32;
+    Ok(self.finish(out))
+  }
+
+  /// Between directives the lexer has no symbol-dependent state. Resume copying at a
+  /// shared token boundary, leaving directives, disabled text and interpolation parts
+  /// to the ordinary lexer. Trivia indices can move even when byte offsets don't.
+  pub(super) fn branch(&mut self, tokens: &[Lexed], trivia: &[TriviaData]) -> LResult<usize> {
+    let mut out = std::mem::take(&mut self.tokens);
+    let mut at = 0;
+    loop {
+      while at < tokens.len() && (tokens[at].start as usize) < self.pos {
+        at += 1;
+      }
+      let first = at;
+      let offset = self.trivia.len() as u32;
+      while let Some(token) = tokens.get(at) {
+        if token.flags & token_flags::LEADING_NON_WS != 0
+          || matches!(token.kind, SyntaxKind::InterpolatedStringToken | SyntaxKind::EndOfFileToken)
+        {
+          break;
+        }
+        if at == first {
+          let start = if token.leading == token.trailing {
+            token.start
+          } else {
+            trivia[token.leading as usize].start
+          };
+          if start as usize != self.pos {
+            break;
+          }
+        }
+        let index = |i| offset + (i - tokens[first].leading);
+        out.push(Lexed {
+          leading: index(token.leading),
+          trailing: index(token.trailing),
+          end: index(token.end),
+          ..*token
+        });
+        at += 1;
+      }
+      if at > first {
+        let last = &tokens[at - 1];
+        self.trivia.extend_from_slice(&trivia[tokens[first].leading as usize..last.end as usize]);
+        self.pos = if last.trailing == last.end {
+          last.start + last.len
+        } else {
+          let end = &trivia[last.end as usize - 1];
+          end.start + end.len
+        } as usize;
+      }
+      if self.lex_token(&mut out)? == SyntaxKind::EndOfFileToken {
+        return Ok(self.finish(out));
+      }
+    }
+  }
+
+  fn finish(&mut self, mut out: Vec<Lexed>) -> usize {
+    let offset = out.len();
+    if self.parts.is_empty() {
+      self.tokens = out;
+      return offset;
+    }
     for token in out.iter_mut() {
       if token.kind == SyntaxKind::InterpolatedStringToken {
-        token.parts += offset;
+        token.parts += offset as u32;
       }
     }
     for mut part in self.parts.drain(..) {
       if part.kind == SyntaxKind::InterpolatedStringToken {
-        part.parts += offset;
+        part.parts += offset as u32;
       }
       out.push(part);
     }
     self.tokens = out;
-    Ok(())
+    offset
   }
 
   /// Fails if the lexer, in strings in interpolations or in a directive's parentheses, has used too much of the
@@ -278,7 +339,7 @@ impl<'t> Lexer<'t> {
   // ───────────────────────────── trivia ─────────────────────────────
 
   /// Roslyn's `LexSyntaxTrivia`. Returns whether any non-whitespace/non-EOL trivia was added.
-  fn lex_trivia(&mut self, following: bool, trailing: bool) -> LResult<bool> {
+  pub(super) fn lex_trivia(&mut self, following: bool, trailing: bool) -> LResult<bool> {
     let mut only_whitespace_on_line = !trailing;
     let mut has_non_ws = false;
     loop {
@@ -379,7 +440,7 @@ impl<'t> Lexer<'t> {
   }
 
   /// Whether the character before `at` is a line break.
-  fn is_line_break_before(&self, at: usize) -> bool {
+  pub(super) fn is_line_break_before(&self, at: usize) -> bool {
     match self.bytes[at - 1] {
       b'\r' | b'\n' => true,
       0x85 => at >= 2 && self.bytes[at - 2] == 0xC2,

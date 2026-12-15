@@ -60,6 +60,8 @@ So `.editorconfig` is the lower layer of one config. You can keep your editor se
 
 Standard EditorConfig rules: the nearest `.editorconfig` applies, and tidy keeps walking up until one says `root = true`. Sections stack, with later and nearer ones winning, the same way your editor reads them.
 
+Lines that aren't a section, a `key = value` pair or a comment are skipped, as editors and Roslyn skip them, so one stray line doesn't stop tidy from reading the rest. A Git symlink checked out as a plain file, which holds only a path, reads as an empty `.editorconfig`.
+
 ## Turning it off
 
 ```sh

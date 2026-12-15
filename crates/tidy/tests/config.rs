@@ -228,6 +228,57 @@ fn resolves_the_nearest_config_and_editorconfig() {
 }
 
 #[test]
+fn merges_editorconfig_sections_and_unsets_only_explicit_properties() {
+  let root = std::env::temp_dir().join(format!("tidy-editor-merge-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  std::fs::create_dir_all(root.join("nested")).unwrap();
+  std::fs::write(
+    root.join(".editorconfig"),
+    "root = true\n[*]\nindent_style = tab\nindent_size = 4\ntab_width = 6\nmax_line_length = 120\nend_of_line = crlf\n[*.ts]\n[*.{cs,csx}]\ndotnet_analyzer_diagnostic.severity = warning\n[*.xml]\nindent_style = space\nindent_size = 3\n",
+  )
+  .unwrap();
+  std::fs::write(
+    root.join("nested/.editorconfig"),
+    "[*.ts]\nmax_line_length = unset\nend_of_line = unset\n[*.xml]\nindent_size = 5\n",
+  )
+  .unwrap();
+  let resolver = Resolver::default();
+  for path in ["a.ts", "a.cs", "a.csx"] {
+    let options = resolver.options(&root.join(path)).unwrap().html;
+    assert_eq!(
+      (options.width, options.tab_width, options.tabs, options.eol),
+      (120, 6, true, Eol::Crlf)
+    );
+  }
+  let xml = resolver.options(&root.join("nested/a.xml")).unwrap().xml;
+  assert_eq!((xml.width, xml.tab_width, xml.tabs, xml.eol), (120, 5, false, Eol::Crlf));
+  let nested = resolver.options(&root.join("nested/a.ts")).unwrap().html;
+  assert_eq!((nested.width, nested.tab_width, nested.tabs, nested.eol), (80, 6, true, Eol::Lf));
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn ignores_invalid_editorconfig_lines() {
+  let root = std::env::temp_dir().join(format!("tidy-editor-invalid-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&root);
+  std::fs::create_dir_all(root.join("link")).unwrap();
+  std::fs::create_dir_all(root.join("mixed")).unwrap();
+  std::fs::write(root.join(".editorconfig"), "root = true\n[*]\nmax_line_length = 120\n").unwrap();
+  // A Git symlink checked out as a plain file holds only its target path.
+  std::fs::write(root.join("link/.editorconfig"), "../.editorconfig").unwrap();
+  std::fs::write(
+    root.join("mixed/.editorconfig"),
+    "oops\n[*]\nnot a pair\n[]\nindent_style = tab\n= 3\nend_of_line = crlf\n",
+  )
+  .unwrap();
+  let resolver = Resolver::default();
+  assert_eq!(resolver.options(&root.join("link/a.ts")).unwrap().html.width, 120);
+  let mixed = resolver.options(&root.join("mixed/a.ts")).unwrap().html;
+  assert_eq!((mixed.width, mixed.tabs, mixed.eol), (120, true, Eol::Crlf));
+  std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn resolves_parent_folders_before_looking_up() {
   let root = std::env::temp_dir().join(format!("tidy-parent-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&root);

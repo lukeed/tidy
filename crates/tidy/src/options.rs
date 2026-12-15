@@ -594,7 +594,7 @@ impl Formatter {
       }
       Language::Graphql => self.graphql.format(text, &options.graphql),
       #[cfg(feature = "csharp")]
-      Language::Csharp => self.csharp.format(text, &options.csharp),
+      Language::Csharp => self.csharp.format_path(text, &options.csharp, path),
       #[cfg(feature = "js")]
       Language::Js(dialect) => {
         let (wrap, whitespace) = (options.markdown.wrap, options.html.whitespace);

@@ -77,7 +77,7 @@ pub(super) struct Parser<'a> {
 pub(super) struct Reset {
   pos: usize,
   /// The lengths of the tree's arrays.
-  tree: [usize; 4],
+  pub(super) tree: [usize; 4],
   /// The length of the scratch stack.
   pub(super) scratch: usize,
   term: u32,
@@ -373,21 +373,14 @@ impl<'a> Parser<'a> {
 
   // ───────────────────────────── nodes ─────────────────────────────
 
-  pub(super) fn node(&mut self, kind: K, slots: &[Elem]) -> Elem {
+  pub(super) fn node<const N: usize>(&mut self, kind: K, slots: &[Elem; N]) -> Elem {
     debug_assert_eq!(nodes::slot_count(kind), Some(slots.len()), "{kind:?}");
     // `Tree::add_node`, for the few slots of a node.
     let tree = &mut *self.tree;
     let id = tree.nodes.len() as u32;
     let first_slot = tree.slots.len() as u32;
     let (mut first_token, mut end_token) = (NONE, 0);
-    match *slots {
-      [a] => tree.slots.extend_from_slice(&[a]),
-      [a, b] => tree.slots.extend_from_slice(&[a, b]),
-      [a, b, c] => tree.slots.extend_from_slice(&[a, b, c]),
-      [a, b, c, d] => tree.slots.extend_from_slice(&[a, b, c, d]),
-      [a, b, c, d, e] => tree.slots.extend_from_slice(&[a, b, c, d, e]),
-      _ => tree.slots.extend_from_slice(slots),
-    }
+    tree.slots.extend_from_slice(slots);
     for &slot in slots {
       let (start, end) = if let Some(token) = slot.as_token() {
         tree.tokens[token as usize].parent = id;

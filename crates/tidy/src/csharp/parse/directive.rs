@@ -217,36 +217,27 @@ impl Lexer<'_> {
   /// Tells whether a directive follows.
   fn lex_disabled_text(&mut self) -> bool {
     let start = self.pos;
-    let mut line_start = self.pos;
-    let mut all_whitespace = true;
-    let followed = loop {
-      if self.at_end() {
-        break false;
+    // Only a # preceded by indentation can end disabled text. Skip straight to each
+    // candidate, then walk back over its indentation, including Roslyn's Unicode spaces.
+    self.pos = self.limit;
+    for offset in memchr::memchr_iter(b'#', &self.bytes[start..self.limit]) {
+      let mut at = start + offset;
+      while at > start {
+        let prev = self.text[start..at].chars().next_back().unwrap();
+        if self.whitespace_at(at - prev.len_utf8()) == 0 {
+          break;
+        }
+        at -= prev.len_utf8();
       }
-      let byte = self.bytes[self.pos];
-      if byte == b'#' && (line_start == self.pos || all_whitespace) {
-        self.pos = line_start;
-        break true;
+      if at == start || self.is_line_break_before(at) {
+        self.pos = at;
+        break;
       }
-      let newline = self.newline_at(self.pos);
-      if newline > 0 {
-        self.pos += newline;
-        line_start = self.pos;
-        all_whitespace = true;
-        continue;
-      }
-      let whitespace = self.whitespace_at(self.pos);
-      if whitespace > 0 {
-        self.pos += whitespace;
-      } else {
-        all_whitespace = false;
-        self.pos += self.char_at(self.pos).1.max(1);
-      }
-    };
+    }
     if self.pos > start {
       self.add_trivia(SyntaxKind::DisabledTextTrivia, start, NONE);
     }
-    followed
+    self.pos < self.limit
   }
 
   /// Roslyn's `LexSingleDirective`: the whitespace before a directive, and the directive, applied to the stack.

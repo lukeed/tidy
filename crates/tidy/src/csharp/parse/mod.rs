@@ -28,6 +28,23 @@ mod unicode;
 use super::syntax::{Elem, NONE, Tree};
 use crate::Error;
 
+/// Look only at leading trivia: a generated header must also protect malformed generated source.
+pub(crate) fn begins_with_auto_generated_comment(text: &str, tree: &mut Tree) -> bool {
+  if memchr::memmem::find(text.as_bytes(), b"<auto").is_none() {
+    return false;
+  }
+  tree.clear();
+  let mut lexer = lexer::Lexer::new(text, &[], &mut tree.trivia);
+  // A later error doesn't invalidate a header already read. Without a header the ordinary parse reports it.
+  let _ = lexer.lex_trivia(false, false);
+  tree.trivia.iter().any(|trivia| {
+    super::is_generated_comment(
+      trivia.kind,
+      &text[trivia.start as usize..(trivia.start + trivia.len) as usize],
+    )
+  })
+}
+
 /// Why the parse failed.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Fail {
@@ -52,9 +69,74 @@ impl From<Fail> for Error {
 #[derive(Default)]
 pub(crate) struct Buffers {
   tokens: Vec<lexer::Lexed>,
+  previous: Vec<lexer::Lexed>,
+  /// Tokens through EOF, before the parts of interpolated strings.
+  outer: usize,
   structures: Tree,
   placed: Vec<(u32, u32)>,
   scratch: Vec<Elem>,
+}
+
+impl Buffers {
+  /// Branch passes often change only a few gaps in a large file. Check the bytes up to
+  /// each change, then locate its gap in the original lexer output. Interpolated strings
+  /// are indivisible here. Comments, directives and disabled text must match verbatim.
+  pub(super) fn spacing_only(&self, source: &str, output: &str) -> bool {
+    use super::syntax::SyntaxKind as K;
+    let delimiter = |kind| {
+      matches!(
+        kind,
+        K::OpenBraceToken
+          | K::CloseBraceToken
+          | K::OpenParenToken
+          | K::CommaToken
+          | K::SemicolonToken
+      )
+    };
+    let tokens = &self.tokens[..self.outer];
+    let bytes = source.as_bytes();
+    let mut rest = output.as_bytes();
+    let mut at = 0;
+    loop {
+      let mut left = &bytes[at..];
+      while left.len() >= 32 && rest.len() >= 32 && left[..32] == rest[..32] {
+        left = &left[32..];
+        rest = &rest[32..];
+      }
+      let same = left.iter().zip(rest).take_while(|(a, b)| a == b).count();
+      at = bytes.len() - left.len() + same;
+      rest = &rest[same..];
+      if at == bytes.len() && rest.is_empty() {
+        return true;
+      }
+      let i = tokens.partition_point(|t| (t.start as usize) < at);
+      if i == 0 || i == tokens.len() {
+        return false;
+      }
+      let (prev, next) = (&tokens[i - 1], &tokens[i]);
+      let end = (prev.start + prev.len) as usize;
+      let start = next.start as usize;
+      if end > at || !bytes[end..start].iter().all(u8::is_ascii_whitespace) {
+        return false;
+      }
+      let space = rest.iter().take_while(|b| b.is_ascii_whitespace()).count();
+      if at == start && space == 0 {
+        return false;
+      }
+      // Delimiters cannot merge with a neighbor. Around other tokens keep a gap on
+      // both sides of the edit and preserve line breaks that the parser can observe.
+      let separated = end < start && (end < at || space > 0);
+      if !delimiter(prev.kind)
+        && !delimiter(next.kind)
+        && next.kind != K::CloseParenToken
+        && (!separated || prev.kind == K::DotToken || next.kind == K::IdentifierToken)
+      {
+        return false;
+      }
+      at = start;
+      rest = &rest[space..];
+    }
+  }
 }
 
 /// Parses `text`, without a byte order mark, into `tree`, with the preprocessor symbols `symbols` defined. Fails
@@ -65,12 +147,24 @@ pub(crate) fn parse(
   tree: &mut Tree,
   buffers: &mut Buffers,
 ) -> Result<(), Error> {
-  let result = parse_with(text, symbols, tree, buffers);
-  buffers.tokens.clear();
-  buffers.structures.clear();
-  buffers.placed.clear();
-  buffers.scratch.clear();
-  result
+  parse_with(text, symbols, tree, buffers, &[])
+}
+
+/// Only reuse tokens on the exact text that produced them. A spacing-only edit skips the
+/// verification parse, so the preceding tokens may still refer to the unformatted text.
+pub(super) fn branch(
+  text: &str,
+  symbols: &[&str],
+  tree: &mut Tree,
+  buffers: &mut Buffers,
+  previous: &Tree,
+) -> Result<(), Error> {
+  if previous.text() != text || buffers.outer == 0 {
+    return parse(text, symbols, tree, buffers);
+  }
+  std::mem::swap(&mut buffers.previous, &mut buffers.tokens);
+  buffers.previous.truncate(buffers.outer);
+  parse_with(text, symbols, tree, buffers, &previous.trivia)
 }
 
 fn parse_with(
@@ -78,20 +172,25 @@ fn parse_with(
   symbols: &[&str],
   tree: &mut Tree,
   buffers: &mut Buffers,
+  previous: &[super::syntax::TriviaData],
 ) -> Result<(), Error> {
+  buffers.placed.clear();
+  buffers.scratch.clear();
   tree.clear();
   tree.text.push_str(text);
   let mut lexer = lexer::Lexer::new(text, symbols, &mut tree.trivia);
+  buffers.tokens.clear();
   lexer.tokens = std::mem::take(&mut buffers.tokens);
   lexer.dirs.tree = std::mem::take(&mut buffers.structures);
   lexer.dirs.tree.clear();
   lexer.dirs.placed = std::mem::take(&mut buffers.placed);
-  let lexed = lexer.run();
+  let lexed =
+    if previous.is_empty() { lexer.run() } else { lexer.branch(&buffers.previous, previous) };
   buffers.tokens = std::mem::take(&mut lexer.tokens);
   buffers.structures = std::mem::take(&mut lexer.dirs.tree);
   buffers.placed = std::mem::take(&mut lexer.dirs.placed);
   drop(lexer);
-  lexed?;
+  buffers.outer = lexed?;
   let mut parser = parser::Parser::new(&buffers.tokens, tree, std::mem::take(&mut buffers.scratch));
   let root = parser.parse_compilation_unit();
   let too_deep = parser.too_deep;
@@ -159,6 +258,88 @@ mod tests {
   use super::*;
   use crate::csharp::syntax::SyntaxKind;
   use crate::csharp::syntax::TriviaData;
+
+  #[test]
+  fn reuses_only_shared_tokens_across_branches() {
+    let text = r#"class A {
+    int x = 0;
+#if X
+    string s = $"value {x + 1}"; // trailing
+#elif Y
+    int y;
+#else
+    // comment
+    int z;
+#endif
+    string t = $"value {x}";
+#if X
+#if Y
+    int w;
+#endif
+#endif
+    int end;
+}"#;
+    let mut buffers = Buffers::default();
+    let mut previous = Tree::default();
+    let mut tree = Tree::default();
+    parse(text, &[], &mut previous, &mut buffers).unwrap();
+    for symbols in [&["X"][..], &["Y"], &["X", "Y"], &[]] {
+      branch(text, symbols, &mut tree, &mut buffers, &previous).unwrap();
+      let mut fresh = Tree::default();
+      parse(text, symbols, &mut fresh, &mut Buffers::default()).unwrap();
+      assert_eq!(tree.dump(), fresh.dump());
+      std::mem::swap(&mut previous, &mut tree);
+    }
+    let changed = text.replace("int x", "int  x");
+    branch(&changed, &[], &mut tree, &mut buffers, &previous).unwrap();
+    assert_eq!(tree.root().full_text(), changed);
+  }
+
+  #[test]
+  fn checks_spacing_only_between_outer_tokens() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    for (before, after, expected) in [
+      ("class A{void M(){F(x,y);}}", "class A\n{\n    void M() { F(x, y); }\n}\n", true),
+      ("F(  x,\r\n   y );", "F(x,y);", true),
+      ("F(a && b);", "F(a\n    && b);", true),
+      ("F(a,b);", "F(a, c);", false),
+      ("F(a + +b);", "F(a ++b);", false),
+      ("F(a.b);", "F(a.\nb);", false),
+      ("class C { int x; }", "class C { int\nx; }", false),
+      ("F(a,b);", "F(a, b); G();", false),
+      ("F(a,b);", "F(a, b)", false),
+      ("F(a + +b);", "F(a++b);", false),
+      ("F(a >> b);", "F(a > > b);", false),
+      ("F(a..b);", "F(a. .b);", false),
+      ("F(\"( x )\");", "F(\"(x)\");", false),
+      ("F($\"{x} ( y )\");", "F($\"{x} (y)\");", false),
+      ("F(/* ( x ) */y);", "F(/* (x) */y);", false),
+      ("#if X\nF( x );\n#endif\nG();", "#if X\nF(x);\n#endif\nG();", false),
+    ] {
+      parse(before, &[], &mut tree, &mut buffers).unwrap();
+      assert_eq!(buffers.spacing_only(before, after), expected, "{before} -> {after}");
+      if expected {
+        let mut checked = Tree::default();
+        parse(after, &[], &mut checked, &mut buffers).unwrap();
+        assert!(super::super::verify::equivalent(&tree, &checked, &mut Vec::new()));
+      }
+    }
+  }
+
+  #[test]
+  fn finds_directives_only_after_a_line_break_and_indentation() {
+    for eol in ["\r", "\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+      let text = format!("#if X{eol}a #endif{eol}λ #else{eol}\t\u{a0}#endif{eol}class A {{}}");
+      let mut tree = Tree::default();
+      parse(&text, &[], &mut tree, &mut Buffers::default()).unwrap();
+      let disabled = tree.trivia.iter().find(|t| t.kind == SyntaxKind::DisabledTextTrivia).unwrap();
+      assert_eq!(
+        &text[disabled.start as usize..(disabled.start + disabled.len) as usize],
+        format!("a #endif{eol}λ #else{eol}")
+      );
+    }
+  }
 
   /// The tree of `text`, in the text form of `syntax::dump`.
   fn dump(text: &str, symbols: &[&str]) -> String {

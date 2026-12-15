@@ -7,6 +7,7 @@ use tidy::{Language, Options, json};
 
 use files::Mode;
 
+mod encoding;
 mod files;
 mod flags;
 mod git;

@@ -46,13 +46,21 @@ pub struct Config {
   pub ini: Ini,
   pub graphql: Shared,
   #[cfg(feature = "csharp")]
-  pub csharp: Shared,
+  pub csharp: Csharp,
   #[cfg(feature = "js")]
   pub js: Js,
   #[cfg(feature = "astro")]
   pub astro: Astro,
   #[cfg(feature = "svelte")]
   pub svelte: Svelte,
+}
+
+#[cfg(feature = "csharp")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Csharp {
+  pub shared: Shared,
+  /// `generated`: format generated filenames and headers too.
+  pub generated: Option<bool>,
 }
 
 /// prettier-plugin-astro's options.
@@ -320,7 +328,7 @@ impl Config {
         "ini" => config.ini = ini(section("ini")?)?,
         "graphql" => config.graphql = shared_only(section("graphql")?, "graphql")?,
         #[cfg(feature = "csharp")]
-        "csharp" => config.csharp = shared_only(section("csharp")?, "csharp")?,
+        "csharp" => config.csharp = csharp(section("csharp")?)?,
         #[cfg(feature = "js")]
         "js" => config.js = js(section("js")?)?,
         #[cfg(feature = "astro")]
@@ -369,7 +377,10 @@ impl Config {
     set(&mut options.ini.spaces, self.ini.space_around_equals);
     self.graphql.graphql(&mut options.graphql);
     #[cfg(feature = "csharp")]
-    self.csharp.csharp(&mut options.csharp);
+    {
+      self.csharp.shared.csharp(&mut options.csharp);
+      set(&mut options.csharp.generated, self.csharp.generated);
+    }
     #[cfg(feature = "js")]
     self.js.apply(&mut options.js);
     #[cfg(feature = "astro")]
@@ -766,6 +777,20 @@ fn dockerfile(map: &Map<String, Value>) -> Result<Dockerfile, String> {
       _ => return Err(format!("unknown option `{name}`")),
     };
     *field = Some(flag(value, &name)?);
+  }
+  Ok(options)
+}
+
+#[cfg(feature = "csharp")]
+fn csharp(map: &Map<String, Value>) -> Result<Csharp, String> {
+  let mut options = Csharp::default();
+  for (key, value) in map {
+    let name = format!("csharp.{key}");
+    match key.as_str() {
+      "generated" => options.generated = Some(flag(value, &name)?),
+      _ if shared(&mut options.shared, key, value, "csharp")? => {}
+      _ => return Err(format!("unknown option `{name}`")),
+    }
   }
   Ok(options)
 }
@@ -1303,18 +1328,44 @@ fn look(dir: &Path) -> Listing {
 }
 
 fn editor(path: &Path, name: &Path) -> Result<Option<Arc<Editor>>, String> {
-  match ec4rs::ConfigFile::open(path) {
-    Err(ec4rs::ParseError::Io(_)) => Ok(None),
-    Err(error) => Err(format!("{}: {error}", name.display())),
-    Ok(mut file) => {
-      let is_root = file.reader.is_root;
-      let sections = file
-        .by_ref()
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("{}: {error}", name.display()))?;
-      Ok(Some(Arc::new(Editor { is_root, sections })))
+  let Ok(bytes) = std::fs::read(path) else { return Ok(None) };
+  let text = String::from_utf8_lossy(&bytes);
+  let text = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
+  // Like editorconfig-core and Roslyn, skip lines that don't parse instead of rejecting the file.
+  let mut valid = String::with_capacity(text.len());
+  for line in text.lines() {
+    if valid_editor_line(line) {
+      valid.push_str(line);
     }
+    valid.push('\n');
   }
+  let mut parser = ec4rs::ConfigParser::new(valid.as_bytes())
+    .map_err(|error| format!("{}: {error}", name.display()))?;
+  let is_root = parser.is_root;
+  let sections = parser
+    .by_ref()
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| format!("{}: {error}", name.display()))?;
+  Ok(Some(Arc::new(Editor { is_root, sections })))
+}
+
+/// True if ec4rs accepts `line`: blank, a comment, a named section or a `key = value` pair.
+fn valid_editor_line(line: &str) -> bool {
+  let line = line.trim();
+  if line.is_empty() || line.starts_with(['#', ';']) {
+    return true;
+  }
+  if line.starts_with('[') {
+    let end = line.rfind(']').map_or(line.len(), |bracket| {
+      let comment = line.rfind(['#', ';']).filter(|&comment| comment > bracket);
+      comment.map_or(line.len(), |comment| line[..comment].trim_end().len())
+    });
+    let header = &line[..end];
+    return header.len() > 2 && header.ends_with(']');
+  }
+  line
+    .split_once('=')
+    .is_some_and(|(key, value)| !key.trim().is_empty() && !value.trim().is_empty())
 }
 
 /// The properties that the `.editorconfig` files set for the file at `path`, as lower case.
@@ -1324,8 +1375,14 @@ fn properties<'k>(editors: &[(PathBuf, Arc<Editor>)], path: &Path) -> HashMap<&'
     let relative = path.strip_prefix(dir).unwrap_or(path);
     for section in editor.sections.iter().filter(|section| section.applies_to(relative)) {
       for key in ["indent_style", "indent_size", "tab_width", "max_line_length", "end_of_line"] {
-        let value = section.props().get_raw_for_key(key).into_str();
-        if !value.is_empty() {
+        let raw = section.props().get_raw_for_key(key);
+        if raw.is_unset() {
+          continue;
+        }
+        let value = raw.into_str();
+        if value.eq_ignore_ascii_case("unset") {
+          properties.remove(key);
+        } else if !value.is_empty() {
           properties.insert(key, value.to_ascii_lowercase());
         }
       }
