@@ -505,7 +505,7 @@ fn emit_value(printer: &mut Printer<'_, '_>, value: Value<'_>) {
       });
     }
     Value::Style(formatted) => expand(printer, |printer| style(printer, &formatted)),
-    Value::Css(document) => expand(printer, |printer| document.write(printer.docs)),
+    Value::Css(document) => expand(printer, |printer| document.write_in_attribute(printer.docs)),
     Value::Expand(formatted) => expand(printer, |printer| {
       printer.text_doc(&formatted);
       if ends_in_line_comment(&formatted) {
