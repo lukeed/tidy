@@ -37,6 +37,20 @@ fn prints_quotes_and_entities() {
 }
 
 #[test]
+fn escapes_double_quotes_that_a_style_attribute_gains() {
+  assert_eq!(
+    html("<p style=\"font-family: 'Helvetica'\">x</p>\n"),
+    "<p style=\"font-family: &quot;Helvetica&quot;\">x</p>\n"
+  );
+  assert_eq!(
+    html(
+      "<p style=\"font-family:'Helvetica'; font-size:16px; line-height:26px; font-weight:700; text-align:center; padding-top:24px\">x</p>\n"
+    ),
+    "<p\n  style=\"\n    font-family: &quot;Helvetica&quot;;\n    font-size: 16px;\n    line-height: 26px;\n    font-weight: 700;\n    text-align: center;\n    padding-top: 24px;\n  \"\n>\n  x\n</p>\n"
+  );
+}
+
+#[test]
 fn prints_borrowed_markers_once() {
   assert_eq!(html("<b>a</b><textarea> </textarea>"), "<b>a</b><textarea> </textarea>\n");
   assert_eq!(html("<p><br><textarea> </textarea></p>"), "<p><br /><textarea> </textarea></p>\n");

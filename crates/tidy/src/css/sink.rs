@@ -68,12 +68,17 @@ pub(crate) struct Document(Builder);
 impl Document {
   /// Writes the document to `docs`.
   pub(crate) fn write(&self, docs: &mut Docs<'_>) {
-    self.0.write(docs, false);
+    self.0.write(docs, false, false);
+  }
+
+  /// Writes the document to `docs` as the value of a double-quoted attribute: each `"` in a text as `&quot;`.
+  pub(crate) fn write_in_attribute(&self, docs: &mut Docs<'_>) {
+    self.0.write(docs, false, true);
   }
 
   /// Writes the document to `docs` after Prettier's `replaceEndOfLine`: each line break in a text is a literal line.
   pub(crate) fn write_lines(&self, docs: &mut Docs<'_>) {
-    self.0.write(docs, true);
+    self.0.write(docs, true, false);
   }
 }
 
@@ -237,11 +242,14 @@ impl Builder {
     }
   }
 
-  /// Writes the document to `docs`, with each line break in a text as a literal line if `lines` is set.
-  fn write(&self, docs: &mut Docs<'_>, lines: bool) {
+  /// Writes the document to `docs`, with each line break in a text as a literal line if `lines` is set, and each `"`
+  /// as `&quot;` if `quotes` is.
+  fn write(&self, docs: &mut Docs<'_>, lines: bool, quotes: bool) {
     let mut marks = Vec::new();
     let text = |docs: &mut Docs<'_>, start: u32, len: u32| {
       let text = String::from_utf8_lossy(&self.texts[start as usize..(start + len) as usize]);
+      let text =
+        if quotes && text.contains('"') { text.replace('"', "&quot;").into() } else { text };
       if !lines {
         return docs.owned(&text);
       }
@@ -427,7 +435,7 @@ impl<'o> Sink<'o> {
     let Some(output) = &mut self.output else { return };
     self.bump.reset();
     let mut docs = Docs::reuse(&self.bump, &mut self.scratch);
-    self.builder.write(&mut docs, false);
+    self.builder.write(&mut docs, false, false);
     self.line_start_column = doc::print_at(&docs, &output.options, output.out, self.depth, column);
     self.line_start = output.out.len();
     self.scratch = docs.into_scratch();
