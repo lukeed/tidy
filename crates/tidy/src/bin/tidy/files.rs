@@ -5,11 +5,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use tidy::Language;
 use tidy::config::{Config, Resolver};
 use tidy::walk::Output;
-use tidy::{Formatter, Language};
 
-use crate::sources::Sources;
+use crate::sources::{Sources, Worker};
 use crate::{flags, git, shown};
 
 /// What to do with the files: rewrite them, or just name the ones that need it.
@@ -201,7 +201,7 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
     let configs = entries.iter().filter(|entry| entry.kind == tidy::walk::Kind::File);
     sources.resolver.listing(dir, configs.map(|entry| entry.name));
   };
-  let report = tidy::walk::run(&paths, &options, listing, Formatter::default, |formatter, file| {
+  let report = tidy::walk::run(&paths, &options, listing, Worker::default, |worker, file| {
     let path = named(&file.path);
     let source = match std::str::from_utf8(&file.bytes) {
       Ok(source) => source,
@@ -209,7 +209,7 @@ fn walk(request: &Request, paths: Vec<PathBuf>, implicit: bool) -> Result<ExitCo
         return Some(Output { value: Err(format!("{}: {error}", shown(&path))), write: None });
       }
     };
-    match sources.format(formatter, source, &path) {
+    match sources.format(worker, source, &path) {
       Ok(None) => None,
       Ok(Some(output)) if output == source => None,
       Ok(Some(output)) => {

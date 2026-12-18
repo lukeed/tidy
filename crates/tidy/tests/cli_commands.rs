@@ -125,6 +125,38 @@ fn up_and_check_list_everything_they_take() {
 }
 
 #[test]
+fn reads_each_files_editor_settings_in_one_folder() {
+  let folder = Folder::new(
+    "editor-settings",
+    &[
+      (".editorconfig", "root = true\n[one.json]\nindent_size = 2\n[two.json]\nindent_size = 4\n"),
+      ("one.json", "{\n\"x\":1}"),
+      ("two.json", "{\n\"x\":1}"),
+    ],
+  );
+  let output = tidy(&["up", "--threads", "1", "one.json", "two.json"], &folder.0);
+  assert!(output.status.success(), "{}", stderr(&output));
+  assert_eq!(folder.read("one.json"), "{\n  \"x\": 1\n}\n");
+  assert_eq!(folder.read("two.json"), "{\n    \"x\": 1\n}\n");
+}
+
+#[test]
+fn sorts_classes_next_to_a_file_without_any() {
+  let folder = Folder::new(
+    "sort-classes",
+    &[
+      ("tidy.json", r#"{ "tailwind": false, "html": { "tailwind": true } }"#),
+      ("one.json", "{}"),
+      ("three.json", "{}"),
+      ("two.html", r#"<div class="p-3 flex"></div>"#),
+    ],
+  );
+  let output = tidy(&["up", "--threads", "1", "one.json", "two.html", "three.json"], &folder.0);
+  assert!(output.status.success(), "{}", stderr(&output));
+  assert_eq!(folder.read("two.html"), "<div class=\"flex p-3\"></div>\n");
+}
+
+#[test]
 fn reports_a_broken_config_once() {
   let config = r#"{ "vue": { "indentBlocks": 3 } }"#;
   let files = [("tidy.json", config), ("a.vue", "<p>a</p>\n"), ("b.astro", "<p>b</p>\n")];
