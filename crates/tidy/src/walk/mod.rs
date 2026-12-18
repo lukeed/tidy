@@ -149,12 +149,18 @@ pub fn run<S, T: Send>(
   work: impl Fn(&mut S, &File) -> Option<Output<T>> + Sync,
 ) -> Report<T> {
   let plan = plan::plan(paths);
+  let mut options = Options { ..*options };
+  if plan.arguments.iter().all(|it| !it.folder) {
+    options.gitignore = false;
+    options.io = options.io.min(plan.arguments.len());
+    options.workers = options.workers.min(plan.arguments.len());
+  }
   let mut report = Report {
     results: Vec::new(),
     errors: plan.errors.into_iter().map(|(path, error)| (path, Error::Io(error))).collect(),
   };
   let walk = pool::Walk {
-    options,
+    options: &options,
     listing: &listing,
     state: &state,
     work: &work,
