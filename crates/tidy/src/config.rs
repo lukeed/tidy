@@ -932,15 +932,13 @@ pub struct Resolver {
   reads_files: bool,
   /// The folder that relative paths are in.
   cwd: PathBuf,
-  folders: Mutex<FxHashMap<OsString, Arc<Folder>>>,
+  folders: Mutex<FxHashMap<OsString, Load<Folder>>>,
   /// The config files that a walk found in each folder, so that the resolver doesn't look for them again.
   listings: Mutex<FxHashMap<OsString, Listing>>,
   /// The Tailwind CSS design systems, by their style sheet: the one a config names, or the `theme.css` of the
   /// `tailwindcss` package, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
-  #[allow(clippy::type_complexity)]
-  tailwinds:
-    Mutex<FxHashMap<PathBuf, Arc<OnceLock<Result<Arc<crate::tailwind::Tailwind>, String>>>>>,
+  tailwinds: Mutex<FxHashMap<PathBuf, Load<crate::tailwind::Tailwind>>>,
   /// The `theme.css` of the `tailwindcss` package that each folder uses, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
   themes: Mutex<FxHashMap<PathBuf, PathBuf>>,
@@ -950,6 +948,8 @@ pub struct Resolver {
   /// What the run should say once: the scripts of Tailwind CSS style sheets that tidy doesn't run.
   notes: Mutex<Vec<String>>,
 }
+
+type Load<T> = Arc<OnceLock<Result<Arc<T>, String>>>;
 
 /// What a resolver knows about a folder.
 #[derive(Default)]
@@ -1216,11 +1216,21 @@ impl Resolver {
   }
 
   fn folder(&self, dir: &Path) -> Result<Arc<Folder>, String> {
-    if let Some(found) =
-      self.folders.lock().unwrap_or_else(PoisonError::into_inner).get(dir.as_os_str())
-    {
-      return Ok(found.clone());
-    }
+    // Publish the pending read before any worker can start rewriting the config.
+    let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = match folders.get(dir.as_os_str()) {
+      Some(slot) if !matches!(slot.get(), Some(Err(_))) => slot.clone(),
+      _ => {
+        let slot = Load::default();
+        folders.insert(dir.as_os_str().to_owned(), slot.clone());
+        slot
+      }
+    };
+    drop(folders);
+    slot.get_or_init(|| self.read_folder(dir)).clone()
+  }
+
+  fn read_folder(&self, dir: &Path) -> Result<Arc<Folder>, String> {
     let parent = match dir.parent() {
       Some(parent) => self.folder(parent)?,
       None => Arc::default(),
@@ -1252,13 +1262,7 @@ impl Resolver {
       let path = dir.join(name);
       folder.config = Some(Arc::new(Config::read_as(&path, &self.shown(&path))?));
     }
-    let folder = Arc::new(folder);
-    self
-      .folders
-      .lock()
-      .unwrap_or_else(PoisonError::into_inner)
-      .insert(dir.as_os_str().to_owned(), folder.clone());
-    Ok(folder)
+    Ok(Arc::new(folder))
   }
 }
 
@@ -1350,4 +1354,29 @@ fn editor_settings(properties: &HashMap<&str, String>) -> Shared {
     _ => None,
   };
   shared
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn workers_share_the_first_read_of_a_folder() {
+    let resolver = Resolver::default();
+    let start = std::sync::Barrier::new(8);
+    let dir = std::env::temp_dir().join("tidy/worker/src");
+    std::thread::scope(|scope| {
+      let workers = (0..8)
+        .map(|_| {
+          scope.spawn(|| {
+            start.wait();
+            resolver.folder(&dir).unwrap()
+          })
+        })
+        .collect::<Vec<_>>();
+      let mut folders = workers.into_iter().map(|worker| worker.join().unwrap());
+      let first = folders.next().unwrap();
+      assert!(folders.all(|folder| Arc::ptr_eq(&first, &folder)));
+    });
+  }
 }
