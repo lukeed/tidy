@@ -1,10 +1,10 @@
-min_version = "2026.9.7"
+min_version = "2026.12.11"
 
 [tools]
 rust = { version = "1.98.0", components = "clippy,rustfmt" }
 bun = "1.4.4"
 hk = "2.11.1"
-jactionlint = "2.4.0"
+arbitre = "3.0.0"
 mr-boxington = { version = "2", minimum_release_age = "0s" }
 dprint = "0.66.3"
 taplo = "0.10.0"
