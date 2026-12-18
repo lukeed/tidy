@@ -746,57 +746,11 @@ impl<'a> Expr<'a> {
 
   /// Its position in an optional chain: it has a `?.`, or a `?.` to its left, not across parentheses, has one.
   pub(crate) fn chain(self) -> Chain {
-    let known = |e: Expr<'a>| match e.file.chains.get(e.id as usize).map(std::cell::Cell::get) {
-      Some(1) => Some(Chain::No),
-      Some(2) => Some(Chain::Start),
-      Some(3) => Some(Chain::Continue),
-      _ => None,
-    };
-    if let Some(chain) = known(self) {
-      return chain;
-    }
-    // Down the chain to a link whose position is known or doesn't depend on its operand, then back up.
-    let mut links: smallvec::SmallVec<[Expr<'a>; 8]> = smallvec::smallvec![self];
-    let mut chain = loop {
-      let at = *links.last().unwrap_or(&self);
-      if at.has_question_dot() {
-        break Chain::Start;
-      }
-      match at.chain_operand() {
-        None => break Chain::No,
-        Some(inner) if inner.is_parenthesized() => break Chain::No,
-        Some(inner) => match known(inner) {
-          Some(Chain::No) => break Chain::No,
-          Some(_) => break Chain::Continue,
-          None => links.push(inner),
-        },
-      }
-    };
-    // The links above the last one have no `?.` and no parentheses around their operand, so each continues the chain
-    // of the link below it, if that is in one.
-    while let Some(link) = links.pop() {
-      if let Some(memo) = link.file.chains.get(link.id as usize) {
-        memo.set(chain as u8 + 1);
-      }
-      if chain == Chain::Start {
-        chain = Chain::Continue;
-      }
-    }
-    known(self).unwrap_or(Chain::No)
-  }
-
-  fn has_question_dot(self) -> bool {
-    match self.file.kind(self.id) {
-      Some(AstKind::StaticMemberExpression(it)) => it.optional,
-      Some(AstKind::ComputedMemberExpression(it)) => it.optional,
-      Some(AstKind::PrivateFieldExpression(it)) => it.optional,
-      Some(AstKind::CallExpression(it)) => it.optional,
-      _ => false,
-    }
+    self.file.chains.get(self.id as usize).copied().unwrap_or(Chain::No)
   }
 
   /// The object of a member, the callee of a call, the operand of a `!`: what an optional chain continues from.
-  fn chain_operand(self) -> Option<Expr<'a>> {
+  pub(super) fn chain_operand(self) -> Option<Expr<'a>> {
     match self.file.kind(self.id)? {
       AstKind::StaticMemberExpression(it) => Some(self.of(&it.object)),
       AstKind::ComputedMemberExpression(it) => Some(self.of(&it.object)),
@@ -821,14 +775,7 @@ impl<'a> Expr<'a> {
   /// True if it's part of an optional chain, meaning it isn't evaluated when its own `?.` or one to its left finds
   /// `null` or `undefined`. In `(a?.b).c` it's only `a?.b`, because parentheses end a chain.
   pub(crate) fn is_in_optional_chain(self) -> bool {
-    let mut at = self;
-    while let ExprKind::NonNull(operand) = at.kind() {
-      at = operand;
-      if at.is_parenthesized() {
-        return false;
-      }
-    }
-    at.chain() != Chain::No
+    self.chain() != Chain::No
   }
 
   /// True if it's a whole optional chain, which oxc wraps in a `ChainExpression`.
