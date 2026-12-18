@@ -90,16 +90,18 @@ impl<'a> File<'a> {
       ranges[parent as usize].1 += 1;
     }
     let mut start = 0;
-    for range in &mut ranges {
-      range.0 = start;
-      start += range.1;
+    // Fill each range with its own length as the cursor.
+    for (offset, len) in &mut ranges {
+      *offset = start;
+      start += *len;
+      *len = 0;
     }
-    let mut filled = vec![0; kinds.len()];
     let mut children = vec![NONE; edges.len()];
     let mut positions = vec![NONE; kinds.len()];
     for (parent, child) in edges {
-      let at = ranges[parent as usize].0 + filled[parent as usize];
-      filled[parent as usize] += 1;
+      let (offset, len) = &mut ranges[parent as usize];
+      let at = *offset + *len;
+      *len += 1;
       children[at as usize] = child;
       positions[child as usize] = at;
     }
@@ -133,8 +135,6 @@ impl<'a> File<'a> {
     file
   }
 
-  /// Walk up only from `?.`, not down from every member the printer visits. A parent continues
-  /// the chain only through its object, callee or non-null operand, never an index or argument.
   /// The visitor saw outer `?.` links first, so each link is marked at most once.
   fn mark_chains(&mut self, starts: Vec<u32>) {
     if starts.is_empty() {
