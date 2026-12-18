@@ -73,6 +73,18 @@ fn knows_json_paths() {
 }
 
 #[test]
+fn formats_keys_and_scalars_before_wrapping() {
+  let text = "{foo:'w', 'good':1.20E-2, 'yes':false, 'null':null}";
+  let options = Options { width: 16, ..Options::default() };
+  let expected =
+    "{\n  \"foo\": \"w\",\n  \"good\": 1.2e-2,\n  \"yes\": false,\n  \"null\": null\n}\n";
+  assert_eq!(format(text, &options).unwrap(), expected);
+  let options = Options { dialect: Dialect::Json5, ..options };
+  let expected = "{\n  foo: \"w\",\n  good: 1.2e-2,\n  yes: false,\n  null: null,\n}\n";
+  assert_eq!(format(text, &options).unwrap(), expected);
+}
+
+#[test]
 fn takes_another_ignore_directive() {
   let options = Options { ignore: "tidy-ignore".into(), ..Options::default() };
   let text =

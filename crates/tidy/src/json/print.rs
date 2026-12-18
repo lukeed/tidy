@@ -303,6 +303,16 @@ impl<'a> Printer<'_, 'a> {
 
   /// `printProperty`, through `printAssignment` with the two layouts JSON can have.
   fn property(&mut self, key: NodeId, value: NodeId) {
+    if self.tree.comments.is_empty()
+      && matches!(
+        self.tree.node(value).kind,
+        Kind::String | Kind::Number | Kind::Null | Kind::True | Kind::False
+      )
+    {
+      self.key(key);
+      self.docs.text(": ");
+      return self.node(value);
+    }
     let text = self.text.as_bytes();
     let breaks = self.comments.of(value).iter().any(|it| {
       let comment = self.comment(it);
