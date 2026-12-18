@@ -22,6 +22,10 @@ CARGO_TARGET_DIR = "{{config_root}}/target"
 description = "Build the library and CLI"
 run = "cargo build --workspace --exclude tidy_napi --features tidy/cli"
 
+[tasks."build:pgo"]
+description = "Build the native CLI with profile-guided optimization (requires rustup component add llvm-tools)"
+run = "bash bench/pgo.sh"
+
 [tasks.schema]
 description = "Write the JSON Schema of a tidy.json for npm and the site"
 run = "cargo run -q -p tidy --features cli -- schema > crates/tidy_napi/tidy.schema.json"
@@ -100,7 +104,7 @@ description = "Compare tidy's parsers with Rust crates: mise run bench:parse -- 
 run = "bun bench/parse.ts"
 
 [tasks."bench:ab"]
-description = "Time the working tree against a git revision: mise run bench:ab -- [--rev <rev>] <dir>..."
+description = "Time the working tree against a git revision: mise run bench:ab -- [--pgo] [--rev <rev>] <dir>..."
 run = "bun bench/ab.ts"
 
 [tasks."oracle:json"]
