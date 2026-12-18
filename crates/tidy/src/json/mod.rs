@@ -296,8 +296,14 @@ impl Formatter {
     {
       return Err(rejected(Message::CommentInJson, comment.span.start));
     }
-    if self.tree.root.is_none() && options.dialect != Dialect::Jsonc {
-      return Err(rejected(Message::UnexpectedEnd, text.len() as u32));
+    match (self.tree.root, options.dialect) {
+      (Some(root), Dialect::Stringify) => {
+        return print::stringify(&self.tree, root, text, options, depth, &mut self.output);
+      }
+      (None, dialect) if dialect != Dialect::Jsonc => {
+        return Err(rejected(Message::UnexpectedEnd, text.len() as u32));
+      }
+      _ => {}
     }
     self.comments.attach(&self.tree, text.as_bytes());
     self.bump.reset();
@@ -340,6 +346,25 @@ impl Formatter {
 
 #[cfg(test)]
 mod tests {
+  #[test]
+  fn stringify_honors_indent_and_literal_lines() {
+    use super::{Dialect, Formatter, Options};
+    use crate::doc::Eol;
+
+    let mut formatter = Formatter::default();
+    let options =
+      Options { dialect: Dialect::Stringify, tabs: true, eol: Eol::Crlf, ..Options::default() };
+    let text = "\u{feff}{key:'a\\\nb'}";
+    let expected = "\u{feff}{\r\n\t\"key\": \"a\\\r\nb\"\r\n}\r\n";
+    assert_eq!(formatter.format(text, &options).unwrap(), expected);
+    assert!(formatter.format("[/* comment */]", &options).is_err());
+    let options = Options { tabs: false, tab_width: 3, eol: Eol::Cr, ..options };
+    assert_eq!(
+      formatter.embedded("[+2,,-3]", &options, 1),
+      Some("[\r      2,\r      null,\r      -3\r   ]")
+    );
+  }
+
   #[test]
   fn parses_what_any_dialect_reads() {
     let tree = super::parse("// c\n{a: [1, , 'b'], \"c\": -Infinity}").unwrap();
