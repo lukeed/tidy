@@ -1046,22 +1046,31 @@ impl Resolver {
 
   /// The options of the file at `path`: Prettier's, then `.editorconfig`, then the nearest tidy config.
   pub fn options(&self, path: &Path) -> Result<Options, String> {
+    self.resolve(path).map(|(options, _)| options)
+  }
+
+  /// Also tells the CLI whether these options apply to every file in the folder.
+  #[doc(hidden)]
+  pub fn resolve(&self, path: &Path) -> Result<(Options, bool), String> {
     let path = self.absolute(path);
     let folder = match path.parent() {
       Some(dir) if self.reads_files => self.folder(dir)?,
       _ => Arc::default(),
     };
     let mut options = Options::default();
-    options.share(&editor_settings(&properties(&folder.editors, &path)));
+    if !folder.editors.is_empty() {
+      options.share(&editor_settings(&properties(&folder.editors, &path)));
+    }
     let config = self.fixed.as_deref().or(folder.config.as_deref());
     if let Some(config) = config {
       config.apply(&mut options);
     }
+    let tailwind = cfg!(feature = "tailwind") && self.has_tailwind(config);
     #[cfg(feature = "tailwind")]
-    if self.has_tailwind(config) && has_classes(&path) {
+    if tailwind && has_classes(&path) {
       self.sort_classes(&mut options, config, path.parent().unwrap_or(Path::new("")))?;
     }
-    Ok(options)
+    Ok((options, !tailwind && folder.editors.is_empty()))
   }
 
   fn has_tailwind(&self, config: Option<&Config>) -> bool {

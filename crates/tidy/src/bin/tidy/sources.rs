@@ -1,7 +1,7 @@
 //! Where each file's options come from, and how one text is formatted.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use tidy::config::{Config, Resolver};
@@ -20,14 +20,21 @@ pub(crate) struct Sources {
   pub(crate) skip_unknown: bool,
 }
 
+#[derive(Default)]
+pub(crate) struct Worker {
+  formatter: Formatter,
+  folder: Option<PathBuf>,
+  options: Options,
+}
+
 impl Sources {
-  fn options(&self, path: Option<&Path>) -> Result<Options, String> {
-    let mut options = match path {
-      Some(path) => self.resolver.options(path)?,
-      None => self.resolver.without_path(),
+  fn options(&self, path: Option<&Path>) -> Result<(Options, bool), String> {
+    let (mut options, uniform) = match path {
+      Some(path) => self.resolver.resolve(path)?,
+      None => (self.resolver.without_path(), false),
     };
     self.flags.apply(&mut options);
-    Ok(options)
+    Ok((options, uniform))
   }
 
   /// The language of the text at `path`, or of text with no path. `None` when tidy can't tell
@@ -47,7 +54,7 @@ impl Sources {
   /// `None` when `--skip-unknown` leaves it as it is.
   pub(crate) fn format<'f>(
     &self,
-    formatter: &'f mut Formatter,
+    worker: &'f mut Worker,
     source: &str,
     path: &Path,
   ) -> Result<Option<&'f str>, String> {
@@ -55,9 +62,15 @@ impl Sources {
     let Some(language) = self.language(Some(&name))? else {
       return Ok(None);
     };
-    let options = self.options(Some(path))?;
-    formatter
-      .format(source, language, &options, Some(&name), &mut Verbatim)
+    let folder = path.parent();
+    if worker.folder.is_none() || worker.folder.as_deref() != folder {
+      let (options, uniform) = self.options(Some(path))?;
+      worker.options = options;
+      worker.folder = if uniform { folder.map(Path::to_owned) } else { None };
+    }
+    worker
+      .formatter
+      .format(source, language, &worker.options, Some(&name), &mut Verbatim)
       .map(Some)
       .map_err(|error| describe(&error, source, &name))
   }
@@ -72,7 +85,7 @@ impl Sources {
     let output = match self.language(name.as_deref())? {
       None => source.as_str(),
       Some(language) => {
-        let options = self.options(path)?;
+        let (options, _) = self.options(path)?;
         let output = formatter
           .format(&source, language, &options, name.as_deref(), &mut Verbatim)
           .map_err(|error| describe(&error, &source, name.as_deref().unwrap_or("stdin")));
