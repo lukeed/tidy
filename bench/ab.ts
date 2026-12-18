@@ -42,12 +42,11 @@ await copyFile(join(target_directory, binary), join(bench, "new"));
 let tree = join(bench, "tree");
 await $`git worktree add --force --detach ${tree} ${rev}`.cwd(root).quiet();
 try {
-  let env = { ...process.env, CARGO_TARGET_DIR: join(bench, "target") };
-  await $`cargo build --release -p tidy --features cli ${target}`
+  let output = join(bench, "target");
+  await $`cargo build --release -p tidy --features cli --target-dir ${output} ${target}`
     .cwd(tree)
-    .env(env)
     .quiet();
-  await copyFile(join(bench, "target", binary), join(bench, "old"));
+  await copyFile(join(output, binary), join(bench, "old"));
 } finally {
   await $`git worktree remove --force ${tree}`.cwd(root).quiet();
 }
