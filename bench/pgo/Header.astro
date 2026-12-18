@@ -1,0 +1,23 @@
+---
+type Props = {
+  title: string;
+  links?: { href: string; label: string }[];
+};
+let { title, links = [] } = Astro.props;
+---
+
+<header class="flex gap-2 items-center">
+  <h1>{title}</h1>
+  <nav>
+    {links.map(({ href, label }) => (
+      <a href={href}>{label}</a>
+    ))}
+  </nav>
+  <slot />
+</header>
+
+<style>
+  a:hover {
+    text-decoration: underline;
+  }
+</style>

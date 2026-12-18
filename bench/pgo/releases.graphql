@@ -1,0 +1,43 @@
+# A schema and a query exercise different printer paths.
+"""
+One package in a workspace.
+"""
+type Package implements Node {
+  id: ID!
+  name: String!
+  releases(first: Int = 10, after: String, order: Order = DESC): [Release!]!
+}
+
+interface Node {
+  id: ID!
+}
+
+type Release implements Node {
+  id: ID!
+  version: String!
+  tarball: String @deprecated(reason: "Use assets instead")
+}
+
+enum Order {
+  ASC
+  DESC
+}
+
+type Query {
+  package(name: String!): Package
+}
+
+query Changelog($name: String!, $count: Int!, $all: Boolean!) {
+  package(name: $name) {
+    id
+    name
+    releases(first: $count) @include(if: $all) {
+      ...Fields
+    }
+  }
+}
+
+fragment Fields on Release {
+  id
+  version
+}

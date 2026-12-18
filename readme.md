@@ -105,6 +105,19 @@ $ mise run ci     # everything CI runs
 $ mise run fix    # format, and apply the lints that can be fixed
 ```
 
+### Profile-guided builds
+
+Profile-guided optimization (PGO) is opt-in. The first build trains on a temporary copy of tidy's own files. The second build runs without profiling code. Ordinary `cargo build` and the bindings skip training.
+
+To compare builds on macOS or Linux, install `hyperfine` 2 and run:
+
+```sh
+$ mise x -- rustup component add llvm-tools
+$ mise run bench:ab -- --pgo --rev origin/main /path/to/project
+```
+
+This builds both versions and times `tidy check`. The project you time isn't part of training. Omit `--pgo` to compare just the source changes. To build the optimized CLI alone, run `mise run build:pgo`. The binary is at `target/<host>/release/tidy`.
+
 ## Benchmarks
 
 Every tool checks every file of each corpus, using all cores, on an M1 Max. Times are the mean of both run orders. **Embedded code is excluded** so that every tool does the same amount of work.
