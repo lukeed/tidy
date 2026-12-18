@@ -92,6 +92,33 @@ impl Language {
 
   /// The language of the file at `path`, by its name, or `None` if tidy doesn't format it.
   pub fn file(path: &str) -> Option<Language> {
+    // A common lowercase extension saves folding and scanning the path for each language.
+    if let Some((stem, extension)) = path.rsplit_once('.') {
+      match extension {
+        #[cfg(feature = "js")]
+        "js" | "jsx" | "cjs" | "mjs" => return Some(Language::Js(js::Dialect::Js)),
+        #[cfg(feature = "js")]
+        "ts" | "tsx" | "cts" | "mts" => return Some(Language::Js(js::Dialect::Ts)),
+        // Some basenames (package.json, composer.json, ...) select a different dialect.
+        "json" | "jsonc" | "json5" => return json::Dialect::of_path(path).map(Language::Json),
+        "xml" | "svg" if !stem.is_empty() && !stem.ends_with(['/', '\\']) => {
+          return Some(Language::Xml);
+        }
+        "yml" | "yaml" => return Some(Language::Yaml),
+        "graphql" | "gql" | "graphqls" => return Some(Language::Graphql),
+        "hbs" | "handlebars" => return Some(Language::Handlebars),
+        _ => {
+          if let Some(language) = Self::markup(extension) {
+            return Some(language);
+          }
+        }
+      }
+    }
+    Self::by_name(path)
+  }
+
+  /// Full name matching, including case, compound extensions and names without a dot.
+  fn by_name(path: &str) -> Option<Language> {
     if let Some(dialect) = css::Dialect::of_path(path) {
       return Some(Language::Css(dialect));
     }
@@ -123,8 +150,11 @@ impl Language {
     if xml::is_xml_path(path) {
       return Some(Language::Xml);
     }
-    let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
-    match extension.as_str() {
+    Self::markup(&path.rsplit_once('.')?.1.to_ascii_lowercase())
+  }
+
+  fn markup(extension: &str) -> Option<Language> {
+    match extension {
       #[cfg(feature = "astro")]
       "astro" => Some(Language::Astro),
       #[cfg(feature = "svelte")]
@@ -615,6 +645,37 @@ impl Formatter {
           false => markdown::format(text, &options.markdown),
         };
         Ok(crate::with_bom(bom, &mut self.markdown))
+      }
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn common_extensions_follow_the_same_rules_as_full_names() {
+    let extensions = "ts tsx mts cts jsx js mjs cjs json jsonc json5 xml svg yml yaml graphql gql \
+                      graphqls hbs handlebars astro svelte html htm xht xhtml vue mjml md markdown";
+    for ext in extensions.split_ascii_whitespace() {
+      for prefix in [
+        "",
+        "component",
+        "dir/",
+        "a.b/目录/",
+        "a.MORE.",
+        "Windows\\",
+        "Package",
+        "package-lock",
+        "composer",
+        "Dockerfile",
+        "Containerfile",
+      ] {
+        let path = format!("{prefix}.{ext}");
+        assert_eq!(Language::file(&path), Language::by_name(&path), "{path}");
+        let upper = path.to_ascii_uppercase();
+        assert_eq!(Language::file(&upper), Language::by_name(&upper), "{upper}");
       }
     }
   }
