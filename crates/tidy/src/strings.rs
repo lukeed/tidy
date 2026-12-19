@@ -1,5 +1,9 @@
 //! Byte string helpers, with the names of bun's `bun_core::strings` that the ported modules use.
 
+pub(crate) fn source_slice<'s>(source: &'s str, bytes: &[u8]) -> Option<&'s str> {
+  source.get(source.as_bytes().subslice_range(bytes)?)
+}
+
 pub(crate) fn index_of_char_usize(text: &[u8], char: u8) -> Option<usize> {
   memchr::memchr(char, text)
 }
@@ -202,5 +206,20 @@ pub(crate) fn js_line_break_len_back(text: &[u8]) -> usize {
     [.., b'\r' | b'\n'] => 1,
     [.., 0xE2, 0x80, 0xA8 | 0xA9] => 3,
     _ => 0,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::source_slice;
+
+  #[test]
+  fn borrows_only_complete_characters_inside_the_source() {
+    let (before, source) = "xéabc".split_at(1);
+    assert_eq!(source_slice(source, before.as_bytes()), None);
+    assert_eq!(source_slice(source, &source.as_bytes()[..1]), None);
+    assert_eq!(source_slice(source, &source.as_bytes()[1..]), None);
+    assert_eq!(source_slice(source, &source.as_bytes()[2..]), Some("abc"));
+    assert_eq!(source_slice(source, &source.as_bytes()[..2]), Some("é"));
   }
 }
