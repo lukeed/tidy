@@ -94,8 +94,7 @@ impl<'a> Printer<'a, '_> {
 
   /// Emits `bytes`, borrowed if they are a part of the source.
   fn put(&mut self, bytes: &[u8]) {
-    let start = (bytes.as_ptr() as usize).wrapping_sub(self.source.as_ptr() as usize);
-    match self.source.get(start..start + bytes.len()) {
+    match strings::source_slice(self.source, bytes) {
       Some(text) => self.docs.text(text),
       None => self.docs.owned(&String::from_utf8_lossy(bytes)),
     }

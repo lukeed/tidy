@@ -209,6 +209,9 @@ fn resolves_the_nearest_config_and_editorconfig() {
   assert_eq!((nested.css.width, nested.css.single_quote), (60, true));
   let error = resolver.options(&root.join("b/x.css")).unwrap_err();
   assert!(error.contains("more than one config in this folder"), "{error}");
+  std::fs::remove_file(root.join("b/tidy.toml")).unwrap();
+  write("b/tidy.json", r#"{ "width": 40 }"#);
+  assert_eq!(resolver.options(&root.join("b/x.css")).unwrap().css.width, 40);
 
   let fixed = Resolver::fixed(Config::json(r#"{ "width": 20 }"#).unwrap());
   assert_eq!(fixed.options(&root.join("a/x.css")).unwrap().css.width, 20);

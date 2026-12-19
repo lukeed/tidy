@@ -30,13 +30,6 @@ struct Trailing {
 impl<'a> Printer<'_, 'a> {
   /// `JsonRoot`
   pub(crate) fn document(&mut self) {
-    if self.options.dialect == Dialect::Stringify {
-      if let Some(root) = self.tree.root {
-        self.stringify(root, false);
-      }
-      self.docs.hardline();
-      return;
-    }
     self.dangling(ROOT);
     if let Some(root) = self.tree.root {
       self.node(root);
@@ -77,16 +70,6 @@ impl<'a> Printer<'_, 'a> {
       Kind::Object(items) => self.object(id, items),
       Kind::Array(items) => self.array(id, items),
       Kind::Property { key, value } => self.property(key, value),
-      Kind::String => self.string(raw),
-      Kind::Number => self.number(raw),
-      Kind::Identifier => self.identifier(raw),
-      Kind::Template => {
-        self.docs.line_suffix_boundary();
-        self.lines(raw);
-      }
-      Kind::Null => self.docs.text("null"),
-      Kind::True => self.docs.text("true"),
-      Kind::False => self.docs.text("false"),
       Kind::Sign { minus, argument } => {
         self.docs.text(if minus { "-" } else { "+" });
         if self.comments.of(argument).is_empty() {
@@ -101,6 +84,27 @@ impl<'a> Printer<'_, 'a> {
         self.docs.softline();
         self.docs.text(")");
         self.docs.close(group);
+      }
+      kind => self.leaf(kind, raw),
+    }
+  }
+
+  // Keep temporary strings out of the recursive frames of both printers.
+  #[inline(never)]
+  fn leaf(&mut self, kind: Kind, raw: &'a str) {
+    match kind {
+      Kind::String => self.string(raw),
+      Kind::Number => self.number(raw),
+      Kind::Identifier => self.identifier(raw),
+      Kind::Template => {
+        self.docs.line_suffix_boundary();
+        self.lines(raw);
+      }
+      Kind::Null => self.docs.text("null"),
+      Kind::True => self.docs.text("true"),
+      Kind::False => self.docs.text("false"),
+      Kind::Array(_) | Kind::Object(_) | Kind::Property { .. } | Kind::Sign { .. } => {
+        unreachable!()
       }
     }
   }
@@ -310,6 +314,16 @@ impl<'a> Printer<'_, 'a> {
 
   /// `printProperty`, through `printAssignment` with the two layouts JSON can have.
   fn property(&mut self, key: NodeId, value: NodeId) {
+    if self.tree.comments.is_empty()
+      && matches!(
+        self.tree.node(value).kind,
+        Kind::String | Kind::Number | Kind::Null | Kind::True | Kind::False
+      )
+    {
+      self.key(key);
+      self.docs.text(": ");
+      return self.node(value);
+    }
     let text = self.text.as_bytes();
     let breaks = self.comments.of(value).iter().any(|it| {
       let comment = self.comment(it);
@@ -417,9 +431,7 @@ impl<'a> Printer<'_, 'a> {
     if raw.as_bytes()[0] == quote {
       return self.lines(raw);
     }
-    let mut out = Vec::with_capacity(raw.len() + 2);
-    text::make_string(content.as_bytes(), quote, &mut out);
-    let out = self.docs.keep(&String::from_utf8_lossy(&out));
+    let out = self.docs.keep(&requote(raw, quote));
     self.lines(out);
   }
 
@@ -604,11 +616,67 @@ impl<'a> Printer<'_, 'a> {
       && comment.value(self.text).contains('\n')
       && raw[1..raw.len() - 1].split('\n').all(|line| trim_start(line).starts_with('*'))
   }
+}
 
-  // ───────────────────────────── estree-json ─────────────────────────────
+fn requote(raw: &str, quote: u8) -> String {
+  let mut bytes = Vec::with_capacity(raw.len() + 2);
+  text::make_string(&raw.as_bytes()[1..raw.len() - 1], quote, &mut bytes);
+  String::from_utf8(bytes)
+    .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+}
+
+// ───────────────────────────── estree-json ─────────────────────────────
+
+/// Every nonempty list breaks, so write directly without measuring groups.
+pub(super) fn stringify(
+  tree: &Tree,
+  root: NodeId,
+  text: &str,
+  options: &Options,
+  depth: usize,
+  output: &mut String,
+) -> Result<(), crate::Error> {
+  output.clear();
+  output.reserve(text.len());
+  let mut printer = Stringify {
+    tree,
+    text,
+    options,
+    output,
+    line: options.eol.text().to_owned(),
+    stack: Stack::new(),
+  };
+  for _ in 0..depth {
+    printer.indent();
+  }
+  printer.node(root, false);
+  if printer.stack.ran_out() {
+    return Err(crate::Error::TooDeep);
+  }
+  output.push_str(options.eol.text());
+  Ok(())
+}
+
+struct Stringify<'a> {
+  tree: &'a Tree,
+  text: &'a str,
+  options: &'a Options,
+  output: &'a mut String,
+  line: String,
+  stack: Stack,
+}
+
+impl Stringify<'_> {
+  fn indent(&mut self) {
+    if self.options.tabs {
+      self.line.push('\t');
+    } else {
+      self.line.extend(std::iter::repeat_n(' ', self.options.tab_width));
+    }
+  }
 
   /// `printJson` of `estree-json`. Its input has no comments.
-  fn stringify(&mut self, id: NodeId, key: bool) {
+  fn node(&mut self, id: NodeId, key: bool) {
     if !self.stack.has_room() {
       return;
     }
@@ -618,51 +686,80 @@ impl<'a> Printer<'_, 'a> {
       Kind::Object(items) | Kind::Array(items) => {
         let object = matches!(node.kind, Kind::Object(_));
         let (open, close) = if object { ("{", "}") } else { ("[", "]") };
-        self.docs.text(open);
+        self.output.push_str(open);
         if !items.is_empty() {
-          let indent = self.docs.indent();
+          let end = self.line.len();
+          self.indent();
           for (index, item) in self.tree.items(items).iter().enumerate() {
             if index > 0 {
-              self.docs.text(",");
+              self.output.push(',');
             }
-            self.docs.hardline();
+            self.output.push_str(&self.line);
             match item {
-              Some(item) => self.stringify(*item, false),
-              None => self.docs.text("null"),
+              Some(item) => self.node(*item, false),
+              None => self.output.push_str("null"),
             }
           }
-          self.docs.close(indent);
-          self.docs.hardline();
+          self.line.truncate(end);
+          self.output.push_str(&self.line);
         }
-        self.docs.text(close);
+        self.output.push_str(close);
       }
       Kind::Property { key, value } => {
-        self.stringify(key, true);
-        self.docs.text(": ");
-        self.stringify(value, false);
+        self.node(key, true);
+        self.output.push_str(": ");
+        self.node(value, false);
       }
       Kind::Sign { minus, argument } => {
         if minus {
-          self.docs.text("-");
+          self.output.push('-');
         }
-        self.stringify(argument, false);
+        self.node(argument, false);
       }
-      Kind::Null => self.docs.text("null"),
-      Kind::True => self.docs.text("true"),
-      Kind::False => self.docs.text("false"),
-      Kind::String => self.string(raw),
-      Kind::Number if key && number::is_canonical(raw) => self.docs.owned(&format!("\"{raw}\"")),
-      Kind::Number => self.docs.text(raw),
+      kind => self.leaf(kind, raw, key),
+    }
+  }
+
+  #[inline(never)]
+  fn leaf(&mut self, kind: Kind, raw: &str, key: bool) {
+    match kind {
+      Kind::Null => self.output.push_str("null"),
+      Kind::True => self.output.push_str("true"),
+      Kind::False => self.output.push_str("false"),
+      Kind::String => {
+        let quoted;
+        let value = if raw.starts_with('"') {
+          raw
+        } else {
+          quoted = requote(raw, b'"');
+          &quoted
+        };
+        let eol = self.options.eol.text();
+        if eol != "\n" && value.contains('\n') {
+          self.output.push_str(&value.replace('\n', eol));
+        } else {
+          self.output.push_str(value);
+        }
+      }
+      Kind::Number if key && number::is_canonical(raw) => {
+        self.output.push('"');
+        self.output.push_str(raw);
+        self.output.push('"');
+      }
+      Kind::Number => self.output.push_str(raw),
       Kind::Identifier => {
         let name = cook::identifier(raw.as_bytes());
         match key {
-          true => self.docs.owned(&cook::stringify(&name.encode_utf16().collect::<Vec<_>>())),
-          false => self.docs.owned(&name),
+          true => self.output.push_str(&cook::stringify(&name.encode_utf16().collect::<Vec<_>>())),
+          false => self.output.push_str(&name),
         }
       }
       Kind::Template => {
         let value = cook::template(&raw.as_bytes()[1..raw.len() - 1]);
-        self.docs.owned(&cook::stringify(&value));
+        self.output.push_str(&cook::stringify(&value));
+      }
+      Kind::Array(_) | Kind::Object(_) | Kind::Property { .. } | Kind::Sign { .. } => {
+        unreachable!()
       }
     }
   }

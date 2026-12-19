@@ -264,23 +264,41 @@ impl Config {
     }
   }
 
+  fn has_tailwind(&self) -> bool {
+    [
+      &self.shared,
+      &self.html,
+      &self.vue.shared,
+      &self.handlebars.shared,
+      &self.css,
+      &self.sass.shared,
+      #[cfg(feature = "js")]
+      &self.js.shared,
+      #[cfg(feature = "astro")]
+      &self.astro.shared,
+      #[cfg(feature = "svelte")]
+      &self.svelte.shared,
+    ]
+    .iter()
+    .any(|section| section.tailwind.is_enabled())
+  }
+
   /// Makes each relative `tailwind.stylesheet` relative to `dir`, the config's folder.
   fn resolve_stylesheets(&mut self, dir: &Path) {
-    let mut sections = vec![
+    for shared in [
       &mut self.shared,
       &mut self.html,
       &mut self.vue.shared,
       &mut self.handlebars.shared,
       &mut self.css,
       &mut self.sass.shared,
-    ];
-    #[cfg(feature = "js")]
-    sections.push(&mut self.js.shared);
-    #[cfg(feature = "astro")]
-    sections.push(&mut self.astro.shared);
-    #[cfg(feature = "svelte")]
-    sections.push(&mut self.svelte.shared);
-    for shared in sections {
+      #[cfg(feature = "js")]
+      &mut self.js.shared,
+      #[cfg(feature = "astro")]
+      &mut self.astro.shared,
+      #[cfg(feature = "svelte")]
+      &mut self.svelte.shared,
+    ] {
       if let Some(stylesheet) = &mut shared.tailwind.stylesheet
         && stylesheet.is_relative()
       {
@@ -932,15 +950,13 @@ pub struct Resolver {
   reads_files: bool,
   /// The folder that relative paths are in.
   cwd: PathBuf,
-  folders: Mutex<FxHashMap<OsString, Arc<Folder>>>,
+  folders: Mutex<FxHashMap<OsString, Load<Folder>>>,
   /// The config files that a walk found in each folder, so that the resolver doesn't look for them again.
   listings: Mutex<FxHashMap<OsString, Listing>>,
   /// The Tailwind CSS design systems, by their style sheet: the one a config names, or the `theme.css` of the
   /// `tailwindcss` package, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
-  #[allow(clippy::type_complexity)]
-  tailwinds:
-    Mutex<FxHashMap<PathBuf, Arc<OnceLock<Result<Arc<crate::tailwind::Tailwind>, String>>>>>,
+  tailwinds: Mutex<FxHashMap<PathBuf, Load<crate::tailwind::Tailwind>>>,
   /// The `theme.css` of the `tailwindcss` package that each folder uses, or nothing for the bundled one.
   #[cfg(feature = "tailwind")]
   themes: Mutex<FxHashMap<PathBuf, PathBuf>>,
@@ -950,6 +966,8 @@ pub struct Resolver {
   /// What the run should say once: the scripts of Tailwind CSS style sheets that tidy doesn't run.
   notes: Mutex<Vec<String>>,
 }
+
+type Load<T> = Arc<OnceLock<Result<Arc<T>, String>>>;
 
 /// What a resolver knows about a folder.
 #[derive(Default)]
@@ -1028,26 +1046,36 @@ impl Resolver {
 
   /// The options of the file at `path`: Prettier's, then `.editorconfig`, then the nearest tidy config.
   pub fn options(&self, path: &Path) -> Result<Options, String> {
+    self.resolve(path).map(|(options, _)| options)
+  }
+
+  /// Also tells the CLI whether these options apply to every file in the folder.
+  #[doc(hidden)]
+  pub fn resolve(&self, path: &Path) -> Result<(Options, bool), String> {
     let path = self.absolute(path);
     let folder = match path.parent() {
       Some(dir) if self.reads_files => self.folder(dir)?,
       _ => Arc::default(),
     };
     let mut options = Options::default();
-    options.share(&editor_settings(&properties(&folder.editors, &path)));
-    let config = self.fixed.as_ref().or(folder.config.as_ref());
+    if !folder.editors.is_empty() {
+      options.share(&editor_settings(&properties(&folder.editors, &path)));
+    }
+    let config = self.fixed.as_deref().or(folder.config.as_deref());
     if let Some(config) = config {
       config.apply(&mut options);
     }
+    let tailwind = cfg!(feature = "tailwind") && self.has_tailwind(config);
     #[cfg(feature = "tailwind")]
-    if has_classes(&path) {
-      self.sort_classes(
-        &mut options,
-        config.map(Arc::as_ref),
-        path.parent().unwrap_or(Path::new("")),
-      )?;
+    if tailwind && has_classes(&path) {
+      self.sort_classes(&mut options, config, path.parent().unwrap_or(Path::new("")))?;
     }
-    Ok(options)
+    Ok((options, !tailwind && folder.editors.is_empty()))
+  }
+
+  fn has_tailwind(&self, config: Option<&Config>) -> bool {
+    config.is_some_and(Config::has_tailwind)
+      || self.flags.as_deref().is_some_and(Config::has_tailwind)
   }
 
   /// Sets the Tailwind CSS sorting of each language that the config turns it on for.
@@ -1060,19 +1088,19 @@ impl Resolver {
   ) -> Result<(), String> {
     use crate::Language;
     use crate::css::Dialect;
-    let mut targets: Vec<(Language, &mut Option<crate::tailwind::Sort>)> = vec![
+    let targets = [
       (Language::Html, &mut options.html.tailwind),
       (Language::Vue, &mut options.vue.tailwind),
       (Language::Handlebars, &mut options.handlebars.tailwind),
       (Language::Css(Dialect::Css), &mut options.css.tailwind),
       (Language::Css(Dialect::Sass), &mut options.sass.tailwind),
+      #[cfg(feature = "js")]
+      (Language::Js(crate::js::Dialect::Js), &mut options.js.tailwind),
+      #[cfg(feature = "astro")]
+      (Language::Astro, &mut options.astro.tailwind),
+      #[cfg(feature = "svelte")]
+      (Language::Svelte, &mut options.svelte.tailwind),
     ];
-    #[cfg(feature = "js")]
-    targets.push((Language::Js(crate::js::Dialect::Js), &mut options.js.tailwind));
-    #[cfg(feature = "astro")]
-    targets.push((Language::Astro, &mut options.astro.tailwind));
-    #[cfg(feature = "svelte")]
-    targets.push((Language::Svelte, &mut options.svelte.tailwind));
     let mut theme = None;
     let mut wanted = Vec::with_capacity(targets.len());
     for (language, target) in targets {
@@ -1087,6 +1115,9 @@ impl Resolver {
         None => theme.get_or_insert_with(|| self.theme(dir)).clone(),
       };
       wanted.push((target, (settings, stylesheet)));
+    }
+    if wanted.is_empty() {
+      return Ok(());
     }
     let mut missing = Vec::new();
     let sorts = self.sorts.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1106,7 +1137,10 @@ impl Resolver {
   /// Sets the Tailwind CSS sorting of `config`, for text from the folder that relative paths are in.
   #[cfg(feature = "tailwind")]
   pub(crate) fn sort_for(&self, options: &mut Options, config: &Config) -> Result<(), String> {
-    self.sort_classes(options, Some(config), &self.cwd)
+    if self.has_tailwind(Some(config)) {
+      self.sort_classes(options, Some(config), &self.cwd)?;
+    }
+    Ok(())
   }
 
   /// How the settings of `key` sort, with the design system of its style sheet.
@@ -1189,7 +1223,9 @@ impl Resolver {
       config.apply(&mut options);
     }
     #[cfg(feature = "tailwind")]
-    if let Err(error) = self.sort_classes(&mut options, self.fixed.as_deref(), &self.cwd) {
+    if self.has_tailwind(self.fixed.as_deref())
+      && let Err(error) = self.sort_classes(&mut options, self.fixed.as_deref(), &self.cwd)
+    {
       self.notes.lock().unwrap_or_else(PoisonError::into_inner).push(error);
     }
     options
@@ -1216,11 +1252,21 @@ impl Resolver {
   }
 
   fn folder(&self, dir: &Path) -> Result<Arc<Folder>, String> {
-    if let Some(found) =
-      self.folders.lock().unwrap_or_else(PoisonError::into_inner).get(dir.as_os_str())
-    {
-      return Ok(found.clone());
-    }
+    // Publish the pending read before any worker can start rewriting the config.
+    let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = match folders.get(dir.as_os_str()) {
+      Some(slot) if !matches!(slot.get(), Some(Err(_))) => slot.clone(),
+      _ => {
+        let slot = Load::default();
+        folders.insert(dir.as_os_str().to_owned(), slot.clone());
+        slot
+      }
+    };
+    drop(folders);
+    slot.get_or_init(|| self.read_folder(dir)).clone()
+  }
+
+  fn read_folder(&self, dir: &Path) -> Result<Arc<Folder>, String> {
     let parent = match dir.parent() {
       Some(parent) => self.folder(parent)?,
       None => Arc::default(),
@@ -1252,13 +1298,7 @@ impl Resolver {
       let path = dir.join(name);
       folder.config = Some(Arc::new(Config::read_as(&path, &self.shown(&path))?));
     }
-    let folder = Arc::new(folder);
-    self
-      .folders
-      .lock()
-      .unwrap_or_else(PoisonError::into_inner)
-      .insert(dir.as_os_str().to_owned(), folder.clone());
-    Ok(folder)
+    Ok(Arc::new(folder))
   }
 }
 
@@ -1350,4 +1390,55 @@ fn editor_settings(properties: &HashMap<&str, String>) -> Shared {
     _ => None,
   };
   shared
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[cfg(feature = "tailwind")]
+  #[test]
+  fn sorting_can_start_in_a_language_section_or_a_flag() {
+    for section in [
+      "html",
+      "vue",
+      "handlebars",
+      "css",
+      "sass",
+      #[cfg(feature = "js")]
+      "js",
+      #[cfg(feature = "astro")]
+      "astro",
+      #[cfg(feature = "svelte")]
+      "svelte",
+    ] {
+      let config =
+        Config::toml(&format!("tailwind = false\n[{section}]\ntailwind = true")).unwrap();
+      assert!(config.has_tailwind(), "{section}");
+    }
+    let flags = Config::json(r#"{ "tailwind": true }"#).unwrap();
+    let resolver = Resolver::without_files().with_flags(flags);
+    assert!(resolver.options(Path::new("page.html")).unwrap().html.tailwind.is_some());
+    assert!(resolver.options(Path::new("data.json")).unwrap().html.tailwind.is_none());
+  }
+
+  #[test]
+  fn workers_share_the_first_read_of_a_folder() {
+    let resolver = Resolver::default();
+    let start = std::sync::Barrier::new(8);
+    let dir = std::env::temp_dir().join("tidy/worker/src");
+    std::thread::scope(|scope| {
+      let workers = (0..8)
+        .map(|_| {
+          scope.spawn(|| {
+            start.wait();
+            resolver.folder(&dir).unwrap()
+          })
+        })
+        .collect::<Vec<_>>();
+      let mut folders = workers.into_iter().map(|worker| worker.join().unwrap());
+      let first = folders.next().unwrap();
+      assert!(folders.all(|folder| Arc::ptr_eq(&first, &folder)));
+    });
+  }
 }
