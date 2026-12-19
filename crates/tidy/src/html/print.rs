@@ -74,8 +74,7 @@ impl<'p, 'a> Printer<'p, 'a> {
       self.quotes = true;
       return;
     }
-    let start = (bytes.as_ptr() as usize).wrapping_sub(self.source.as_ptr() as usize);
-    if let Some(text) = self.source.get(start..start + bytes.len()) {
+    if let Some(text) = strings::source_slice(self.source, bytes) {
       return self.docs.text(text);
     }
     match std::str::from_utf8(bytes) {
