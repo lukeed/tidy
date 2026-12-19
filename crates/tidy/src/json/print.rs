@@ -70,16 +70,6 @@ impl<'a> Printer<'_, 'a> {
       Kind::Object(items) => self.object(id, items),
       Kind::Array(items) => self.array(id, items),
       Kind::Property { key, value } => self.property(key, value),
-      Kind::String => self.string(raw),
-      Kind::Number => self.number(raw),
-      Kind::Identifier => self.identifier(raw),
-      Kind::Template => {
-        self.docs.line_suffix_boundary();
-        self.lines(raw);
-      }
-      Kind::Null => self.docs.text("null"),
-      Kind::True => self.docs.text("true"),
-      Kind::False => self.docs.text("false"),
       Kind::Sign { minus, argument } => {
         self.docs.text(if minus { "-" } else { "+" });
         if self.comments.of(argument).is_empty() {
@@ -94,6 +84,27 @@ impl<'a> Printer<'_, 'a> {
         self.docs.softline();
         self.docs.text(")");
         self.docs.close(group);
+      }
+      kind => self.leaf(kind, raw),
+    }
+  }
+
+  // Keep temporary strings out of the recursive frames of both printers.
+  #[inline(never)]
+  fn leaf(&mut self, kind: Kind, raw: &'a str) {
+    match kind {
+      Kind::String => self.string(raw),
+      Kind::Number => self.number(raw),
+      Kind::Identifier => self.identifier(raw),
+      Kind::Template => {
+        self.docs.line_suffix_boundary();
+        self.lines(raw);
+      }
+      Kind::Null => self.docs.text("null"),
+      Kind::True => self.docs.text("true"),
+      Kind::False => self.docs.text("false"),
+      Kind::Array(_) | Kind::Object(_) | Kind::Property { .. } | Kind::Sign { .. } => {
+        unreachable!()
       }
     }
   }
@@ -705,6 +716,13 @@ impl Stringify<'_> {
         }
         self.node(argument, false);
       }
+      kind => self.leaf(kind, raw, key),
+    }
+  }
+
+  #[inline(never)]
+  fn leaf(&mut self, kind: Kind, raw: &str, key: bool) {
+    match kind {
       Kind::Null => self.output.push_str("null"),
       Kind::True => self.output.push_str("true"),
       Kind::False => self.output.push_str("false"),
@@ -739,6 +757,9 @@ impl Stringify<'_> {
       Kind::Template => {
         let value = cook::template(&raw.as_bytes()[1..raw.len() - 1]);
         self.output.push_str(&cook::stringify(&value));
+      }
+      Kind::Array(_) | Kind::Object(_) | Kind::Property { .. } | Kind::Sign { .. } => {
+        unreachable!()
       }
     }
   }

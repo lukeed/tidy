@@ -115,14 +115,22 @@ impl<B: Build> Parser<'_, B> {
     }
   }
 
+  // Keep this frame small: inlining the branches costs stack at every nesting level.
   fn value(&mut self) -> Result<B::Node, Abort> {
     if !self.stack.has_room() {
       return Err(Abort::TooDeep);
     }
-    let start = self.at;
     match self.peek() {
       Some(b'{') => self.object(),
       Some(b'[') => self.array(),
+      first => self.scalar(first),
+    }
+  }
+
+  #[inline(never)]
+  fn scalar(&mut self, first: Option<u8>) -> Result<B::Node, Abort> {
+    let start = self.at;
+    match first {
       Some(b'"' | b'\'') => self.string(),
       Some(b'`') => self.template(),
       Some(b'+' | b'-') => self.sign(),
@@ -147,6 +155,7 @@ impl<B: Build> Parser<'_, B> {
     }
   }
 
+  #[inline(never)]
   fn object(&mut self) -> Result<B::Node, Abort> {
     let start = self.at;
     self.at += 1;
