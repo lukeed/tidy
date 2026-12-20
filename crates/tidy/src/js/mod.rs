@@ -9,6 +9,7 @@ pub(crate) mod context;
 pub(crate) mod embed;
 pub(crate) mod fields;
 pub(crate) mod format;
+pub mod host;
 pub(crate) mod ir;
 pub(crate) mod jsdoc;
 pub(crate) mod options;
@@ -361,6 +362,39 @@ impl Formatter {
       }
     }
     Ok(crate::with_bom(bom, &mut self.output))
+  }
+
+  /// Formats `tsx`, which a host rewrote from its language, with the host's `notes`.
+  pub fn format_host(
+    &mut self,
+    tsx: &str,
+    notes: &host::Notes,
+    options: &Options,
+  ) -> Result<&str, crate::Error> {
+    self.allocator.reset();
+    self.output.clear();
+    let allocator = &self.allocator;
+    let format_options = FormatOptions::from(options);
+    let source_type = oxc_span::SourceType::tsx().with_module(true);
+    let parsed = parse_any(allocator, tsx, (source_type, None))?;
+    if !parsed.diagnostics.is_empty() {
+      let error = &parsed.diagnostics[0];
+      let at = error.labels.as_ref().first().map_or(0, |label| label.offset() as usize);
+      return Err(crate::Error::Syntax { message: error.message.to_string(), at });
+    }
+    let program = allocator.alloc(parsed.program);
+    let mut file = ast::File::new(tsx, b"host.tsx", source_type, program, allocator);
+    file.host = Some(notes);
+    let mut out = std::mem::take(&mut self.output).into_bytes();
+    let formatted =
+      ir::run::format(&file, &format_options, &mut self.scratch, &mut out, format_file);
+    self.output = String::from_utf8(out)
+      .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    match formatted {
+      Ok(()) => Ok(&self.output),
+      Err(FormatError::NestedTooDeeply) => Err(crate::Error::TooDeep),
+      Err(error) => Err(crate::Error::Syntax { message: format!("{error:?}"), at: 0 }),
+    }
   }
 
   /// Prints `text` to the output. Returns true if a comment sits differently in the output, so that formatting it again

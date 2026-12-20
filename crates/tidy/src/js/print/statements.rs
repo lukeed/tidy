@@ -202,6 +202,13 @@ pub(crate) fn write_expression_statement<'a>(
   if is_single_jsx_statement_in_markdown(statement, expression, f) {
     return write!(f, expression);
   }
+  match crate::js::host::note(statement.span().start, f) {
+    Some(crate::js::host::Note::Output | crate::js::host::Note::Region) => {
+      return write!(f, expression);
+    }
+    Some(crate::js::host::Note::Text(source)) => return write!(f, text(source.as_bytes())),
+    _ => {}
+  }
   let semicolon_in_html = semicolon_for_only_statement_in_html(statement, expression, f);
   // Before a type cast comment, `FormatStatements` has already printed the `;`.
   if f.options().semicolons.is_as_needed()
@@ -706,6 +713,9 @@ pub(crate) fn write_labeled_statement<'a>(
   let Some(label) = statement.label() else {
     return;
   };
+  if let Some(word) = crate::js::host::keyword(statement.span().start, f) {
+    return write!(f, [text(word.as_bytes()), space(), body]);
+  }
   let has_leading_comments =
     !f.is_quiet() && !f.comments().of_node(body.as_ast_nodes()).leading.is_empty();
   let is_only_semicolon = matches!(body.kind(), StmtKind::Empty) && !has_leading_comments;

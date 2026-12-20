@@ -12,6 +12,7 @@ use self::element::AnyJsxTagWithChildren;
 pub(crate) use self::element::ignored_jsx_gets_no_parentheses;
 use crate::js::base::*;
 use crate::js::format::{ExprOptions, format_name, format_node, identifier, write_expression};
+use crate::js::print::program::FormatStatements;
 use crate::js::utils::suppressed::FormatSuppressedNode;
 use crate::js::utils::typecast::{comments_of_expression, has_comments_that_count, is_cast_target};
 use crate::js::{format_args, write};
@@ -116,8 +117,23 @@ impl<'a> Format<'a> for FormatJsxChild<'a> {
     {
       return;
     }
-    if e.jsx_container_span().is_none() {
+    let Some(braces) = e.jsx_container_span() else {
       return e.fmt(f);
+    };
+    match crate::js::host::note(braces.start, f) {
+      Some(crate::js::host::Note::Statements) => {
+        if let ExprKind::Fn(func) = e.kind()
+          && let Some(statements) = func.body_statements()
+        {
+          let node = AstNodes::JSXExpressionContainer(e);
+          return format_node(node, f, |f| write!(f, FormatStatements(statements)));
+        }
+      }
+      Some(crate::js::host::Note::Text(source)) => {
+        let node = AstNodes::JSXExpressionContainer(e);
+        return format_node(node, f, |f| write!(f, text(source.as_bytes())));
+      }
+      _ => {}
     }
     match e.kind() {
       ExprKind::Spread(argument) => {
@@ -239,6 +255,11 @@ fn should_inline_jsx_expression<'a>(
 
 /// `a="b"`, `a={b}`, `a`, `{...a}`
 pub(crate) fn write_jsx_attribute<'a>(attribute: Prop<'a>, f: &mut Formatter<'a>) {
+  if let Some(crate::js::host::Note::Shorthand) = crate::js::host::note(attribute.span().start, f)
+    && let Some(value) = attribute.value()
+  {
+    return write!(f, ["{", value, "}"]);
+  }
   #[cfg(feature = "astro")]
   if let Some(facts) = astro::facts(f)
     && astro::write_attribute(attribute, facts, f)

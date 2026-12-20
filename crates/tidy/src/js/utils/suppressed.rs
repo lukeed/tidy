@@ -2,6 +2,7 @@
 
 use crate::js::base::*;
 use crate::js::ir::element::TextWidth;
+use crate::js::write;
 use std::borrow::Cow;
 
 /// The source text of `span`, unchanged. The comments in it count as printed.
@@ -15,7 +16,10 @@ fn multiline_text_breaks_groups(f: &Formatter<'_>) -> bool {
 
 impl<'a> Format<'a> for FormatSuppressedNode {
   fn fmt(&self, f: &mut Formatter<'a>) {
-    write_source(self.0, !multiline_text_breaks_groups(f), f);
+    match crate::js::host::note(self.0.start, f) {
+      Some(crate::js::host::Note::Text(source)) => write!(f, text(source.as_bytes())),
+      _ => write_source(self.0, !multiline_text_breaks_groups(f), f),
+    }
     f.comments_mut().mark_printed_in(self.0);
   }
 }

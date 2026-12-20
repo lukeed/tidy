@@ -13,7 +13,19 @@ pub(crate) fn write_switch_statement<'a>(
   cases: List<'a, Case<'a>>,
   f: &mut Formatter<'a>,
 ) {
-  write!(f, ["switch", space(), "(", group(&soft_block_indent(&discriminant)), ")", space(), "{"]);
+  let keyword = crate::js::host::keyword(statement.span().start, f).unwrap_or("switch");
+  write!(
+    f,
+    [
+      text(keyword.as_bytes()),
+      space(),
+      "(",
+      group(&soft_block_indent(&discriminant)),
+      ")",
+      space(),
+      "{"
+    ]
+  );
   if cases.is_empty() {
     let node = AstNodes::SwitchStatement(statement);
     match f.comments().of_node(node).dangling.is_empty() {
@@ -41,6 +53,9 @@ pub(crate) fn write_switch_statement<'a>(
 /// `case a: ..`, `default: ..`
 pub(crate) fn write_switch_case<'a>(case: Case<'a>, f: &mut Formatter<'a>) {
   let consequent = case.body();
+  if let Some(crate::js::host::Note::Head(head)) = crate::js::host::note(case.span().start, f) {
+    return write_arm(head, consequent, f);
+  }
   let mut statements = consequent.iter().filter(|it| !matches!(it.kind(), StmtKind::Empty));
   let first_statement = statements.next();
   let only_block = first_statement
@@ -103,4 +118,33 @@ fn write_switch_case_with_comments_in_place<'a>(
     false => write_space_before_body(block.as_ast_nodes(), f),
   }
   write!(f, FormatStatements(case.body()));
+}
+
+/// A host's case that prints as `head` and its one statement: on the head's line if it fits, or else in braces.
+fn write_arm<'a>(head: &'a str, consequent: List<'a, Stmt<'a>>, f: &mut Formatter<'a>) {
+  write!(f, [text(head.as_bytes()), space()]);
+  let mut statements = consequent.iter().filter(|it| !matches!(it.kind(), StmtKind::Empty));
+  match (statements.next(), statements.next()) {
+    (None, _) => write!(f, "{}"),
+    (Some(statement), None) if matches!(statement.kind(), StmtKind::Block(_)) => {
+      write!(f, FormatStatements(consequent))
+    }
+    (Some(statement), None) if is_output(statement, f) => write!(
+      f,
+      group(&format_args!(
+        if_group_breaks(&"{"),
+        soft_block_indent(&FormatStatements(consequent)),
+        if_group_breaks(&"}")
+      ))
+    ),
+    _ => write!(f, ["{", block_indent(&FormatStatements(consequent)), "}"]),
+  }
+}
+
+/// True if `statement` is markup that a host's template outputs.
+fn is_output<'a>(statement: Stmt<'a>, f: &Formatter<'a>) -> bool {
+  matches!(
+    crate::js::host::note(statement.span().start, f),
+    Some(crate::js::host::Note::Output | crate::js::host::Note::Region)
+  )
 }

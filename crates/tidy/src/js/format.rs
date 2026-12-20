@@ -805,6 +805,9 @@ pub(crate) fn is_in_head_of_for(statement: Stmt<'_>) -> bool {
 /// Prettier's `printIgnored` for a statement. `span` is the statement's span without its `;`, which is printed
 /// according to the options.
 fn write_ignored_statement<'a>(statement: Stmt<'a>, span: Span, f: &mut Formatter<'a>) {
+  if let Some(crate::js::host::Note::Text(_)) = crate::js::host::note(span.start, f) {
+    return write!(f, FormatSuppressedNode(span));
+  }
   if ignored_node_terminator_follows_semi(f) {
     return write_ignored_statement_without_terminator(statement, span, f);
   }

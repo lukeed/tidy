@@ -130,6 +130,8 @@ struct Children<'a> {
   is_mdx_block: bool,
   is_oxfmt: bool,
   meta: ChildrenMeta,
+  /// The items that a host prints on lines of their own.
+  lines: SmallVec<[u32; 4]>,
 }
 
 impl<'a> Children<'a> {
@@ -217,12 +219,23 @@ impl<'a> Children<'a> {
     }
   }
 
-  fn push_node(&mut self, node: Expr<'a>, next: Option<Child<'a>>) {
-    if node.jsx_container_span().is_none() {
+  fn push_node(&mut self, node: Expr<'a>, next: Option<Child<'a>>, line: bool) {
+    if node.jsx_container_span().is_none() || line {
       self.meta.contains_tag = true;
+    }
+    if line {
+      self.lines.push(self.items.len() as u32);
+    }
+    if line
+      && let [.., Part::Separator(separator), last] = &mut self.parts[..]
+      && last.is_empty_content()
+      && matches!(separator, Separator::Line | Separator::SoftLine)
+    {
+      *separator = Separator::HardLine;
     }
     self.push(Item::Node(node));
     match next {
+      _ if line => self.push_line(Separator::HardLine),
       Some(Child::Text(text)) if is_meaningful_jsx_text(text) => {
         let first_word = split_first_word(split_leading_whitespace(text).1).0;
         self.push_separator_no_whitespace(first_word, Child::Node(node).is_self_closing_element());
@@ -239,6 +252,7 @@ impl<'a> Children<'a> {
       parts: SmallVec::new(),
       is_facebook_translation_tag: jsx.tag().is_some_and(|tag| tag.text() == b"fbt"),
       meta: ChildrenMeta::default(),
+      lines: SmallVec::new(),
     };
     children.parts.push(Part::Content { start: 0, end: 0 });
 
@@ -266,12 +280,13 @@ impl<'a> Children<'a> {
       let is_expression = |node: Expr<'a>| {
         node.jsx_container_span().is_none_or(|span| !super::astro::is_not_expression(span, facts))
       };
-      children.push_all(list.into_iter(), is_expression);
+      children.push_all(list.into_iter(), is_expression, f);
       children.remove_redundant_separators();
       return children;
     }
-    children.push_all(jsx.children_with_whitespace().map(child), |_| true);
+    children.push_all(jsx.children_with_whitespace().map(child), |_| true, f);
     children.remove_redundant_separators();
+    children.break_around_lines();
     children
   }
 
@@ -280,6 +295,7 @@ impl<'a> Children<'a> {
     &mut self,
     list: impl Iterator<Item = Child<'a>>,
     is_expression: impl Fn(Expr<'a>) -> bool,
+    f: &Formatter<'a>,
   ) {
     let mut expression_count = 0;
     let mut iter = list.peekable();
@@ -292,11 +308,29 @@ impl<'a> Children<'a> {
             && !matches!(node.kind(), ExprKind::Spread(_))
             && is_expression(node);
           expression_count += usize::from(is_expression_container);
-          self.push_node(node, next);
+          self.push_node(node, next, crate::js::host::is_line(node, f));
         }
       }
     }
     self.meta.contains_multiple_expressions = expression_count > 1;
+  }
+
+  /// Puts a line break on each side of an item that a host prints on lines of its own, whatever the separators were.
+  fn break_around_lines(&mut self) {
+    if self.lines.is_empty() {
+      return;
+    }
+    for index in 0..self.parts.len() {
+      let Part::Content { start, end } = self.parts[index] else { continue };
+      let first =
+        (start < end && self.lines.contains(&start)).then(|| index.checked_sub(1)).flatten();
+      let last = (start < end && self.lines.contains(&(end - 1))).then_some(index + 1);
+      for at in [first, last].into_iter().flatten() {
+        if let Some(Part::Separator(separator)) = self.parts.get_mut(at) {
+          *separator = Separator::HardLine;
+        }
+      }
+    }
   }
 
   /// Merges consecutive separators with nothing between them into one, and removes leading and trailing ones.
@@ -616,9 +650,8 @@ pub(super) struct FormatSingleChild<'a> {
   forced_break: bool,
 }
 
-#[cfg(feature = "astro")]
 impl<'a> FormatSingleChild<'a> {
-  /// The child alone, as the root of an Astro template prints it.
+  /// The child alone, as the root of an Astro template or a host's region prints it.
   pub(super) fn fmt_unindented(&self, f: &mut Formatter<'a>) {
     match self.item {
       Item::Word(word) => text_without_whitespace(word).fmt(f),

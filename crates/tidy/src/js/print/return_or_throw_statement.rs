@@ -22,7 +22,13 @@ pub(crate) fn write_throw_statement<'a>(
   argument: Expr<'a>,
   f: &mut Formatter<'a>,
 ) {
-  write_return_or_throw("throw", statement, Some(argument), f);
+  match crate::js::host::keyword(statement.span().start, f) {
+    Some(word) => {
+      write!(f, [text(word.as_bytes()), space(), FormatAdjacentArgument(argument)]);
+      write!(f, OptionalSemicolon);
+    }
+    None => write_return_or_throw("throw", statement, Some(argument), f),
+  }
 }
 
 #[inline(never)]

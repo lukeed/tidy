@@ -27,6 +27,11 @@ pub(crate) fn write_variable_declaration<'a>(
   declarations: List<'a, VarDecl<'a>>,
   f: &mut Formatter<'a>,
 ) {
+  if let Some(crate::js::host::Note::Text(source)) =
+    crate::js::host::note(statement.span().start, f)
+  {
+    return write!(f, text(source.as_bytes()));
+  }
   // The keyword is stored on each declarator.
   let Some(kind) = declarations.first().map(VarDecl::var_kind) else {
     return write!(f, FormatSuppressedNode(statement.span()));
@@ -51,8 +56,11 @@ pub(crate) fn write_variable_declaration<'a>(
     write!(f, ["declare", space()]);
   }
 
+  let keyword = crate::js::host::keyword(statement.span().start, f)
+    .map(|word| format_with(move |f| write!(f, [text(word.as_bytes()), space()])));
   let content = format_args!(
-    var_kind_text(kind),
+    keyword.is_none().then(|| var_kind_text(kind)),
+    keyword,
     FormatVariableDeclarators { declarations, is_parent_for_loop },
     semicolon.then_some(OptionalSemicolon)
   );

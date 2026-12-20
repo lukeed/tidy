@@ -223,7 +223,8 @@ fn has_bare_in(e: Expr<'_>) -> bool {
 /// True if `e` itself needs parentheses, not the `ChainExpression` around it.
 #[inline]
 pub(crate) fn needs_parentheses<'a>(e: Expr<'a>, f: &Formatter<'a>) -> bool {
-  may_need_parentheses(e) && needs_parentheses_in_position(e, f)
+  (may_need_parentheses(e) && needs_parentheses_in_position(e, f))
+    || matches!(crate::js::host::note(e.span().start, f), Some(crate::js::host::Note::Parentheses))
 }
 
 /// A cheap necessary condition that only looks at the kind of `e`, its direct parent, and the parent's kind. It's false
