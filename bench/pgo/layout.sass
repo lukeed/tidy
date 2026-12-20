@@ -1,0 +1,42 @@
+@use "sass:math"
+
+$sidebar: 16rem
+$header: 3.5rem
+$gutter: 1.5rem
+
+=stack($gap: 1rem)
+  display: flex
+  flex-direction: column
+  gap: $gap
+
+=hide-below($width)
+  @media (max-width: $width - 1px)
+    display: none
+
+.layout
+  display: grid
+  grid-template: "header header" $header "sidebar main" 1fr / $sidebar 1fr
+  min-height: 100dvh
+  &__header
+    grid-area: header
+    display: flex
+    align-items: center
+    padding-inline: $gutter
+    border-bottom: 1px solid var(--border)
+  &__sidebar
+    +stack(.25rem)
+    +hide-below(768px)
+    grid-area: sidebar
+    padding: $gutter math.div($gutter, 2)
+    overflow-y: auto
+    a
+      padding: .375rem .75rem
+      border-radius: .375rem
+      &:hover, &[aria-current]
+        background: var(--accent-soft)
+  &__main
+    grid-area: main
+    padding: $gutter
+    max-width: 72rem
+  @media (max-width: 767px)
+    grid-template: "header" $header "main" 1fr / 1fr

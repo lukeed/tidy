@@ -1,0 +1,50 @@
+@import (reference) "variables.less";
+
+@input-height: 2.5rem;
+@input-border: #d1d5db;
+@input-focus: #4f46e5;
+@states: success #16a34a, warning #d97706, error #dc2626;
+
+.border-radius(@r: 6px) { border-radius: @r; }
+.transition(@props: all; @time: .15s) { transition: @props @time ease-in-out; }
+.size(@w; @h: @w) { width: @w; height: @h; }
+
+.input-state(@name; @color) {
+  &.is-@{name} { border-color: @color; &:focus { box-shadow: 0 0 0 3px fade(@color, 20%) } }
+  &.is-@{name} + .help { color: @color }
+}
+
+.mixin(@a) when (lightness(@a) >= 50%) { color: black; }
+.mixin(@a) when (lightness(@a) < 50%) { color: white; }
+
+.loop-states(@i: 1) when (@i <= length(@states)) {
+  @state: extract(@states, @i);
+  .input-state(extract(@state, 1); extract(@state, 2));
+  .loop-states(@i + 1);
+}
+
+.form-control {
+  display: block; width: 100%; height: @input-height; padding: 0 (@input-height / 4);
+  border: 1px solid @input-border; background: #fff; .border-radius(); .transition(border-color, box-shadow);
+  &:focus { outline: 0; border-color: @input-focus; box-shadow: 0 0 0 3px fade(@input-focus, 25%) }
+  &[disabled], fieldset[disabled] & { background: #f3f4f6; cursor: not-allowed }
+  &::placeholder { color: lighten(@input-border, -20%) }
+  .loop-states();
+}
+
+textarea.form-control { height: auto; min-height: @input-height * 3; padding-block: (@input-height / 4) }
+
+.checkbox, .radio {
+  position: relative; display: flex; gap: .5rem; align-items: center;
+  input { .size(1rem); margin: 0; accent-color: @input-focus }
+  & + & { margin-top: .5rem }
+}
+
+.form-group {
+  margin-bottom: 1rem;
+  > label { display: block; margin-bottom: .25rem; font-weight: 500 }
+  .help { margin-top: .25rem; font-size: 85%; color: #6b7280 }
+  @media (min-width: 768px) { &.horizontal { display: grid; grid-template-columns: 12rem 1fr; align-items: start; > label { padding-top: .5rem } } }
+}
+
+.badge { .mixin(@input-focus); background: @input-focus; padding: 0 .5em; .border-radius(999px) }

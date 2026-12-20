@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en">
+<title>Ledgerly changelog</title>
+<subtitle type="html">What's new in &lt;b&gt;Ledgerly&lt;/b&gt;</subtitle>
+<link href="https://ledgerly.example.com/changelog.xml" rel="self" type="application/atom+xml"/><link href="https://ledgerly.example.com/changelog" rel="alternate" type="text/html"/>
+<id>urn:uuid:2c0b8f4e-7d0a-4f8e-9a51-0c4b1e8d6f21</id>
+<updated>2026-12-01T09:00:00Z</updated>
+<author><name>Ledgerly team</name><uri>https://ledgerly.example.com</uri></author>
+<entry><title>Approval workflows</title><link href="https://ledgerly.example.com/changelog/approvals"/><id>urn:uuid:5d1e3b9a-1f2c-4e7b-8c3d-9a0b1c2d3e4f</id><updated>2026-12-01T09:00:00Z</updated>
+  <category term="feature"/><media:thumbnail url="https://ledgerly.example.com/img/approvals.png" width="1200" height="630"/>
+  <summary>Route invoices over a set amount to a manager before they go out.</summary>
+  <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Invoices over a threshold you choose now wait for approval. Approvers get an email and a task in their inbox.</p><ul><li>Set thresholds per currency</li><li>Add more than one approver</li><li>See the full history on each invoice</li></ul></div></content>
+</entry>
+<entry>
+<title>Faster bank sync</title><link href="https://ledgerly.example.com/changelog/sync"/>
+<id>urn:uuid:8a7b6c5d-4e3f-2a1b-0c9d-8e7f6a5b4c3d</id><updated>2026-11-14T16:30:00Z</updated><category term="improvement"/>
+<summary>Transactions now arrive in minutes, not hours.</summary>
+<!-- The old poller ran every 6 hours. -->
+<content type="html"><![CDATA[<p>We moved to webhooks for <em>most</em> banks. If yours still polls, it now runs every 30 minutes.</p>]]></content>
+</entry>
+</feed>

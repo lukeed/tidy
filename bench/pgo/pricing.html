@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing — Ledgerly</title>
+<meta name="description" content="Simple plans for teams of every size. Start free, upgrade when you need more seats, storage, or audit logs.">
+<link rel="preconnect" href="https://fonts.example.com" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{--accent:#4f46e5;--muted:#6b7280}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1.5rem}
+.plan{border:1px solid #e5e7eb;border-radius:1rem;padding:2rem}
+.plan.featured{border-color:var(--accent);box-shadow:0 0 0 3px rgb(79 70 229 / .15)}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Ledgerly","offers":[{"@type":"Offer","price":"0","priceCurrency":"USD"},{"@type":"Offer","price":"12","priceCurrency":"USD"}]}</script>
+</head>
+<body class="pricing">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <nav aria-label="Main"><a href="/" class="logo"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="2"/></svg>Ledgerly</a>
+    <ul><li><a href="/features">Features</a></li><li><a href="/pricing" aria-current="page">Pricing</a></li><li><a href="/docs">Docs</a></li><li><a href="/blog">Blog</a></li></ul>
+    <a class="button" href="/signup">Start free</a></nav>
+</header>
+<main id="main">
+  <h1>Pricing that grows with your team</h1>
+  <p class="lead">Every plan includes unlimited invoices, <strong>bank sync</strong>, and exports to CSV, PDF, or your accountant's favorite format. <a href="#faq">Questions?</a></p>
+  <form class="billing" aria-label="Billing period"><fieldset><legend class="sr-only">Billing period</legend>
+    <label><input type="radio" name="period" value="monthly" checked> Monthly</label>
+    <label><input type="radio" name="period" value="yearly"> Yearly <span class="badge">save 20%</span></label></fieldset></form>
+  <div class="plans">
+    <article class="plan"><h2>Starter</h2><p class="price"><span data-monthly="$0" data-yearly="$0">$0</span> / month</p>
+      <ul><li>1 user</li><li>50 invoices / month</li><li>Email support</li></ul><a class="button secondary" href="/signup?plan=starter">Choose Starter</a></article>
+    <article class="plan featured"><h2>Team <span class="badge">Popular</span></h2><p class="price"><span data-monthly="$12" data-yearly="$9.60">$12</span> / user / month</p>
+      <ul><li>Up to 50 users</li><li>Unlimited invoices</li><li>Approval workflows</li><li>Priority support</li></ul><a class="button" href="/signup?plan=team">Choose Team</a></article>
+    <article class="plan"><h2>Enterprise</h2><p class="price">Custom</p>
+      <ul><li>SSO &amp; SCIM</li><li>Audit logs with 7-year retention</li><li>Dedicated success manager</li></ul><a class="button secondary" href="/contact">Talk to sales</a></article>
+  </div>
+  <table class="compare">
+    <caption>Compare plans</caption>
+    <thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Team</th><th scope="col">Enterprise</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Users</th><td>1</td><td>50</td><td>Unlimited</td></tr>
+      <tr><th scope="row">Storage</th><td>1 GB</td><td>100 GB</td><td>Unlimited</td></tr>
+      <tr><th scope="row">Multi-currency</th><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">API access</th><td>Read only</td><td>Read &amp; write</td><td>Read &amp; write, higher limits</td></tr>
+    </tbody>
+  </table>
+  <section id="faq"><h2>Frequently asked questions</h2>
+    <details open><summary>Can I change plans later?</summary><p>Yes. Upgrades apply right away and we prorate the difference. Downgrades take effect at the end of the billing period.</p></details>
+    <details><summary>Do you offer discounts for nonprofits?</summary><p>We do — <a href="/contact?topic=nonprofit">get in touch</a> with proof of status and we'll apply 50% off any paid plan.</p></details>
+    <details><summary>What happens to my data if I cancel?</summary><p>You can export everything for 90 days. After that we delete it permanently, including backups.</p></details>
+  </section>
+</main>
+<footer class="site"><p>&copy; 2026 Ledgerly, Inc. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p></footer>
+<script type="module">
+const prices=document.querySelectorAll('[data-monthly]')
+document.querySelector('.billing').addEventListener('change',event=>{const period=event.target.value;for(const price of prices){price.textContent=price.dataset[period]}})
+</script>
+</body>
+</html>

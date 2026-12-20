@@ -1,7 +1,8 @@
 amends "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Config.pkl"
 
-// The cases that the tests read, which must stay exactly as they were written.
+// The cases that the tests and PGO training read, which must stay exactly as they were written.
 exclude = List(
+  "bench/pgo",
   "crates/tidy/tests/fixtures",
   "crates/tidy/tests/*.json",
   "crates/tidy/src/tailwind/css",
