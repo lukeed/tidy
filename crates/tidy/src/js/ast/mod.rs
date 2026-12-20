@@ -71,6 +71,8 @@ pub(crate) struct File<'a> {
   /// What an Astro template's TSX doesn't say, for the template's printer.
   #[cfg(feature = "astro")]
   pub(crate) astro: Option<&'a crate::astro::Facts<'a>>,
+  /// What a host's TSX doesn't say. See [`crate::js::host`].
+  pub(crate) host: Option<&'a crate::js::host::Notes>,
 }
 
 impl<'a> File<'a> {
@@ -126,6 +128,8 @@ impl<'a> File<'a> {
       errors: false,
       #[cfg(feature = "astro")]
       astro: None,
+
+      host: None,
     };
     file.mark_chains(starts);
     file.tags = vec![std::cell::Cell::new(None); file.kinds.len()];

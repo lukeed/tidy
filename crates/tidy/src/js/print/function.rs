@@ -38,18 +38,27 @@ pub(crate) fn write_function<'a>(
   // A Svelte snippet's head: the plugin strips `function ` and the body afterwards, so skip both.
   let is_only_head = f.options().in_html.root == HtmlRoot::SvelteExpression
     && matches!(func.owner(), Node::Stmt(statement) if matches!(statement.parent(), Node::File(_)));
+  let host = match crate::js::host::note(node.span().start, f) {
+    Some(crate::js::host::Note::Head(head)) => Some(head),
+    _ => None,
+  };
   let head = format_with(|f| {
-    write!(
-      f,
-      [
-        is_declared.then_some("declare "),
-        func.is_async().then_some("async "),
-        (!is_only_head).then_some("function"),
-        func.is_generator().then_some("*"),
-        (!is_only_head).then_some(space()),
-        func.name().map(|name| identifier(name)),
-      ]
-    );
+    if let Some(head) = host {
+      return write!(f, text(head.as_bytes()));
+    }
+    {
+      write!(
+        f,
+        [
+          is_declared.then_some("declare "),
+          func.is_async().then_some("async "),
+          (!is_only_head).then_some("function"),
+          func.is_generator().then_some("*"),
+          (!is_only_head).then_some(space()),
+          func.name().map(|name| identifier(name)),
+        ]
+      );
+    }
     let type_parameters = type_parameters(func.type_params(), Node::Func(func));
     match groups_type_parameters_with_their_comments(f) {
       true => write!(f, group(&type_parameters)),

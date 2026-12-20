@@ -15,6 +15,7 @@ use super::is_long_curried_call;
 use super::typecast::is_cast_target;
 use crate::js::base::*;
 use crate::js::parentheses::expression::expression_needs_parentheses;
+use crate::js::print::call_like_expression::arguments::is_broken_after_opener;
 use crate::js::{best_fitting, write};
 use smallvec::SmallVec;
 
@@ -260,6 +261,30 @@ impl<'a, 'b> MemberChain<'a, 'b> {
       && matches!(self.members.last(), Some(ChainMember::CallExpression { .. }))
   }
 
+  /// With `preserveBreaks`, true if the source breaks the chain before its tail and the arguments of its last call after
+  /// the `(`. Those arguments stay broken, which lets the chain fit on one line, so the chain stays broken as well:
+  /// otherwise formatting the output of a broken chain would join it.
+  fn keeps_written_break(&self, f: &Formatter<'a>) -> bool {
+    if !f.options().preserve_breaks {
+      return false;
+    }
+    let Some(ChainMember::CallExpression { expression, .. }) = self.members.last() else {
+      return false;
+    };
+    let Some(call) = expression.as_call_like() else { return false };
+    if !is_broken_after_opener(call.args(), f) {
+      return false;
+    }
+    let Some(ChainMember::StaticMember(member)) = self.group(1).first() else { return false };
+    let (Some(object), Some(name)) = (member.object(), member.member_name_start()) else {
+      return false;
+    };
+    crate::js::strings::contains_char(
+      f.source_text().text_for(&Span::after(object.span(), name)),
+      b'\n',
+    )
+  }
+
   /// Prettier's `nodeHasComment`.
   fn has_comment(&self, f: &Formatter<'a>) -> bool {
     if f.is_quiet() {
@@ -325,7 +350,11 @@ impl<'a> Format<'a> for MemberChain<'a, '_> {
     });
 
     let format_content = format_with(|f| {
-      if has_comment || has_empty_line_after_call || self.groups_should_break(&formatted, f) {
+      if has_comment
+        || has_empty_line_after_call
+        || self.groups_should_break(&formatted, f)
+        || self.keeps_written_break(f)
+      {
         write!(f, group(&format_expanded));
       } else {
         let has_empty_line_before_tail = needs_empty_line.first() == Some(&true);

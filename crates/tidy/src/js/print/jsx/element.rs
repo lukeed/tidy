@@ -189,12 +189,26 @@ impl<'a> Format<'a> for AnyJsxTagWithChildren<'a> {
       return;
     }
     let node = self.expr.as_ast_nodes();
+    if let Some(crate::js::host::Note::Region) = crate::js::host::note(self.span().start, f) {
+      return format_node(node, f, |f| write_region(self.jsx, f));
+    }
     if !f.is_quiet() && f.comments().is_ignored(node) {
       return self.fmt_in_parentheses(&format_with(|f| self.fmt_ignored(f)), f);
     }
     let format_with_comments =
       format_with(|f| format_node(node, f, |f| self.fmt_tags_and_children(f)));
     self.fmt_in_parentheses(&format_with_comments, f);
+  }
+}
+
+/// A host's fragment that stands for a block of a template: its children on their own lines, without its tags.
+fn write_region<'a>(jsx: Jsx<'a>, f: &mut Formatter<'a>) {
+  match format_children(jsx, true, false, f) {
+    FormatChildrenResult::SingleChild(child) => child.fmt_unindented(f),
+    FormatChildrenResult::ForceMultiline(children)
+    | FormatChildrenResult::BestFitting { expanded_children: children, .. } => {
+      children.fmt_content(f)
+    }
   }
 }
 
