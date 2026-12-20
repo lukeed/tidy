@@ -177,7 +177,7 @@ impl<'a> Format<'a> for FormatArguments<'a> {
 }
 
 /// With `preserveBreaks`, arguments that the source breaks after the `(` stay broken.
-fn is_broken_after_opener<'a>(args: List<'a, Expr<'a>>, f: &Formatter<'a>) -> bool {
+pub(crate) fn is_broken_after_opener<'a>(args: List<'a, Expr<'a>>, f: &Formatter<'a>) -> bool {
   f.options().preserve_breaks
     && args.first().is_some_and(|first| {
       let start = first.parens().last().map_or(first.span().start, |paren| paren.start);

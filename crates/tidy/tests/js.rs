@@ -260,6 +260,20 @@ fn formats_to_output_that_stays() {
 }
 
 #[test]
+fn preserved_breaks_settle_in_a_member_chain() {
+  let keep = Options { dialect: Dialect::Ts, preserve_breaks: true, ..Options::default() };
+  let text = "const shown = store.lines().filter((line) =>\n  (!only || line.name === only) &&\n  is(line, filter) &&\n  (!needle || line.text.includes(needle)));\n";
+  let once = format(text, "a.ts", &keep);
+  assert_eq!(
+    once,
+    "const shown = store\n  .lines()\n  .filter(\n    (line) =>\n      (!only || line.name === only) &&\n      is(line, filter) &&\n      (!needle || line.text.includes(needle)),\n  );\n"
+  );
+  assert_eq!(format(&once, "a.ts", &keep), once);
+  let joined = "const shown = store.lines().filter(\n  (line) => is(line, filter),\n);\n";
+  assert_eq!(format(joined, "a.ts", &keep), joined);
+}
+
+#[test]
 fn preserves_breaks_when_asked() {
   let ts = Options { dialect: Dialect::Ts, ..Options::default() };
   let keep = Options { preserve_breaks: true, ..ts.clone() };
