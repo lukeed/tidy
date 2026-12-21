@@ -20,6 +20,9 @@ pub enum Note {
   Statements,
   /// A statement, or braces among children, that print as this text.
   Text(String),
+  /// Braces among children that print as this text at the end of the line of the child before them, as a trailing
+  /// line comment does. First among children, they print on a line of their own.
+  Trailing(String),
   /// An attribute `name={name}` that prints as `{name}`.
   Shorthand,
   /// An expression that keeps its parentheses.
@@ -65,9 +68,15 @@ pub(crate) fn is_line(e: Expr<'_>, f: &Formatter<'_>) -> bool {
   let Some(braces) = e.jsx_container_span() else { return false };
   match note(braces.start, f) {
     Some(Note::Statements) => true,
-    Some(Note::Text(text)) => text.starts_with("//") || text.contains('\n'),
+    Some(Note::Text(text) | Note::Trailing(text)) => text.starts_with("//") || text.contains('\n'),
     _ => false,
   }
+}
+
+/// True if the child `e` of an element prints at the end of the line of the child before it.
+pub(crate) fn is_trailing(e: Expr<'_>, f: &Formatter<'_>) -> bool {
+  e.jsx_container_span()
+    .is_some_and(|braces| matches!(note(braces.start, f), Some(Note::Trailing(_))))
 }
 
 /// Formats `tsx` with `notes`, as `options` say.

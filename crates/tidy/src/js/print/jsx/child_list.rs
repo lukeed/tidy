@@ -132,6 +132,8 @@ struct Children<'a> {
   meta: ChildrenMeta,
   /// The items that a host prints on lines of their own.
   lines: SmallVec<[u32; 4]>,
+  /// The items that a host prints at the end of the line of the item before them.
+  trailing: SmallVec<[u32; 4]>,
 }
 
 impl<'a> Children<'a> {
@@ -253,6 +255,7 @@ impl<'a> Children<'a> {
       is_facebook_translation_tag: jsx.tag().is_some_and(|tag| tag.text() == b"fbt"),
       meta: ChildrenMeta::default(),
       lines: SmallVec::new(),
+      trailing: SmallVec::new(),
     };
     children.parts.push(Part::Content { start: 0, end: 0 });
 
@@ -308,23 +311,43 @@ impl<'a> Children<'a> {
             && !matches!(node.kind(), ExprKind::Spread(_))
             && is_expression(node);
           expression_count += usize::from(is_expression_container);
-          self.push_node(node, next, crate::js::host::is_line(node, f));
+          match crate::js::host::is_trailing(node, f) && is_after_content_on_its_line(node, f) {
+            true => self.push_trailing(node, next),
+            false => self.push_node(node, next, crate::js::host::is_line(node, f)),
+          }
         }
       }
     }
     self.meta.contains_multiple_expressions = expression_count > 1;
   }
 
+  /// Joins `node` to the content before it, after a space that replaces the separator between them, and breaks the
+  /// line after it. With no content before it on its line, `node` prints on a line of its own.
+  fn push_trailing(&mut self, node: Expr<'a>, next: Option<Child<'a>>) {
+    let content = (self.parts.iter())
+      .rposition(|part| matches!(part, Part::Content { start, end } if start < end));
+    let Some(content) = content else {
+      return self.push_node(node, next, true);
+    };
+    self.parts.truncate(content + 1);
+    self.meta.contains_tag = true;
+    self.trailing.push(self.items.len() as u32);
+    self.push(Item::Node(node));
+    self.push_line(Separator::HardLine);
+  }
+
   /// Puts a line break on each side of an item that a host prints on lines of its own, whatever the separators were.
   fn break_around_lines(&mut self) {
-    if self.lines.is_empty() {
+    if self.lines.is_empty() && self.trailing.is_empty() {
       return;
     }
     for index in 0..self.parts.len() {
       let Part::Content { start, end } = self.parts[index] else { continue };
       let first =
         (start < end && self.lines.contains(&start)).then(|| index.checked_sub(1)).flatten();
-      let last = (start < end && self.lines.contains(&(end - 1))).then_some(index + 1);
+      let last = (start < end
+        && (self.lines.contains(&(end - 1)) || self.trailing.contains(&(end - 1))))
+      .then_some(index + 1);
       for at in [first, last].into_iter().flatten() {
         if let Some(Part::Separator(separator)) = self.parts.get_mut(at) {
           *separator = Separator::HardLine;
@@ -402,6 +425,14 @@ impl<'a> Children<'a> {
   }
 }
 
+/// True if only spaces are between `node` and something before it on its line.
+fn is_after_content_on_its_line(node: Expr<'_>, f: &Formatter<'_>) -> bool {
+  let start = node.jsx_container_span().map_or(node.span().start, |braces| braces.start) as usize;
+  let before = &f.source_text().as_bytes()[..start];
+  (before.iter().rev().find(|byte| !matches!(byte, b' ' | b'\t')))
+    .is_some_and(|byte| *byte != b'\n')
+}
+
 /// `{/* prettier-ignore */}`. `empty_expression` is the content of the braces.
 fn has_ignore_comment<'a>(empty_expression: Expr<'a>, f: &Formatter<'a>) -> bool {
   let comments = f.comments();
@@ -447,8 +478,12 @@ pub(super) fn format_children<'a>(
   for (index, &part) in parts.iter().enumerate() {
     let separator = match part {
       Part::Separator(separator) => separator,
-      Part::Content { .. } => {
-        for item in children.items_of(part) {
+      Part::Content { start, .. } => {
+        for (at, item) in (start..).zip(children.items_of(part)) {
+          if children.trailing.contains(&at) {
+            flat.write(&space(), f);
+            multiline.write_content(&space(), f);
+          }
           let node = match *item {
             Item::Word(word) => {
               is_after_ignore_comment = false;
