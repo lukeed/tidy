@@ -86,3 +86,25 @@ fn prints_host_text_for_an_ignored_statement() {
   let out = print(tsx, &[("void", Note::Text("x  =  1".into()))]);
   assert_eq!(out, "// prettier-ignore\nx  =  1\nlet a = 1;\n");
 }
+
+#[test]
+fn keeps_trailing_text_after_the_child_before_it() {
+  let tsx = "<p><b /> {}\n a {} b {}<i /></p>;";
+  let out = print(
+    tsx,
+    &[
+      ("<p>", Note::Output),
+      ("{}\n", Note::Trailing("// note".into())),
+      ("{} b", Note::Trailing("// two".into())),
+      ("{}<i", Note::Trailing("// three".into())),
+    ],
+  );
+  assert_eq!(out, "<p>\n  <b /> // note\n  a // two\n  b // three\n  <i />\n</p>\n");
+}
+
+#[test]
+fn prints_trailing_text_first_on_its_own_line() {
+  let tsx = "<p>{}<b /></p>;";
+  let out = print(tsx, &[("<p>", Note::Output), ("{}", Note::Trailing("// note".into()))]);
+  assert_eq!(out, "<p>\n  // note\n  <b />\n</p>\n");
+}

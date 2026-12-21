@@ -129,7 +129,7 @@ impl<'a> Format<'a> for FormatJsxChild<'a> {
           return format_node(node, f, |f| write!(f, FormatStatements(statements)));
         }
       }
-      Some(crate::js::host::Note::Text(source)) => {
+      Some(crate::js::host::Note::Text(source) | crate::js::host::Note::Trailing(source)) => {
         let node = AstNodes::JSXExpressionContainer(e);
         return format_node(node, f, |f| write!(f, text(source.as_bytes())));
       }
