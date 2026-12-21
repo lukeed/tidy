@@ -108,3 +108,35 @@ fn prints_trailing_text_first_on_its_own_line() {
   let out = print(tsx, &[("<p>", Note::Output), ("{}", Note::Trailing("// note".into()))]);
   assert_eq!(out, "<p>\n  // note\n  <b />\n</p>\n");
 }
+
+#[test]
+fn prints_an_inline_case_statement_on_its_head_line() {
+  let tsx = "switch (a) {case 0: close(); case 1: (b || c).run(); case 2: report(aaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccc); case 3: (d || e).run(aaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccc)}";
+  let notes = [
+    ("case 0", Note::Head("1 =>".into())),
+    ("close", Note::Inline),
+    ("case 1", Note::Head("2 =>".into())),
+    ("(b", Note::Inline),
+    ("case 2", Note::Head("_ =>".into())),
+    ("report", Note::Inline),
+    ("case 3", Note::Head("3 =>".into())),
+    ("(d", Note::Inline),
+  ];
+  for (semi, expected) in [
+    (
+      true,
+      "switch (a) {\n  1 => close()\n  2 => (b || c).run()\n  _ => {\n    report(aaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccc);\n  }\n  3 => {\n    (d || e).run(\n      aaaaaaaaaaaaaaaaaaaaa,\n      bbbbbbbbbbbbbbbbbbbbb,\n      ccccccccccccccccccccc,\n    );\n  }\n}\n",
+    ),
+    (
+      false,
+      "switch (a) {\n  1 => close()\n  2 => (b || c).run()\n  _ => {\n    report(aaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccc)\n  }\n  3 => {\n    ;(d || e).run(\n      aaaaaaaaaaaaaaaaaaaaa,\n      bbbbbbbbbbbbbbbbbbbbb,\n      ccccccccccccccccccccc,\n    )\n  }\n}\n",
+    ),
+  ] {
+    let mut all = Notes::default();
+    for (at, note) in &notes {
+      all.add(tsx.find(at).expect("offset") as u32, note.clone());
+    }
+    let options = tidy::js::Options { dialect: tidy::js::Dialect::Ts, semi, ..Default::default() };
+    assert_eq!(format(tsx, &all, &options).expect("format"), expected);
+  }
+}
