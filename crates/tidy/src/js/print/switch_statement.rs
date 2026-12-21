@@ -129,7 +129,7 @@ fn write_arm<'a>(head: &'a str, consequent: List<'a, Stmt<'a>>, f: &mut Formatte
     (Some(statement), None) if matches!(statement.kind(), StmtKind::Block(_)) => {
       write!(f, FormatStatements(consequent))
     }
-    (Some(statement), None) if is_output(statement, f) => write!(
+    (Some(statement), None) if is_inline(statement, f) => write!(
       f,
       group(&format_args!(
         if_group_breaks(&"{"),
@@ -141,10 +141,12 @@ fn write_arm<'a>(head: &'a str, consequent: List<'a, Stmt<'a>>, f: &mut Formatte
   }
 }
 
-/// True if `statement` is markup that a host's template outputs.
-fn is_output<'a>(statement: Stmt<'a>, f: &Formatter<'a>) -> bool {
-  matches!(
-    crate::js::host::note(statement.span().start, f),
-    Some(crate::js::host::Note::Output | crate::js::host::Note::Region)
-  )
+/// True if `statement` prints on the line of its case's head when it fits: markup that a host's template outputs, or an
+/// expression statement with an `Inline` note.
+fn is_inline<'a>(statement: Stmt<'a>, f: &Formatter<'a>) -> bool {
+  match crate::js::host::note(statement.span().start, f) {
+    Some(crate::js::host::Note::Output | crate::js::host::Note::Region) => true,
+    Some(crate::js::host::Note::Inline) => matches!(statement.kind(), StmtKind::Expr(_)),
+    _ => false,
+  }
 }

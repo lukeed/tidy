@@ -27,6 +27,9 @@ pub enum Note {
   Shorthand,
   /// An expression that keeps its parentheses.
   Parentheses,
+  /// An expression statement, the one statement of a case with a `Head`, that prints on the head's line without its `;`
+  /// if it fits, or else in braces.
+  Inline,
 }
 
 /// The notes of a text, by the offset where each starts.

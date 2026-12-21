@@ -207,6 +207,14 @@ pub(crate) fn write_expression_statement<'a>(
       return write!(f, expression);
     }
     Some(crate::js::host::Note::Text(source)) => return write!(f, text(source.as_bytes())),
+    Some(crate::js::host::Note::Inline) => {
+      let guard = f.options().semicolons.is_as_needed()
+        && expression_statement_needs_semicolon(statement, expression, f);
+      return write!(
+        f,
+        [guard.then_some(if_group_breaks(&";")), expression, if_group_breaks(&OptionalSemicolon)]
+      );
+    }
     _ => {}
   }
   let semicolon_in_html = semicolon_for_only_statement_in_html(statement, expression, f);
