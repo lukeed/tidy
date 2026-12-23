@@ -31,10 +31,10 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::{
   ArrowFunctionBody, AssignmentTargetMaybeDefault, BindingIdentifier, Decorator, Directive,
   FormalParameters, ImportAttributeKey, ImportDeclarationSpecifier, JSXAttributeValue,
-  MethodDefinitionKind, ModuleExportName, PropertyKind, Statement, StringLiteral, TSAccessibility,
-  TSEnumMemberName, TSMethodSignatureKind, TSModuleReference, TSNamespaceDeclarationBody,
-  TSNamespaceDeclarationKind, TSThisParameter, TSTypeAnnotation, TSTypeName,
-  TSTypeParameterDeclaration,
+  MethodDefinitionKind, ModuleExportName, ObjectMethodKind, Statement, StringLiteral,
+  TSAccessibility, TSEnumMemberName, TSMethodSignatureKind, TSModuleReference,
+  TSNamespaceDeclarationBody, TSNamespaceDeclarationKind, TSThisParameter, TSTypeAnnotation,
+  TSTypeName, TSTypeParameterDeclaration,
 };
 use oxc_span::GetSpan;
 use smallvec::SmallVec;
@@ -132,9 +132,11 @@ impl<'a> Func<'a> {
             MemberKind::Setter => FnKind::Setter,
             _ => FnKind::Method,
           },
-          Some(K::ObjectProperty(property)) if property.method => FnKind::Method,
-          Some(K::ObjectProperty(property)) if property.kind == PropertyKind::Get => FnKind::Getter,
-          Some(K::ObjectProperty(property)) if property.kind == PropertyKind::Set => FnKind::Setter,
+          Some(K::ObjectMethodProperty(property)) => match property.kind {
+            ObjectMethodKind::Method => FnKind::Method,
+            ObjectMethodKind::Get => FnKind::Getter,
+            ObjectMethodKind::Set => FnKind::Setter,
+          },
           _ if it.is_declaration() => FnKind::Decl,
           _ => FnKind::Expr,
         }
@@ -838,12 +840,11 @@ fn is_word(text: &[u8], at: u32, word: &str) -> bool {
 impl<'a> Prop<'a> {
   pub(crate) fn kind(self) -> PropKind {
     match self.raw() {
-      K::ObjectProperty(it) if it.method => PropKind::Method,
       K::ObjectProperty(it) if it.shorthand => PropKind::Shorthand,
-      K::ObjectProperty(it) => match it.kind {
-        PropertyKind::Init => PropKind::Init,
-        PropertyKind::Get => PropKind::Getter,
-        PropertyKind::Set => PropKind::Setter,
+      K::ObjectMethodProperty(it) => match it.kind {
+        ObjectMethodKind::Method => PropKind::Method,
+        ObjectMethodKind::Get => PropKind::Getter,
+        ObjectMethodKind::Set => PropKind::Setter,
       },
       K::AssignmentTargetPropertyIdentifier(_) => PropKind::Shorthand,
       K::SpreadElement(_) | K::JSXSpreadAttribute(_) | K::AssignmentTargetRest(_) => {
@@ -858,6 +859,7 @@ impl<'a> Prop<'a> {
     let file = self.file;
     match self.raw() {
       K::ObjectProperty(it) => Some(Key::of(file, &it.key)),
+      K::ObjectMethodProperty(it) => Some(Key::of(file, &it.key)),
       K::AssignmentTargetPropertyProperty(it) => Some(Key::of(file, &it.name)),
       K::JSXAttribute(it) => Some(Key::jsx(file, &it.name)),
       K::AssignmentTargetPropertyIdentifier(it) => {
@@ -894,6 +896,7 @@ impl<'a> Prop<'a> {
     let file = self.file;
     let id = match self.raw() {
       K::ObjectProperty(it) => expression_id(&it.value),
+      K::ObjectMethodProperty(it) => it.value.node_id().index() as u32,
       K::SpreadElement(it) => expression_id(&it.argument),
       K::JSXSpreadAttribute(it) => expression_id(&it.argument),
       K::AssignmentTargetRest(it) => target_id(&it.target),

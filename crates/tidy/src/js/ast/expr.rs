@@ -272,13 +272,9 @@ impl<'a> Expr<'a> {
         });
         ExprKind::Array(self.list(first, it.elements.len()))
       }
-      K::ArrayAssignmentTarget(it) => ExprKind::Array(match self.file.holey(self.id) {
-        Some(ids) => List::ids(self.file, ids),
-        None => {
-          let first = self.file.children(self.id).first().copied();
-          self.list(first, it.elements.len() + usize::from(it.rest.is_some()))
-        }
-      }),
+      K::ArrayAssignmentTarget(_) => {
+        ExprKind::Array(List::ids(self.file, self.file.children(self.id)))
+      }
       K::ObjectExpression(it) => {
         let first = it.properties.first().map(|property| property.node_id().index() as u32);
         ExprKind::Object(self.list(first, it.properties.len()))

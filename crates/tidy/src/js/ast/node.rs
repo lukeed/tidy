@@ -295,6 +295,9 @@ impl<'a> Node<'a> {
       {
         return None;
       }
+      K::Elision(_) if matches!(parent(), Some(K::ArrayPattern(_))) => {
+        Node::PatElem(PatElem::new(file, id))
+      }
       K::IdentifierReference(_)
       | K::ThisExpression(_)
       | K::ArrayExpression(_)
@@ -359,6 +362,7 @@ impl<'a> Node<'a> {
         _ => Node::Expr(Expr::new(file, id)),
       },
       K::ObjectProperty(_)
+      | K::ObjectMethodProperty(_)
       | K::ImportAttribute(_)
       | K::AssignmentTargetPropertyIdentifier(_)
       | K::AssignmentTargetPropertyProperty(_) => Node::Prop(Prop::new(file, id)),
@@ -638,6 +642,7 @@ fn is_field(file: &File, parent: u32, child: u32) -> bool {
   };
   match file.kind(parent) {
     Some(K::ObjectProperty(it)) => key(&it.key),
+    Some(K::ObjectMethodProperty(it)) => key(&it.key),
     Some(K::MethodDefinition(it)) => key(&it.key),
     Some(K::PropertyDefinition(it)) => key(&it.key),
     Some(K::AccessorProperty(it)) => key(&it.key),

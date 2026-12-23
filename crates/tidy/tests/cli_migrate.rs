@@ -192,6 +192,11 @@ tidy: prettier.config.mjs: `tabWidth`: line 5: tidy can't read a computed number
     "tidy: .prettierrc.cjs: line 1: tidy can't read a spread without running the file; set it by hand\n"
   ));
   assert!(config.contains("\"semi\": false"), "{config}");
+
+  let script = "export default { get tabWidth() { throw 1 }, semi: false };\n";
+  let (said, config) = migrate("getter", &[(".prettierrc.js", script)], &[], "tidy.jsonc");
+  assert!(said.contains("`tabWidth`: line 1: tidy can't read a method or accessor"), "{said}");
+  assert!(config.contains("\"semi\": false"), "{config}");
 }
 
 #[test]

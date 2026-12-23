@@ -1,6 +1,6 @@
 //! Lists of nodes: bun's `src/lint/ast/list.rs` (MIT). A list is a run of siblings in the file's table of children,
-//! since the elements of one of oxc's list fields are consecutive children of the node that has the field, or ids
-//! kept in the file's arena, as for an array pattern with holes, which have no node.
+//! since the elements of one of oxc's list fields are consecutive children of the node that has the field.
+//! An array pattern or target has an `Elision` child for each hole.
 
 use super::{File, Spanned};
 use oxc_ast::ast::{Argument, ChainElement, Expression, TSType};
@@ -16,7 +16,7 @@ pub(crate) trait Handle<'a>: Copy {
 #[derive(Copy, Clone)]
 pub(crate) struct List<'a, T> {
   file: &'a File<'a>,
-  /// A run of the table of children, or ids from [`List::ids`].
+  /// A run of the table of children that lives as long as the tree.
   ids: &'a [u32],
   /// Elements that bun's tree doesn't have, which every operation skips: JSX text of only white space and line breaks.
   skip: Option<fn(&File, u32) -> bool>,
@@ -32,7 +32,7 @@ impl<'a, T: Handle<'a>> List<'a, T> {
     }
   }
 
-  /// The list of the nodes with `ids`. [`NONE`](super::NONE) is a node that oxc's tree doesn't have, such as a hole.
+  /// The list of the nodes with `ids` in visitor order.
   pub(crate) fn ids(file: &'a File<'a>, ids: &'a [u32]) -> Self {
     List { file, ids, skip: None, of: PhantomData }
   }

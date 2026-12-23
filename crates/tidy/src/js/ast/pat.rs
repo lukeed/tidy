@@ -3,7 +3,7 @@
 //!
 //! Where bun's tree differs from oxc's: an element of an array pattern has no node of its own. A [`PatElem`] is the
 //! element's node: `a`, `a = 1` or `...a`, so a plain `a` is both a [`Pat`] and a [`PatElem`], and its parent is the
-//! array pattern. A hole has no node: its [`PatElem`] has the id [`NONE`](super::NONE), and no [`PatElem::pat`]. A
+//! array pattern. A hole is an `Elision`. Its [`PatElem`] has no [`PatElem::pat`]. A
 //! [`PatProp`] is a property or the `...rest` of an object pattern, and the `a = 1` of a property or an element isn't a
 //! [`Pat`].
 
@@ -42,10 +42,7 @@ impl<'a> Pat<'a> {
         let len = it.properties.len() + usize::from(it.rest.is_some());
         PatKind::Object(List::run(file, first(), len))
       }
-      Some(AstKind::ArrayPattern(it)) => PatKind::Array(match file.holey(self.id) {
-        Some(ids) => List::ids(file, ids),
-        None => List::run(file, first(), it.elements.len() + usize::from(it.rest.is_some())),
-      }),
+      Some(AstKind::ArrayPattern(_)) => PatKind::Array(List::ids(file, file.children(self.id))),
       _ => PatKind::Missing,
     }
   }
@@ -120,6 +117,7 @@ impl<'a> PatElem<'a> {
   /// The `a` of `a`, `a = 1` and `...a`. `None` for a hole.
   pub(crate) fn pat(self) -> Option<Pat<'a>> {
     let id = match self.file.kind(self.id)? {
+      AstKind::Elision(_) => return None,
       AstKind::AssignmentPattern(it) => pattern_id(&it.left),
       AstKind::BindingRestElement(it) => pattern_id(&it.argument),
       _ => self.id,

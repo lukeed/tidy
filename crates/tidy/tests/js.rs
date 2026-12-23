@@ -18,6 +18,22 @@ fn formats_javascript() {
 }
 
 #[test]
+fn keeps_array_holes_and_object_methods() {
+  for (source, expected) in [
+    ("let [,a,,b=1,...xs]=rows", "let [, a, , b = 1, ...xs] = rows;\n"),
+    ("[a,,b,,]=rows", "[a, , b, ,] = rows;\n"),
+    (
+      "const o={get x(){return y},set x(v){y=v},[k](v){return v}}",
+      "const o = {\n  get x() {\n    return y;\n  },\n  set x(v) {\n    y = v;\n  },\n  [k](v) {\n    return v;\n  },\n};\n",
+    ),
+  ] {
+    let once = format(source, "a.js", &Options::default());
+    assert_eq!(once, expected);
+    assert_eq!(format(&once, "a.js", &Options::default()), once);
+  }
+}
+
+#[test]
 fn breaks_arguments_with_a_trailing_comma() {
   let text = "const veryLongVariableName = someFunction(argumentNumberOne, argumentNumberTwo, argumentNumberThree)\n";
   let expected = "const veryLongVariableName = someFunction(\n  argumentNumberOne,\n  argumentNumberTwo,\n  argumentNumberThree,\n);\n";

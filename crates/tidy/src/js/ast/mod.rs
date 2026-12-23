@@ -62,8 +62,6 @@ pub(crate) struct File<'a> {
   parens: Vec<(u32, Span)>,
   /// The comments, in source order.
   records: Vec<Record>,
-  /// The elements of each array pattern or target that has holes, by node id, with [`NONE`] for a hole.
-  holey: Vec<(u32, &'a [u32])>,
   /// Position in an optional chain. Empty if the file contains no optional links.
   chains: Vec<Chain>,
   /// [`Expr::tag`] of each node once it's known.
@@ -85,7 +83,7 @@ impl<'a> File<'a> {
   ) -> File<'a> {
     let mut walk = Walk::default();
     walk.visit_program(program);
-    let Walk { kinds, parents, edges, mut parens, holey, starts, .. } = walk;
+    let Walk { kinds, parents, edges, mut parens, starts, .. } = walk;
     parens.sort_by_key(|it| it.0);
     let mut ranges = vec![(0, 0); kinds.len()];
     for &(parent, _) in &edges {
@@ -120,7 +118,6 @@ impl<'a> File<'a> {
       positions,
       parens,
       records: Vec::new(),
-      holey: Vec::new(),
       chains: Vec::new(),
       tags: Vec::new(),
       extension: std::cell::OnceCell::new(),
@@ -133,8 +130,6 @@ impl<'a> File<'a> {
     };
     file.mark_chains(starts);
     file.tags = vec![std::cell::Cell::new(None); file.kinds.len()];
-    file.holey = holey.into_iter().map(|id| (id, file.slots(id))).collect();
-    file.holey.sort_unstable_by_key(|it| it.0);
     file.records = file.decorate(source_type.is_typescript());
     file
   }
@@ -159,28 +154,6 @@ impl<'a> File<'a> {
         id = parent;
       }
     }
-  }
-
-  /// The elements of the array pattern or target with `id`, with [`NONE`] for a hole, then the rest element.
-  fn slots(&self, id: u32) -> &'a [u32] {
-    let present: Vec<bool> = match self.kind(id) {
-      Some(AstKind::ArrayPattern(it)) => it.elements.iter().map(Option::is_some).collect(),
-      Some(AstKind::ArrayAssignmentTarget(it)) => it.elements.iter().map(Option::is_some).collect(),
-      _ => Vec::new(),
-    };
-    let mut children = self.children(id).iter().copied();
-    let mut ids: Vec<u32> = present
-      .into_iter()
-      .map(|present| if present { children.next().unwrap_or(NONE) } else { NONE })
-      .collect();
-    ids.extend(children);
-    self.keep_ids(&ids)
-  }
-
-  /// The elements of the array pattern or target with `id`, if it has holes. See [`List::ids`].
-  pub(crate) fn holey(&self, id: u32) -> Option<&'a [u32]> {
-    let at = self.holey.binary_search_by_key(&id, |it| it.0).ok()?;
-    Some(self.holey[at].1)
   }
 
   pub(crate) fn path(&self) -> &'a [u8] {
@@ -212,7 +185,7 @@ impl<'a> File<'a> {
     self.parents.get(id as usize).copied().unwrap_or(NONE)
   }
 
-  /// The ids of the children of the node with `id`.
+  /// The ids of the children of the node with `id`. Array patterns and targets include holes and end with the rest element, if any.
   pub(crate) fn children(&self, id: u32) -> &[u32] {
     let (start, len) = self.ranges.get(id as usize).copied().unwrap_or_default();
     &self.children[start as usize..(start + len) as usize]
@@ -249,11 +222,6 @@ impl<'a> File<'a> {
     self.allocator.alloc_str(text)
   }
 
-  /// A copy of `ids` that lives as long as the tree.
-  pub(crate) fn keep_ids(&self, ids: &[u32]) -> &'a [u32] {
-    self.allocator.alloc_slice_copy(ids)
-  }
-
   pub(crate) fn slice(&self, span: Span) -> &'a [u8] {
     self.text.as_bytes().get(span.start as usize..span.end as usize).unwrap_or_default()
   }
@@ -288,8 +256,6 @@ struct Walk<'a> {
   parens: Vec<(u32, Span)>,
   /// The parentheses entered since the last node, outermost first: they wrap the next node.
   pending: Vec<Span>,
-  /// The array patterns and targets that have holes.
-  holey: Vec<u32>,
   /// Members and calls with their own `?.`, in visitor order.
   starts: Vec<u32>,
 }
@@ -321,10 +287,6 @@ impl<'a> Visit<'a> for Walk<'a> {
       AstKind::ComputedMemberExpression(it) if it.optional => self.starts.push(id),
       AstKind::PrivateFieldExpression(it) if it.optional => self.starts.push(id),
       AstKind::CallExpression(it) if it.optional => self.starts.push(id),
-      AstKind::ArrayPattern(it) if it.elements.iter().any(Option::is_none) => self.holey.push(id),
-      AstKind::ArrayAssignmentTarget(it) if it.elements.iter().any(Option::is_none) => {
-        self.holey.push(id)
-      }
       _ => {}
     }
     if let Some(&parent) = self.stack.last() {

@@ -6,8 +6,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-  ArrayExpressionElement, AssignmentTarget, BindingPattern, Expression, ObjectPropertyKind,
-  Program, Statement, UnaryOperator,
+  ArrayExpressionElement, AssignmentTarget, BindingPattern, Expression, Program, Statement,
+  UnaryOperator,
 };
 use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType};
@@ -95,16 +95,20 @@ impl<'a, 'p> Reader<'a, 'p> {
       Expression::ObjectExpression(object) => {
         let mut map = Map::new();
         for property in &object.properties {
-          let ObjectPropertyKind::ObjectProperty(property) = property else {
+          let Some(key) = property.key() else {
             self.notes.borrow_mut().push(self.unread(property.span().start, "a spread"));
             continue;
           };
-          let key = property.key.static_name();
+          let key = key.static_name();
           let Some(key) = key.as_ref().and_then(|it| it.as_str()) else {
-            self.notes.borrow_mut().push(self.unread(property.span.start, "a computed key"));
+            self.notes.borrow_mut().push(self.unread(property.span().start, "a computed key"));
             continue;
           };
-          match self.value(&property.value) {
+          let result = match property.as_property() {
+            Some(property) => self.value(&property.value),
+            None => Err(self.unread(property.span().start, "a method or accessor")),
+          };
+          match result {
             Ok(value) => drop(map.insert(key.to_owned(), value)),
             Err(error) => self.notes.borrow_mut().push(format!("`{key}`: {error}")),
           }
