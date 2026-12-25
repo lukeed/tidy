@@ -25,6 +25,8 @@ pub mod doc;
 #[cfg(not(tidy_bench))]
 pub(crate) mod doc;
 pub mod dockerfile;
+#[cfg(all(test, feature = "cli"))]
+mod editors;
 pub mod embed;
 mod front_matter;
 pub mod graphql;

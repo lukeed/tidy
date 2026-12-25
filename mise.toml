@@ -76,6 +76,11 @@ run = [
 ]
 depends = ["build:napi", "build:wasm", "test:nvim", "test:vscode"]
 
+[tasks."editor:files"]
+description = "Update the file names the editors match when they don't know a language"
+env = { TIDY_WRITE_EDITOR_FILES = "1" }
+run = "cargo test -p tidy --features cli --lib editors::editor_file_names"
+
 [tasks."test:nvim"]
 description = "Run the Neovim plugin in headless Neovim"
 run = "nvim --headless --clean -l editors/nvim/test.lua"
