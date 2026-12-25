@@ -155,6 +155,64 @@ local tests = {
 	end,
 }
 
+local function fixtures(file)
+	return vim.json.decode(table.concat(vim.fn.readfile(vim.fs.joinpath(repo, "editors", file)), "\n"))
+end
+
+local function expected(name, text, lang)
+	local args = { bin, "up", "--stdin=" .. name }
+	if lang then
+		vim.list_extend(args, { "--lang", lang })
+	end
+	local cli = vim.system(args, { cwd = root, stdin = text .. "\n", text = true }):wait()
+	assert(cli.code == 0, cli.stderr)
+	local lines = vim.split(cli.stdout:gsub("\n$", ""), "\n")
+	assert(table.concat(lines, "\n") ~= text, name .. " must need formatting")
+	return lines
+end
+
+local cases = fixtures("cases.json")
+for lang, case in pairs(cases) do
+	tests["formats " .. lang .. " on save and unnamed"] = function()
+		local filetype, text = case[2], case[3]
+		local name = "wide/demo." .. (lang == "tempura" and "hbs" or lang)
+		local input = vim.split(text, "\n")
+		local formatted = expected(name, text, lang)
+
+		open(name, input)
+		vim.bo.filetype = filetype
+		vim.cmd("silent write")
+		assert(vim.deep_equal(saved(name), formatted), vim.inspect(saved(name)))
+
+		vim.cmd.enew()
+		vim.bo.filetype = filetype
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, input)
+		vim.cmd.Tidy()
+		assert(vim.deep_equal(buffer(), formatted), vim.inspect(buffer()))
+	end
+end
+
+tests["uses the real name without a matching filetype"] = function()
+	for path, text in pairs(fixtures("paths.json")) do
+		local name = "wide/" .. path
+		open(name, vim.split(text, "\n"))
+		vim.bo.filetype = ""
+		vim.cmd("silent write")
+		assert(vim.deep_equal(saved(name), expected(name, text)), name)
+	end
+end
+
+tests["an explicit filetype list wins over the name on save"] = function()
+	tidy.setup({ cmd = bin, filetypes = { "css" } })
+	open("wide/filter.svelte", { "<p>{a+b}</p>" })
+	vim.bo.filetype = "svelte"
+	vim.cmd("silent write")
+	vim.cmd.Tidy()
+	tidy.setup({ cmd = bin })
+	assert(vim.deep_equal(saved("wide/filter.svelte"), { "<p>{a+b}</p>" }))
+	assert(vim.deep_equal(buffer(), { "<p>{a + b}</p>" }))
+end
+
 local names = vim.tbl_keys(tests)
 table.sort(names)
 local failed = 0

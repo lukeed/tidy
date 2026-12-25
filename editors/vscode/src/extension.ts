@@ -3,6 +3,7 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import * as files from "./files";
 import * as languages from "./languages";
 import * as tidy from "./tidy";
 import * as version from "./version";
@@ -13,10 +14,23 @@ import * as version from "./version";
  * too.
  */
 export function activate(context: vscode.ExtensionContext): void {
-  let selector = Object.keys(languages.EXTENSIONS).flatMap((language) => [
-    { language, scheme: "file" },
-    { language, scheme: "untitled" },
-  ]);
+  let selector: vscode.DocumentFilter[] = [];
+  for (let language of Object.keys(languages.EXTENSIONS)) {
+    selector.push(
+      { language, scheme: "file" },
+      { language, scheme: "untitled" },
+    );
+  }
+  for (let pattern of files.PATTERNS) {
+    selector.push({
+      scheme: "file",
+      pattern: pattern.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`),
+    });
+  }
+  selector.push({
+    scheme: "file",
+    pattern: "**/{Dockerfile,Containerfile,Dockerfile.?*,Containerfile.?*}",
+  });
   let log = vscode.window.createOutputChannel("tidy", { log: true });
   let status = vscode.languages.createLanguageStatusItem("tidy", selector);
   status.name = "tidy";
@@ -86,14 +100,10 @@ export function activate(context: vscode.ExtensionContext): void {
       return [];
     }
 
-    log.trace(`${bin} up --stdin=${file} --skip-unknown`);
-    let result = await tidy.run(
-      bin,
-      ["up", `--stdin=${file}`, "--skip-unknown"],
-      input,
-      cwd,
-      token,
-    );
+    let args = ["up", `--stdin=${file}`, "--skip-unknown"];
+    if (document.languageId === "tempura") args.push("--lang", "tempura");
+    log.trace(`${bin} ${args.join(" ")}`);
+    let result = await tidy.run(bin, args, input, cwd, token);
     if (token.isCancellationRequested) return [];
 
     if (!result.ok) {
