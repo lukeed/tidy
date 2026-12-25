@@ -9,7 +9,6 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
@@ -61,7 +60,7 @@ pub(crate) struct Walk<'w, S, T> {
   pub(crate) mode: Mode<'w, S, T>,
   pub(crate) arguments: &'w [Argument],
   /// The global excludes file, when the walk reads `.gitignore` files.
-  pub(crate) global: Option<Arc<ignore::gitignore::Gitignore>>,
+  pub(crate) global: Option<ignored::Global>,
   pub(crate) nested: &'w HashMap<PathBuf, usize>,
   /// Whether each argument has been handled, by the walk reaching it or after the walk.
   pub(crate) claimed: Vec<AtomicBool>,

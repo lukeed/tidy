@@ -3,7 +3,7 @@
 //! nested repository starts over.
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -51,7 +51,7 @@ pub(crate) fn enter(
   folder: &Path,
   git: bool,
   gitignore: bool,
-  global: &Arc<Gitignore>,
+  global: &Global,
 ) -> std::io::Result<Here> {
   if git {
     // A `.git` file, as in a submodule, points elsewhere, and has no exclude file here.
@@ -60,7 +60,7 @@ pub(crate) fn enter(
       false => Gitignore::empty(),
     };
     let own = if gitignore { read(folder, ".gitignore")? } else { Gitignore::empty() };
-    let repository = Arc::new(Repository { exclude, global: global.clone() });
+    let repository = Arc::new(Repository { exclude, global: Arc::clone(global) });
     return Ok(Some(Arc::new(Rules { own, parent: None, repository })));
   }
   match above {
@@ -75,7 +75,7 @@ pub(crate) fn enter(
 
 /// The rules in effect above `folder`, a folder a walk starts from, given from the root: those of its repository's
 /// root and of every folder between.
-pub(crate) fn above(folder: &Path, global: &Arc<Gitignore>) -> std::io::Result<Here> {
+pub(crate) fn above(folder: &Path, global: &Global) -> std::io::Result<Here> {
   let Some(root) = folder.ancestors().skip(1).find(|it| it.join(".git").exists()) else {
     return Ok(None);
   };
@@ -115,8 +115,10 @@ fn io(error: &ignore::Error) -> Option<&std::io::Error> {
 }
 
 /// The global excludes file from git's config, or an empty one.
-pub(crate) fn global() -> Arc<Gitignore> {
-  Arc::new(Gitignore::global().0)
+pub(crate) type Global = LazyLock<Arc<Gitignore>>;
+
+pub(crate) fn global() -> Global {
+  LazyLock::new(|| Arc::new(Gitignore::global().0))
 }
 
 /// `path` from the root, without `.` and `..`, as the rules are rooted.
