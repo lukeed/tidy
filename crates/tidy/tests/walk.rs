@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use tidy::walk::{Error, Options, Output, Report, run};
+use tidy::walk::{Error, Options, Output, Report, paths, run};
 
 /// A folder of files for one test, removed when dropped.
 struct Tree(PathBuf);
@@ -83,6 +83,36 @@ fn walks_wanted_files_in_order_without_hidden_folders() {
     let (results, errors) = walk(&tree, std::slice::from_ref(&tree.0), &options);
     assert_eq!(results, ["a.md", "b.md", "docs/c.md"]);
     assert!(errors.is_empty());
+  }
+}
+
+#[test]
+fn lists_paths_without_reading_files() {
+  let tree = Tree::new("names", &[("docs/a.md", ""), ("docs/b.txt", "")]);
+  let report = paths(std::slice::from_ref(&tree.0), &shapes()[1], |dir, entries| {
+    if dir.ends_with("docs") {
+      assert!(entries.iter().any(|entry| entry.name == "b.txt"));
+      std::fs::remove_file(dir.join("a.md")).unwrap();
+    }
+  });
+  assert!(report.errors.is_empty());
+  assert_eq!(report.results, [(tree.path("docs/a.md"), ())]);
+}
+
+#[test]
+fn lists_each_name_and_keeps_explicit_paths() {
+  let tree = repository(
+    "path-links",
+    &[(".gitignore", "out/\n*.gen.md\n"), ("out/note.txt", ""), ("skip.gen.md", ""), ("b.md", "")],
+  );
+  std::fs::hard_link(tree.path("b.md"), tree.path("a.md")).unwrap();
+  let args = [tree.0.clone(), tree.path("out/note.txt"), tree.path("missing")];
+  for options in shapes() {
+    let report = paths(&args, &options, |_, _| {});
+    let names: Vec<_> = report.results.iter().map(|(path, ())| tree.name(path)).collect();
+    assert_eq!(names, ["a.md", "b.md", "out/note.txt"]);
+    assert_eq!(report.errors.len(), 1);
+    assert_eq!(report.errors[0].0, tree.path("missing"));
   }
 }
 

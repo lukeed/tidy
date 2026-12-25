@@ -148,6 +148,26 @@ pub fn run<S, T: Send>(
   state: impl Fn() -> S + Sync,
   work: impl Fn(&mut S, &File) -> Option<Output<T>> + Sync,
 ) -> Report<T> {
+  execute(paths, options, listing, state, pool::Mode::Read(&work))
+}
+
+/// List matching paths without opening the files. Hard links in a folder keep their separate paths.
+pub fn paths(
+  paths: &[PathBuf],
+  options: &Options,
+  listing: impl Fn(&Path, &[Entry]) + Sync,
+) -> Report<()> {
+  let options = Options { workers: 0, ..*options };
+  execute(paths, &options, listing, || (), pool::Mode::Paths(|| ()))
+}
+
+fn execute<S, T: Send>(
+  paths: &[PathBuf],
+  options: &Options,
+  listing: impl Fn(&Path, &[Entry]) + Sync,
+  state: impl Fn() -> S + Sync,
+  mode: pool::Mode<'_, S, T>,
+) -> Report<T> {
   let plan = plan::plan(paths);
   let mut options = Options { ..*options };
   if plan.arguments.iter().all(|it| !it.folder) {
@@ -163,7 +183,7 @@ pub fn run<S, T: Send>(
     options: &options,
     listing: &listing,
     state: &state,
-    work: &work,
+    mode,
     arguments: &plan.arguments,
     global: options.gitignore.then(ignored::global),
     nested: &plan.nested,

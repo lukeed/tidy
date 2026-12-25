@@ -48,12 +48,17 @@ pub(crate) struct Held {
   pub(crate) argument: Option<usize>,
 }
 
+pub(crate) enum Mode<'w, S, T> {
+  Read(&'w (dyn Fn(&mut S, &File) -> Option<Output<T>> + Sync)),
+  Paths(fn() -> T),
+}
+
 /// What a walk needs from its caller, and what it knows about its arguments.
 pub(crate) struct Walk<'w, S, T> {
   pub(crate) options: &'w Options<'w>,
   pub(crate) listing: &'w (dyn Fn(&Path, &[Entry]) + Sync),
   pub(crate) state: &'w (dyn Fn() -> S + Sync),
-  pub(crate) work: &'w (dyn Fn(&mut S, &File) -> Option<Output<T>> + Sync),
+  pub(crate) mode: Mode<'w, S, T>,
   pub(crate) arguments: &'w [Argument],
   /// The global excludes file, when the walk reads `.gitignore` files.
   pub(crate) global: Option<Arc<ignore::gitignore::Gitignore>>,
@@ -225,7 +230,10 @@ fn io<S, T: Send>(shared: &Shared<'_, '_, S, T>) -> Done<T> {
       Ok(Task::Folder { path, canonical, ignore }) => {
         folder(shared, path, canonical, ignore, &mut done)
       }
-      Ok(Task::File { path, argument }) => file(shared, path, argument, &mut done, &mut state),
+      Ok(Task::File { path, argument }) => match shared.walk.mode {
+        Mode::Paths(value) => done.results.push((path, value())),
+        Mode::Read(_) => file(shared, path, argument, &mut done, &mut state),
+      },
       Err(pending) => write(shared, pending, &mut done),
     }
   }
@@ -291,7 +299,8 @@ fn work<S, T>(
 ) -> Option<Output<T>> {
   let output = catch_unwind(AssertUnwindSafe(|| {
     let state = state.get_or_insert_with(|| (walk.state)());
-    (walk.work)(state, file)
+    let Mode::Read(run) = walk.mode else { unreachable!() };
+    run(state, file)
   }));
   output.unwrap_or_else(|panic| {
     *state = None;
@@ -373,7 +382,11 @@ fn folder<S, T: Send>(
           })
         }
         Kind::File if (walk.options.wanted)(&path, name) && !ignored(name, false) => {
-          found.push(Task::File { path: path.join(name), argument: None })
+          let path = path.join(name);
+          match walk.mode {
+            Mode::Paths(value) => done.results.push((path, value())),
+            Mode::Read(_) => found.push(Task::File { path, argument: None }),
+          }
         }
         _ => {}
       }
