@@ -1,5 +1,5 @@
 -- Run with: nvim --headless --clean -l editors/nvim/test.lua
-local here = vim.fs.dirname(vim.fs.abspath(debug.getinfo(1, "S").source:sub(2)))
+local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 local repo = vim.fs.dirname(vim.fs.dirname(here))
 vim.opt.runtimepath:prepend(here)
 
