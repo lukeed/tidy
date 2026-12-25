@@ -58,10 +58,10 @@ if (!process.env.DISPLAY) {
   process.exit(run.exitCode ?? 1);
 }
 
-let cargo = Bun.spawnSync(["cargo", "build", "-q", "-p", "tidy"], {
-  cwd: repo,
-  stdio: inherit,
-});
+let cargo = Bun.spawnSync(
+  ["cargo", "build", "-q", "-p", "tidy", "--features", "cli"],
+  { cwd: repo, stdio: inherit },
+);
 if (!cargo.success) process.exit(1);
 
 let metadata = Bun.spawnSync(

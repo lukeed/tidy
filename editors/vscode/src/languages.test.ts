@@ -17,9 +17,10 @@ test("activates on each language it formats", () => {
 
 test("tidy knows the name of each untitled document", () => {
   let bin = process.env.TIDY_BIN || built();
-  expect(existsSync(bin), `${bin} is missing: run cargo build -p tidy`).toBe(
-    true,
-  );
+  expect(
+    existsSync(bin),
+    `${bin} is missing: run cargo build -p tidy --features cli`,
+  ).toBe(true);
   for (let extension of Object.values(languages.EXTENSIONS)) {
     let run = Bun.spawnSync([bin, "up", `--stdin=untitled.${extension}`], {
       stdin: Buffer.from(""),
