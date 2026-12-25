@@ -211,7 +211,19 @@ fn execute<S, T: Send>(
     report.results.extend(done.results);
     report.errors.extend(done.errors);
   }
-  report.results.sort_by(|(left, _), (right, _)| left.cmp(right));
+  if plan.arguments.len() == 1 {
+    report.results.sort_by_cached_key(|(path, _)| {
+      let mut key = path.as_os_str().as_encoded_bytes().to_vec();
+      for byte in &mut key {
+        if *byte == std::path::MAIN_SEPARATOR as u8 {
+          *byte = 0;
+        }
+      }
+      key
+    });
+  } else {
+    report.results.sort_by(|(left, _), (right, _)| left.cmp(right));
+  }
   report.errors.sort_by(|(left, _), (right, _)| left.cmp(right));
   report
 }

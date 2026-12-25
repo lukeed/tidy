@@ -74,6 +74,10 @@ fn walks_wanted_files_in_order_without_hidden_folders() {
       ("b.md", ""),
       ("a.md", ""),
       ("a.txt", ""),
+      ("a/á.md", ""),
+      ("a-/x.md", ""),
+      ("a/n/x.md", ""),
+      ("a/n.md", ""),
       ("docs/c.md", ""),
       (".github/d.md", ""),
       ("node_modules/x/e.md", ""),
@@ -81,7 +85,7 @@ fn walks_wanted_files_in_order_without_hidden_folders() {
   );
   for options in shapes() {
     let (results, errors) = walk(&tree, std::slice::from_ref(&tree.0), &options);
-    assert_eq!(results, ["a.md", "b.md", "docs/c.md"]);
+    assert_eq!(results, ["a/n/x.md", "a/n.md", "a/á.md", "a-/x.md", "a.md", "b.md", "docs/c.md"]);
     assert!(errors.is_empty());
   }
 }
