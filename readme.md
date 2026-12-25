@@ -105,6 +105,10 @@ $ mise run ci     # everything CI runs
 $ mise run fix    # format, and apply the lints that can be fixed
 ```
 
+### VS Code releases
+
+The VS Code extension has its own version. Run `bunx bump minor --cwd editors/vscode --dryrun` to preview a minor release. Without `--dryrun`, bump commits the version and tags it `vscode@<version>`. Pushing that tag publishes the extension to the VS Code Marketplace and Open VSX.
+
 ### Profile-guided builds
 
 Profile-guided optimization (PGO) is opt-in. The first build trains on a temporary copy of tidy's own files. The second build runs without profiling code. Ordinary `cargo build` and the bindings skip training.
