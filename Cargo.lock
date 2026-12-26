@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "tidy"
-version = "2.2.3"
+version = "2.2.4"
 dependencies = [
  "bitflags",
  "bumpalo",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "tidy_napi"
-version = "2.2.3"
+version = "2.2.4"
 dependencies = [
  "napi",
  "napi-build",
@@ -1108,7 +1108,7 @@ dependencies = [
 
 [[package]]
 name = "tidy_wasm"
-version = "2.2.3"
+version = "2.2.4"
 dependencies = [
  "js-sys",
  "serde_json",
