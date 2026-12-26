@@ -5,29 +5,42 @@ import { expect, test } from "bun:test";
 
 import * as languages from "./languages";
 import manifest from "../package.json";
+import cases from "../../cases.json";
 
 test("activates on each language it formats", () => {
-  let events = manifest.activationEvents.map((event) =>
-    event.replace(/^onLanguage:/, ""),
+  let events = Object.keys(languages.EXTENSIONS).map(
+    (id) => `onLanguage:${id}`,
   );
-  expect(events.toSorted()).toEqual(
-    Object.keys(languages.EXTENSIONS).toSorted(),
+  expect(manifest.activationEvents.toSorted()).toEqual(
+    ["onLanguage", ...events].toSorted(),
   );
+});
+
+test("both editors have a case for each CLI language", () => {
+  let bin = process.env.TIDY_BIN || built();
+  let help = Bun.spawnSync([bin, "up", "--help"]);
+  expect(help.success).toBe(true);
+  let names = help.stdout
+    .toString()
+    .split("\n  Languages\n")[1]
+    .split("\n\n")[0]
+    .trim()
+    .split(/,\s*/);
+  expect(Object.keys(cases).toSorted()).toEqual(names.toSorted());
 });
 
 test("tidy knows the name of each untitled document", () => {
   let bin = process.env.TIDY_BIN || built();
-  expect(existsSync(bin), `${bin} is missing: run cargo build -p tidy`).toBe(
-    true,
-  );
+  expect(
+    existsSync(bin),
+    `${bin} is missing: run cargo build -p tidy --features cli`,
+  ).toBe(true);
   for (let extension of Object.values(languages.EXTENSIONS)) {
     let run = Bun.spawnSync([bin, "up", `--stdin=untitled.${extension}`], {
       stdin: Buffer.from(""),
     });
-    expect({ extension, error: run.stderr.toString() }).toEqual({
-      extension,
-      error: "",
-    });
+    expect(run.exitCode, `${extension}: ${run.stderr}`).toBe(0);
+    expect(run.stderr.toString(), extension).toBe("");
   }
 });
 

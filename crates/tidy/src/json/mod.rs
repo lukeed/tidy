@@ -65,7 +65,7 @@ impl Dialect {
 }
 
 /// The file names of each dialect, from Prettier's languages. These come before extensions.
-const NAMES: [(&[&str], Dialect); 2] = [
+pub(crate) const NAMES: [(&[&str], Dialect); 2] = [
   (&["package.json", "package-lock.json", "composer.json"], Dialect::Stringify),
   (
     &[
@@ -91,7 +91,7 @@ const NAMES: [(&[&str], Dialect); 2] = [
 
 /// The extensions of each dialect, from Prettier's languages. Prettier compares them with the lowercased file name,
 /// so those with capitals never match, and are left out: `.4DForm`, `.4DProject` and `.JSON-tmLanguage`.
-const EXTENSIONS: [(&[&str], Dialect); 4] = [
+pub(crate) const EXTENSIONS: [(&[&str], Dialect); 4] = [
   (&[".importmap"], Dialect::Stringify),
   (
     &[

@@ -28,7 +28,7 @@ enum Abort {
 
 /// The extensions of the languages that the plugin formats, without those that other languages mostly use: `.rs`,
 /// `.mm`, `.mojo`, `.typ`, `.res`, `.mod`, `.sw`, `.gml`, `.ncl`, and `.mjml`, which Prettier formats as HTML.
-const EXTENSIONS: &[&str] = &[
+pub(crate) const EXTENSIONS: &[&str] = &[
   "adml",
   "admx",
   "ant",
@@ -154,7 +154,7 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 /// The file names of the languages that the plugin formats.
-const NAMES: &[&str] = &[
+pub(crate) const NAMES: &[&str] = &[
   ".classpath",
   ".cproject",
   ".project",

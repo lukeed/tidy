@@ -1,0 +1,20 @@
+{
+  ".gitmodules": "[core]\n\tbare=true",
+  ".npmrc": "color=true",
+  "App.SvElTe": "<p>{a+b}</p>",
+  "App.config": "<item   id=\"a\"/>",
+  "Containerfile": "from   alpine",
+  "Dockerfile.dev": "from   alpine",
+  "app.astro": "<p   >Hello</p>",
+  "app.pcss": "a{color:red}",
+  "demo.cfg": "key=value",
+  "demo.json.example": "{\"a\":1}",
+  "demo.properties": "key=value",
+  "icon.SVG": "<svg   />",
+  "info.PLIST": "<item   id=\"a\"/>",
+  "mail.mjml": "<mj-text   >Hello</mj-text>",
+  "package.json": "{\"a\":1}",
+  "page.xhtml": "<p   >hi</p>",
+  "view.XML.dist": "<item   id=\"a\"/>",
+  "widget.sass": "p\n    color:   red"
+}

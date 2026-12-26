@@ -3,6 +3,7 @@ min_version = "2026.12.11"
 [tools]
 rust = { version = "1.98.0", components = "clippy,rustfmt" }
 bun = "1.4.4"
+"aqua:neovim/neovim" = "0.13.0"
 hk = "2.11.1"
 arbitre = "3"
 mr-boxington = { version = "2", minimum_release_age = "0s" }
@@ -75,9 +76,22 @@ run = [
 ]
 depends = ["build:napi", "build:wasm", "test:nvim", "test:vscode"]
 
+[tasks."editor:files"]
+description = "Update the file names the editors match when they don't know a language"
+env = { TIDY_WRITE_EDITOR_FILES = "1" }
+run = "cargo test -p tidy --features cli --lib editors::editor_file_names"
+
 [tasks."test:nvim"]
 description = "Run the Neovim plugin in headless Neovim"
 run = "nvim --headless --clean -l editors/nvim/test.lua"
+
+[tasks."package:nvim"]
+description = "Test and pack the Neovim runtime in target/tidy.nvim.tar.gz"
+depends = ["test:nvim"]
+run = [
+  "mkdir -p target",
+  "tar -czf target/tidy.nvim.tar.gz license -C editors/nvim lua doc readme.md",
+]
 
 [tasks."test:vscode"]
 description = "Run the VS Code extension on a virtual display, in a Linux container off Linux"

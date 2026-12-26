@@ -1,8 +1,12 @@
 import * as assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 import * as vscode from "vscode";
+
+import cases from "../../cases.json";
+import paths from "../../paths.json";
 
 const LONG = '<p class="aaaa bbbb">hi there friend</p>';
 const NARROW = '<p\n  class="aaaa bbbb"\n>\n  hi there friend\n</p>\n';
@@ -31,6 +35,16 @@ async function until(check: () => boolean): Promise<void> {
 }
 
 const tests: Record<string, () => Promise<void>> = {
+  async "activates for a Svelte file without a language plugin"() {
+    let editor = await open("wide/first.svelte", "<p>{a+b}</p>");
+    let extension = vscode.extensions.getExtension("lukeed.tidyup");
+    assert.ok(extension);
+    await until(() => extension.isActive);
+    assert.ok(extension.isActive);
+    await vscode.commands.executeCommand("editor.action.formatDocument");
+    assert.equal(editor.document.getText(), "<p>{a + b}</p>\n");
+  },
+
   async "formats a document with the config next to it"() {
     let narrow = await open("narrow/a.html", LONG);
     await vscode.commands.executeCommand("editor.action.formatDocument");
@@ -162,9 +176,58 @@ const more: Record<string, () => Promise<void>> = {
 };
 Object.assign(tests, more);
 
+function expected(name: string, input: string, lang?: string): string {
+  let args = ["up", `--stdin=${name}`];
+  if (lang) args.push("--lang", lang);
+  let output = execFileSync(path.join(workspace, "bin/tidy"), args, {
+    cwd: workspace,
+    encoding: "utf8",
+    input,
+  });
+  assert.notEqual(output, input);
+  return output;
+}
+
+for (let [lang, [language, , source]] of Object.entries(cases)) {
+  tests[`formats ${lang} by name and untitled`] = async () => {
+    let content = source + "\n";
+    let name = "wide/fixture." + (lang === "tempura" ? "hbs" : lang);
+    let formatted = expected(name, content, lang);
+    let editor = await open(name, content);
+    if (lang === "tempura")
+      await vscode.languages.setTextDocumentLanguage(editor.document, language);
+    await vscode.commands.executeCommand("editor.action.formatDocument");
+    assert.equal(editor.document.getText(), formatted);
+    await vscode.commands.executeCommand(
+      "workbench.action.revertAndCloseActiveEditor",
+    );
+
+    let document = await vscode.workspace.openTextDocument({
+      language,
+      content,
+    });
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand("editor.action.formatDocument");
+    assert.equal(document.getText(), formatted);
+  };
+}
+
+for (let [file, content] of Object.entries(paths)) {
+  tests[`formats ${file} in plain text mode`] = async () => {
+    let name = `wide/${file}`;
+    let formatted = expected(name, content);
+    let editor = await open(name, content);
+    let document = await vscode.languages.setTextDocumentLanguage(
+      editor.document,
+      "plaintext",
+    );
+    await vscode.commands.executeCommand("editor.action.formatDocument");
+    assert.equal(document.getText(), formatted);
+  };
+}
+
 /** The entry that `@vscode/test-electron` calls inside VS Code. */
 export async function run(): Promise<void> {
-  await vscode.extensions.getExtension("lukeed.tidyup")?.activate();
   let failed = 0;
   for (let [name, check] of Object.entries(tests)) {
     try {
