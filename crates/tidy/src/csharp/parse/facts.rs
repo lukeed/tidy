@@ -140,24 +140,23 @@ static WORDS: [(&[u8], SyntaxKind, SyntaxKind); 132] = [
 ];
 
 /// The size of [`TABLE`], a power of two.
-const SIZE: usize = 512;
+const SIZE: usize = 1024;
 
-/// Where to find a word in the table: the first slot to probe.
+/// The only possible slot for this word in the keyword table.
 const fn slot(text: &[u8]) -> usize {
   let len = text.len();
-  (len * 131 + text[0] as usize * 31 + text[len - 1] as usize * 7 + text[len / 2] as usize * 3)
+  // Distinct slots for all the keywords, checked when building the table.
+  (len * 9 + text[0] as usize * 33 + text[len - 1] as usize * 14 + text[len / 2] as usize)
     & (SIZE - 1)
 }
 
-/// The words, by [`slot`], with linear probing: an index into [`WORDS`] plus one, or 0 for none.
+/// The words, by [`slot`], an index into [`WORDS`] plus one, or 0 for none.
 static TABLE: [u8; SIZE] = {
   let mut table = [0u8; SIZE];
   let mut word = 0;
   while word < WORDS.len() {
-    let mut at = slot(WORDS[word].0);
-    while table[at] != 0 {
-      at = (at + 1) & (SIZE - 1);
-    }
+    let at = slot(WORDS[word].0);
+    assert!(table[at] == 0, "two C# keywords have the same slot");
     table[at] = word as u8 + 1;
     word += 1;
   }
@@ -173,18 +172,12 @@ pub(super) fn word_kind(text: &[u8]) -> (SyntaxKind, SyntaxKind) {
   if text.is_empty() || text.len() > 10 || !(text[0].is_ascii_lowercase() || text[0] == b'_') {
     return NEITHER;
   }
-  let mut at = slot(text);
-  loop {
-    let word = TABLE[at];
-    if word == 0 {
-      return NEITHER;
-    }
-    let (word, kind, contextual) = WORDS[word as usize - 1];
-    if word == text {
-      return (kind, contextual);
-    }
-    at = (at + 1) & (SIZE - 1);
+  let index = TABLE[slot(text)];
+  if index == 0 {
+    return NEITHER;
   }
+  let (word, kind, contextual) = WORDS[index as usize - 1];
+  if word == text { (kind, contextual) } else { NEITHER }
 }
 
 /// The contextual keyword `text` is, or `None`: `SyntaxFacts.GetContextualKeywordKind`.

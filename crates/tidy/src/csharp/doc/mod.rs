@@ -121,6 +121,17 @@ pub type Docs<'a> = BumpVec<'a, Doc<'a>>;
 /// No group id, and no op.
 const NONE: u32 = u32::MAX;
 
+/// Punctuation accounts for about half of the runs. Give the common
+/// one-byte copy a known size in both the stream and the final output.
+#[inline]
+fn append_text(output: &mut String, text: &str) {
+  if text.len() == 1 {
+    output.push_str(&text[..1]);
+  } else {
+    output.push_str(text);
+  }
+}
+
 /// A text in `Stream::buf`.
 #[derive(Clone, Copy, Debug)]
 struct Span {
@@ -168,6 +179,13 @@ enum Op {
   Plain {
     len: u32,
     broken: bool,
+    visited: bool,
+  },
+  /// A group of text, lines and indentation whose flat spelling is one
+  /// contiguous run of ASCII. Keep the ops too, for its broken layout.
+  FlatGroup {
+    len: u32,
+    text: Span,
     visited: bool,
   },
   /// A conditional group, whose contents are a `Part` for each of its options, the first its contents.
@@ -231,6 +249,7 @@ impl Op {
     match self {
       Op::Group { len, .. }
       | Op::Plain { len, .. }
+      | Op::FlatGroup { len, .. }
       | Op::Conditional { len, .. }
       | Op::Part { len }
       | Op::Indent { len }
@@ -248,6 +267,7 @@ impl Op {
     match self {
       Op::Group { len, .. }
       | Op::Plain { len, .. }
+      | Op::FlatGroup { len, .. }
       | Op::Conditional { len, .. }
       | Op::Part { len }
       | Op::Indent { len }

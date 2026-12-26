@@ -2,17 +2,17 @@
 //! goes through the full parse and tree comparison in `Formatter::verify`.
 
 use super::Buffers;
-use super::lexer::Lexed;
-use super::{member_parts, members};
+use super::lexer::{Lexed, Lexer};
+use super::members;
+use crate::csharp::print::raw_string_value_lines;
 use crate::csharp::syntax::{Node, SyntaxKind as K, Tree};
+use crate::csharp::verify::raw_lines;
 use smallvec::SmallVec;
 
 impl Buffers {
   /// Compare long unchanged runs as bytes. Only at a difference do we need to find
-  /// the two outer tokens around it. In particular, a string, including its holes,
-  /// is indivisible here.
-  pub(in super::super) fn simple_edits(&self, tree: &Tree, output: &str) -> bool {
-    let tokens = &self.tokens[..self.outer];
+  /// the two outer tokens around it. Only relex a string when an edit falls inside it.
+  pub(in super::super) fn simple_edits(&mut self, tree: &Tree, output: &str) -> bool {
     let bytes = tree.text().as_bytes();
     let mut rest = output.as_bytes();
     let mut at = 0;
@@ -38,8 +38,8 @@ impl Buffers {
         if cursor <= list.span_start() + 1 && at < list.span_end() {
           // We may already have matched the first byte of the 'using' token.
           let from = output.len() - rest.len() - (at - list.span_start());
-          if let Some(new) = output.get(from..).and_then(|s| sorted_usings(tree, list, s)) {
-            at = list.span_end();
+          if let Some((end, new)) = output.get(from..).and_then(|s| sorted_usings(list, s)) {
+            at = end;
             rest = new.as_bytes();
             continue;
           }
@@ -48,6 +48,7 @@ impl Buffers {
 
       // Edits are ordered. Skip whole blocks of tokens between distant changes,
       // then scan the last block for the token to the right of this gap.
+      let tokens = &self.tokens[..self.outer];
       let mut i = token;
       while i + 16 <= tokens.len() && (tokens[i + 15].start as usize) < at {
         i += 16;
@@ -59,7 +60,20 @@ impl Buffers {
       let prev = i.checked_sub(1).map(|p| &tokens[p]);
       let end = prev.map_or(0, |t| (t.start + t.len) as usize);
       if end > at {
-        return false;
+        let Some(literal) = prev.filter(|t| {
+          matches!(t.kind, K::MultiLineRawStringLiteralToken | K::InterpolatedStringToken)
+        }) else {
+          return false;
+        };
+        let start = literal.start as usize;
+        let from = output.len() - rest.len() - (at - start);
+        let Some(tail) = self.match_string(tree, *literal, &output[from..]) else {
+          return false;
+        };
+        rest = tail.as_bytes();
+        at = end;
+        token = i;
+        continue;
       }
       let mut start = next.start as usize;
       let gap = &bytes[end..start];
@@ -93,9 +107,8 @@ impl Buffers {
         };
         rest = tail;
       } else {
-        let separated = !gap.is_empty() && tail.len() < after.len();
         if let Some(prev) = prev
-          && !safe_spacing(tree, prev, next, tokens.get(i + 1), separated)
+          && !same_spacing(tree, prev, next, gap, &after[..after.len() - tail.len()])
         {
           return false;
         }
@@ -113,17 +126,92 @@ impl Buffers {
       token = i + 1;
     }
   }
+
+  /// Relex only the changed literal, with the usual delimiter and indentation
+  /// checks. The previous lex already has the original string's parts.
+  fn match_string<'a>(&mut self, tree: &Tree, literal: Lexed, after: &'a str) -> Option<&'a str> {
+    let source = tree.text();
+    if literal.kind == K::MultiLineRawStringLiteralToken {
+      let mut trivia = Vec::new();
+      let mut lexer = Lexer::with_ascii(after, &[], &mut trivia, false);
+      if !after.starts_with("\"\"\"") || lexer.scan_string_literal(false).ok()? != literal.kind {
+        return None;
+      }
+      let (value, tail) = after.split_at(lexer.pos);
+      return raw_string_value_lines(spelling(source, &literal))
+        .eq(raw_string_value_lines(value))
+        .then_some(tail);
+    }
+    if !after.starts_with('$') && !after.starts_with("@$") {
+      return None;
+    }
+    let first = self.outer + self.lexer.first_part(literal);
+    // Directive trivia has already been copied to the tree.
+    let (end, parts) = self.lexer.rescan_interpolation(after, &mut self.structures.trivia)?;
+    let old = self.tokens.get(first..first + parts.len())?;
+    let last = old.last()?;
+    if last.start + last.len != literal.start + literal.len {
+      return None;
+    }
+    let raw = old[0].kind == K::InterpolatedMultiLineRawStringStartToken;
+    let left_close = spelling(source, last);
+    let right_close = spelling(after, parts.last()?);
+    let mut prev = None;
+    let (mut a, mut b) = (literal.start as usize, 0);
+    for (x, y) in old.iter().zip(parts) {
+      if x.kind != y.kind || x.contextual != y.contextual {
+        return None;
+      }
+      // The entire expression, including nested strings and format specifiers,
+      // must have the same tokens. Only whitespace between tokens can change.
+      let left = &source.as_bytes()[a..x.start as usize];
+      let right = &after.as_bytes()[b..y.start as usize];
+      if left != right
+        && (!left.iter().all(u8::is_ascii_whitespace)
+          || !right.iter().all(u8::is_ascii_whitespace)
+          || !same_spacing(tree, prev?, x, left, right))
+      {
+        return None;
+      }
+      let (u, v) = (spelling(source, x), spelling(after, y));
+      let same = match x.kind {
+        K::InterpolatedMultiLineRawStringStartToken | K::InterpolatedRawStringEndToken if raw => {
+          u.trim() == v.trim()
+        }
+        K::InterpolatedStringTextToken if raw && prev?.kind != K::ColonToken => {
+          let first = prev?.kind == K::InterpolatedMultiLineRawStringStartToken;
+          raw_lines(u, left_close, first).eq(raw_lines(v, right_close, first))
+        }
+        _ => u == v,
+      };
+      if !same {
+        return None;
+      }
+      a = (x.start + x.len) as usize;
+      b = (y.start + y.len) as usize;
+      prev = Some(x);
+    }
+    Some(&after[end..])
+  }
+}
+
+fn spelling<'a>(source: &'a str, token: &Lexed) -> &'a str {
+  &source[token.start as usize..(token.start + token.len) as usize]
 }
 
 fn skip_space(bytes: &[u8]) -> &[u8] {
   &bytes[bytes.iter().take_while(|b| b.is_ascii_whitespace()).count()..]
 }
 
-/// Match complete line comments and pragmas verbatim. Preserve the newline before
-/// each one and any space separating a slash from the start of a comment. Other
-/// directives, inactive code, block comments and edits within a line fall back.
+fn newline(bytes: &[u8]) -> bool {
+  memchr::memchr2(b'\r', b'\n', bytes).is_some()
+}
+
+/// Match a gap with line comments, or a whole block of directives and inactive
+/// text. Keep the newline before a directive, and do not let a slash join a comment.
 fn match_gap<'a>(mut gap: &[u8], mut output: &'a [u8], previous: Option<K>) -> Option<&'a [u8]> {
-  if gap.iter().all(u8::is_ascii_whitespace) {
+  let first = skip_space(gap);
+  if first.is_empty() {
     return Some(skip_space(output));
   }
   loop {
@@ -133,40 +221,78 @@ fn match_gap<'a>(mut gap: &[u8], mut output: &'a [u8], previous: Option<K>) -> O
     let b = &output[..output.len() - right.len()];
     if previous.is_some()
       && (previous == Some(K::SlashToken) && a.is_empty() != b.is_empty()
-        || a.contains(&b'\n') != b.contains(&b'\n')
-        || a.contains(&b'\r')
-        || b.contains(&b'\r'))
+        || (newline(a) != newline(b)
+          && !matches!(
+            previous,
+            Some(
+              K::CommaToken
+                | K::SemicolonToken
+                | K::OpenBraceToken
+                | K::CloseBraceToken
+                | K::OpenParenToken
+            )
+          )))
     {
       return None;
     }
     if left.is_empty() {
       return Some(right);
     }
-    if !left.starts_with(b"//") && !left.starts_with(b"#pragma ") {
+    if left.starts_with(b"#") {
+      // Directives can follow header comments. Keep the entire block
+      // byte for byte, including whitespace inside disabled branches.
+      if previous.is_some() && (!newline(a) || !newline(b)) {
+        return None;
+      }
+      let body = left.trim_ascii_end();
+      let rest = right.strip_prefix(body)?;
+      let tail = skip_space(rest);
+      if !tail.is_empty()
+        && (!newline(&left[body.len()..]) || !newline(&rest[..rest.len() - tail.len()]))
+      {
+        return None;
+      }
+      return Some(tail);
+    }
+    if left.starts_with(b"/*") {
+      let end = memchr::memmem::find(&left[2..], b"*/")? + 4;
+      output = right.strip_prefix(&left[..end])?;
+      gap = &left[end..];
+      if !skip_space(gap).starts_with(b"#") {
+        continue;
+      }
       return None;
     }
-    let end = memchr::memchr(b'\n', left)?;
-    let line = &left[..end];
-    if !line.is_ascii() || line.contains(&b'\r') {
+    if !left.starts_with(b"//") {
+      return None;
+    }
+    let end = memchr::memchr2(b'\r', b'\n', left)?;
+    let line = left[..end].trim_ascii_end();
+    // Unicode can end a C# line too. Leave those comments to the lexer.
+    if !line.is_ascii()
+      && std::str::from_utf8(line).ok()?.contains(['\u{85}', '\u{2028}', '\u{2029}'])
+    {
       return None;
     }
     output = right.strip_prefix(line)?;
-    if output.first() != Some(&b'\n') {
+    let after = output.iter().take_while(|&&b| matches!(b, b' ' | b'\t')).count();
+    output = &output[after..];
+    if !matches!(output.first(), Some(b'\n' | b'\r')) {
       return None;
     }
     gap = &left[end..];
   }
 }
 
-/// Preserve gaps that prevent tokens merging and line breaks observed by the parser
-/// after a dot and between a type and a declarator.
-fn safe_spacing(
-  tree: &Tree,
-  prev: &Lexed,
-  next: &Lexed,
-  following: Option<&Lexed>,
-  separated: bool,
-) -> bool {
+/// When both gaps contain whitespace, only the line break can affect
+/// the parser. Otherwise rule out merging or splitting tokens as well.
+fn same_spacing(tree: &Tree, prev: &Lexed, next: &Lexed, left: &[u8], right: &[u8]) -> bool {
+  if !left.is_empty() && !right.is_empty() {
+    return (!next.follows_type && prev.kind != K::DotToken) || newline(left) == newline(right);
+  }
+  if next.follows_type {
+    return false;
+  }
   let delimiter = |kind| {
     matches!(
       kind,
@@ -187,13 +313,20 @@ fn safe_spacing(
       next.kind != K::IdentifierToken
         || token_parent(tree, prev).is_some_and(|p| p.kind() != K::TupleType)
     }
+    (K::StringLiteralToken, K::DotToken | K::PlusToken)
+    | (K::QuestionToken, K::GreaterThanToken) => true,
+    (kind, K::GreaterThanToken) if members::is_predefined_type(kind) => true,
     (K::LessThanToken, kind) => kind == K::IdentifierToken || members::is_predefined_type(kind),
     (K::GreaterThanToken, K::GreaterThanToken) => {
       token_parent(tree, prev).is_some_and(|p| p.kind() == K::TypeArgumentList)
     }
     (
       K::IdentifierToken,
-      K::EqualsGreaterThanToken | K::GreaterThanToken | K::QuestionToken | K::DotToken,
+      K::EqualsGreaterThanToken
+      | K::GreaterThanToken
+      | K::LessThanToken
+      | K::QuestionToken
+      | K::DotToken,
     ) => true,
     (
       K::CloseBracketToken
@@ -204,31 +337,9 @@ fn safe_spacing(
       | K::QuestionToken,
       K::DotToken,
     ) => true,
-    (K::DotToken, _) => false,
+    (K::DotToken, K::IdentifierToken) => newline(left) == newline(right),
     (K::CloseBracketToken, K::QuestionToken) => true,
-    (_, K::IdentifierToken) => {
-      if !separated {
-        return false;
-      }
-      // A line break after a type can affect ParseVariableDeclarator. For
-      // contextual keywords rule out the same lookahead as the parser.
-      let could_end_type = members::is_predefined_type(prev.kind)
-        || matches!(
-          prev.kind,
-          K::IdentifierToken
-            | K::QuestionToken
-            | K::GreaterThanToken
-            | K::AsteriskToken
-            | K::CloseBracketToken
-        );
-      !could_end_type
-        || following.is_some_and(|t| {
-          t.kind == K::IdentifierToken
-            || (next.contextual != K::IdentifierToken
-              && !member_parts::continues_expression(t.kind))
-        })
-    }
-    _ => separated,
+    _ => false,
   }
 }
 
@@ -263,31 +374,91 @@ fn allows_trailing_comma(tree: &Tree, close: &Lexed) -> bool {
     })
 }
 
-/// An initial run of ordinary using directives can be permuted as complete
-/// statements. Check the multiset, including duplicates, and resume after the last
-/// semicolon. Preprocessor directives and comments between imports take the full path.
-fn sorted_usings<'a>(tree: &Tree, list: Node<'_>, output: &'a str) -> Option<&'a str> {
+/// One complete import, or one simple conditional group. A group can move
+/// only as a unit. Reject comments, nested directives and anything that
+/// could change which symbols apply to the rest of the file.
+fn import(text: &str) -> Option<&str> {
+  fn ordinary(text: &str) -> bool {
+    text.strip_prefix("using ").and_then(|s| s.strip_suffix(';')).is_some_and(|s| {
+      s.bytes().all(|b| {
+        b.is_ascii_alphanumeric()
+          || matches!(b, b'.' | b'_' | b':' | b' ' | b'=' | b'<' | b'>' | b',' | b'@')
+      })
+    })
+  }
+  if let Some(group) = text.strip_prefix("#if ") {
+    let (condition, rest) = group.split_once('\n')?;
+    let (body, tail) = rest.split_once("#endif")?;
+    if !condition.trim_ascii().is_empty()
+      && condition.bytes().all(|b| b.is_ascii_alphanumeric() || b"_!()|&= \t\r".contains(&b))
+      && body.ends_with('\n')
+      && body.lines().all(|line| ordinary(line.trim_ascii()))
+      && tail.starts_with(['\n', '\r'])
+    {
+      return Some(&text[..text.len() - tail.len()]);
+    }
+    return None;
+  }
+  let statement = &text[..text.find(';')? + 1];
+  ordinary(statement).then_some(statement)
+}
+
+/// Compare complete statements, including duplicates. A final conditional
+/// may extend past the list's last semicolon. Stop at the last ordinary
+/// statement so that its following gap is checked in the usual way.
+fn sorted_usings<'a>(list: Node<'_>, output: &'a str) -> Option<(usize, &'a str)> {
   let mut before = SmallVec::<[&str; 16]>::new();
   let mut after = SmallVec::<[&str; 16]>::new();
-  let mut prev = list.span_start();
+  let mut input = list.text();
+  let mut last = (0, 0);
+  let mut prefix = None;
+  while !input.is_empty() {
+    let Some(unit) = import(input) else {
+      if input.starts_with("#if ") {
+        break;
+      }
+      return None;
+    };
+    if unit.starts_with('#') && prefix.is_none() {
+      prefix = Some(last);
+    }
+    before.push(unit);
+    input = &input[unit.len()..];
+    if unit.ends_with(';') {
+      last = (before.len(), list.span_end() - input.len());
+    }
+    input = input.trim_ascii_start();
+  }
+  let (count, mut end) = last;
+  if count == 0 {
+    return None;
+  }
+  before.truncate(count);
   let mut rest = output;
-  for item in list.child_nodes() {
-    let text = item.text();
-    if !text.strip_prefix("using ")?.strip_suffix(';')?.bytes().all(|b| {
-      b.is_ascii_alphanumeric()
-        || matches!(b, b'.' | b'_' | b':' | b' ' | b'=' | b'<' | b'>' | b',' | b'@')
-    }) || !tree.text()[prev..item.span_start()].bytes().all(|b| b.is_ascii_whitespace())
+  for i in 0..count {
+    let next = rest.trim_ascii_start();
+    let unit = import(next)?;
+    // A stationary conditional can terminate the sorted prefix. Leave
+    // the rest, including that directive, to the ordinary gap checks.
+    if let Some((n, pos)) = prefix
+      && n == i
+      && unit == before[i]
     {
+      end = pos;
+      before.truncate(i);
+      break;
+    }
+    if unit.starts_with('#') && !newline(&rest.as_bytes()[..rest.len() - next.len()]) {
       return None;
     }
-    before.push(text);
-    rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
-    let n = rest.find(';')? + 1;
-    after.push(&rest[..n]);
-    rest = &rest[n..];
-    prev = item.span_end();
+    after.push(unit);
+    rest = &next[unit.len()..];
+  }
+  // The only supported move across a condition puts the group last.
+  if before.iter().any(|s| s.starts_with('#')) && !after.last()?.starts_with('#') {
+    return None;
   }
   before.sort_unstable();
   after.sort_unstable();
-  (before == after).then_some(rest)
+  (before == after).then_some((end, rest))
 }

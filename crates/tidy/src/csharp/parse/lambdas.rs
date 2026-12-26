@@ -419,7 +419,7 @@ fn continues_type(kind: K) -> bool {
 }
 
 /// Rule out common calls before speculatively parsing a return type and parameter list.
-fn possible_return_type(mut tail: &[Lexed]) -> bool {
+pub(super) fn possible_return_type(mut tail: &[Lexed]) -> bool {
   while let [dot, name, rest @ ..] = tail
     && dot.kind == K::DotToken
     && name.kind == K::IdentifierToken
@@ -441,15 +441,32 @@ fn possible_return_type(mut tail: &[Lexed]) -> bool {
     {
       after.kind == K::EqualsGreaterThanToken
     }
-    [arg, ..] => !matches!(
-      arg.kind,
-      K::StringLiteralToken
-        | K::NumericLiteralToken
-        | K::TrueKeyword
-        | K::FalseKeyword
-        | K::NullKeyword
-        | K::NewKeyword
-    ),
-    _ => true,
+    [arg, ..]
+      if matches!(
+        arg.kind,
+        K::StringLiteralToken
+          | K::NumericLiteralToken
+          | K::TrueKeyword
+          | K::FalseKeyword
+          | K::NullKeyword
+          | K::NewKeyword
+      ) =>
+    {
+      false
+    }
+    _ => {
+      // Stop at the first nontrivial parameter. A list of names, dots and
+      // commas has no nested parentheses, attributes or default values.
+      for (i, token) in args.iter().take(12).enumerate() {
+        match token.kind {
+          K::IdentifierToken | K::DotToken | K::CommaToken => {}
+          K::CloseParenToken => {
+            return args.get(i + 1).is_some_and(|it| it.kind == K::EqualsGreaterThanToken);
+          }
+          _ => break,
+        }
+      }
+      true
+    }
   }
 }

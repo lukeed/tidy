@@ -549,27 +549,30 @@ impl Lexer<'_> {
     })
   }
 
-  /// An interpolated string, at its `$` or `@`: pushes it to `out`, and its parts to the lexer's parts.
-  pub(super) fn scan_interpolated_string(&mut self, out: &mut Vec<Lexed>) -> LResult<SyntaxKind> {
+  /// An interpolated string, at its `$` or `@`: appends its parts to the lexer's parts.
+  pub(super) fn scan_interpolated_string(&mut self) -> LResult<SyntaxKind> {
     let start = self.pos;
     let base = self.holes_len();
     let scan = self.scan_string_top(true, true)?;
     self.check_dedentation(start, &scan, base)?;
     let end = self.pos;
     let mut parts = self.take_buffer();
+    fn part(empty: u32, kind: SyntaxKind, start: u32, end: u32) -> Lexed {
+      Lexed {
+        follows_type: false,
+        kind,
+        contextual: kind,
+        start,
+        len: end - start,
+        leading: empty,
+        leading_count: 0,
+        end: empty,
+        flags: crate::csharp::syntax::token_flags::text(kind, None),
+      }
+    }
     let empty = self.trivia.len() as u32;
-    let part = |kind: SyntaxKind, start: u32, end: u32| Lexed {
-      kind,
-      contextual: kind,
-      start,
-      len: end - start,
-      leading: empty,
-      trailing: empty,
-      end: empty,
-      parts: 0,
-      flags: 0,
-    };
     parts.push(part(
+      empty,
       match scan.kind {
         StringKind::Normal => SyntaxKind::InterpolatedStringStartToken,
         StringKind::Verbatim => SyntaxKind::InterpolatedVerbatimStringStartToken,
@@ -583,44 +586,23 @@ impl Lexer<'_> {
     for index in base..base + scan.holes {
       let hole = self.hole(index);
       if hole.open.0 > content {
-        parts.push(part(SyntaxKind::InterpolatedStringTextToken, content, hole.open.0));
+        parts.push(part(empty, SyntaxKind::InterpolatedStringTextToken, content, hole.open.0));
       }
       self.lex_hole(&hole, &mut parts)?;
       let empty = self.trivia.len() as u32;
-      let part = |kind: SyntaxKind, start: u32, end: u32| Lexed {
-        kind,
-        contextual: kind,
-        start,
-        len: end - start,
-        leading: empty,
-        trailing: empty,
-        end: empty,
-        parts: 0,
-        flags: 0,
-      };
       if let Some(colon) = hole.colon {
-        parts.push(part(SyntaxKind::ColonToken, colon, colon + 1));
-        parts.push(part(SyntaxKind::InterpolatedStringTextToken, colon + 1, hole.close.0));
+        parts.push(part(empty, SyntaxKind::ColonToken, colon, colon + 1));
+        parts.push(part(empty, SyntaxKind::InterpolatedStringTextToken, colon + 1, hole.close.0));
       }
-      parts.push(part(SyntaxKind::CloseBraceToken, hole.close.0, hole.close.1));
+      parts.push(part(empty, SyntaxKind::CloseBraceToken, hole.close.0, hole.close.1));
       content = hole.close.1;
     }
     let empty = self.trivia.len() as u32;
-    let part = |kind: SyntaxKind, start: u32, end: u32| Lexed {
-      kind,
-      contextual: kind,
-      start,
-      len: end - start,
-      leading: empty,
-      trailing: empty,
-      end: empty,
-      parts: 0,
-      flags: 0,
-    };
     if scan.close.0 > content {
-      parts.push(part(SyntaxKind::InterpolatedStringTextToken, content, scan.close.0));
+      parts.push(part(empty, SyntaxKind::InterpolatedStringTextToken, content, scan.close.0));
     }
     parts.push(part(
+      empty,
       match scan.kind {
         StringKind::Normal | StringKind::Verbatim => SyntaxKind::InterpolatedStringEndToken,
         _ => SyntaxKind::InterpolatedRawStringEndToken,
@@ -630,19 +612,8 @@ impl Lexer<'_> {
     ));
     self.truncate_holes(base);
     self.pos = end;
-    let first = self.append_parts(&mut parts);
+    self.append_parts(&mut parts);
     self.give_buffer(parts);
-    out.push(Lexed {
-      kind: SyntaxKind::InterpolatedStringToken,
-      contextual: SyntaxKind::InterpolatedStringToken,
-      start: start as u32,
-      len: (end - start) as u32,
-      leading: 0,
-      trailing: 0,
-      end: 0,
-      parts: first as u32,
-      flags: 0,
-    });
     Ok(SyntaxKind::InterpolatedStringToken)
   }
 
@@ -655,20 +626,22 @@ impl Lexer<'_> {
     let result = (|| {
       let has_comment = self.lex_trailing_trivia()?;
       out.push(Lexed {
+        follows_type: false,
         kind: SyntaxKind::OpenBraceToken,
         contextual: SyntaxKind::OpenBraceToken,
         start: hole.open.0,
         len: hole.open.1 - hole.open.0,
         leading,
-        trailing: leading,
+        leading_count: 0,
         end: self.trivia.len() as u32,
-        parts: 0,
         flags: if has_comment { crate::csharp::syntax::token_flags::TRAILING_COMMENT } else { 0 },
       });
-      while self.lex_token(out)? != SyntaxKind::EndOfFileToken {}
-      // The end of the expression, which the parser doesn't add to the tree.
-      if let Some(end) = out.last_mut() {
-        end.parts = u32::MAX;
+      loop {
+        let token = self.lex_token()?;
+        out.push(token);
+        if token.kind == SyntaxKind::EndOfFileToken {
+          break;
+        }
       }
       Ok(())
     })();

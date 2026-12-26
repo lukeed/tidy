@@ -60,6 +60,19 @@ pub(crate) mod token_flags {
   pub const TRAILING_COMMENT: u8 = 2;
   /// Token kind may require special multi-line text printing (or is `None`).
   pub const SPECIAL_TEXT: u8 = 4;
+
+  pub(crate) fn text(kind: super::SyntaxKind, first: Option<u8>) -> u8 {
+    use super::SyntaxKind as K;
+    match kind {
+      K::None
+      | K::InterpolatedStringTextToken
+      | K::MultiLineRawStringLiteralToken
+      | K::InterpolatedMultiLineRawStringStartToken
+      | K::InterpolatedRawStringEndToken => SPECIAL_TEXT,
+      K::StringLiteralToken if matches!(first, None | Some(b'@')) => SPECIAL_TEXT,
+      _ => 0,
+    }
+  }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -67,9 +80,9 @@ pub(crate) struct NodeData {
   pub kind: SyntaxKind,
   pub flags: u8,
   pub parent: u32,
-  /// Its slots: `slots[first_slot..first_slot + slot_count]`.
+  /// Number of slots, saturated for long lists. See `Tree::slot_range`.
+  pub slot_count: u8,
   pub first_slot: u32,
-  pub slot_count: u32,
   /// Its tokens: `tokens[first_token..end_token]`.
   pub first_token: u32,
   pub end_token: u32,
@@ -84,10 +97,34 @@ pub(crate) struct TokenData {
   /// Where its text is in [`Tree::text`], without its trivia.
   pub start: u32,
   pub len: u32,
-  /// Its leading trivia, `trivia[leading..trailing]`, then its trailing trivia, `trivia[trailing..end]`.
+  /// Its trivia, `trivia[leading..end]`, split at the start of the token.
   pub leading: u32,
-  pub trailing: u32,
   pub end: u32,
+  pub leading_count: u8,
+}
+
+impl TokenData {
+  /// Almost all tokens have at most a few leading trivia. Long runs of
+  /// comments or empty lines can find the split by source position.
+  #[inline]
+  pub(crate) fn trailing(&self, trivia: &[TriviaData]) -> u32 {
+    trailing(trivia, self.start, self.leading, self.leading_count, self.end)
+  }
+}
+
+#[inline]
+pub(crate) fn trailing(
+  trivia: &[TriviaData],
+  start: u32,
+  leading: u32,
+  count: u8,
+  end: u32,
+) -> u32 {
+  if count != u8::MAX {
+    return leading + count as u32;
+  }
+  let items = &trivia[leading as usize..end as usize];
+  leading + items.partition_point(|item| item.start < start) as u32
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,6 +176,21 @@ impl Tree {
     Token { tree: self, id }
   }
 
+  /// Nodes and their slots are appended together, including when a parse resumes
+  /// after a reset. Lists of any size use the same representation.
+  #[inline]
+  pub(crate) fn slot_range(&self, node: u32) -> std::ops::Range<usize> {
+    let index = node as usize;
+    let data = &self.nodes[index];
+    let start = data.first_slot as usize;
+    let end = if data.slot_count == u8::MAX {
+      self.nodes.get(index + 1).map_or(self.slots.len(), |next| next.first_slot as usize)
+    } else {
+      start + data.slot_count as usize
+    };
+    start..end
+  }
+
   // ───────────────────────────── building ─────────────────────────────
 
   #[cfg(any(test, tidy_bench))]
@@ -167,7 +219,7 @@ impl Tree {
     trailing: u32,
     end: u32,
   ) -> u32 {
-    let mut flags = 0u8;
+    let mut flags = token_flags::text(kind, self.text.as_bytes().get(start as usize).copied());
     if leading != trailing {
       for t in &self.trivia[leading as usize..trailing as usize] {
         if !matches!(t.kind, SyntaxKind::WhitespaceTrivia | SyntaxKind::EndOfLineTrivia) {
@@ -187,35 +239,21 @@ impl Tree {
         }
       }
     }
-    self.add_token_with_flags(kind, start, len, leading, trailing, end, flags)
+    self.push_token(TokenData {
+      kind,
+      flags,
+      parent: NONE,
+      start,
+      len,
+      leading,
+      leading_count: (trailing - leading).min(u8::MAX as u32) as u8,
+      end,
+    })
   }
 
-  /// Adds a token with precomputed trivia flags (`LEADING_NON_WS` / `TRAILING_COMMENT`).
   #[inline]
-  #[allow(clippy::too_many_arguments)]
-  pub(crate) fn add_token_with_flags(
-    &mut self,
-    kind: SyntaxKind,
-    start: u32,
-    len: u32,
-    leading: u32,
-    trailing: u32,
-    end: u32,
-    mut flags: u8,
-  ) -> u32 {
-    if matches!(
-      kind,
-      SyntaxKind::None
-        | SyntaxKind::InterpolatedStringTextToken
-        | SyntaxKind::MultiLineRawStringLiteralToken
-        | SyntaxKind::InterpolatedMultiLineRawStringStartToken
-        | SyntaxKind::InterpolatedRawStringEndToken
-    ) || (kind == SyntaxKind::StringLiteralToken
-      && (self.text.is_empty() || self.text.as_bytes().get(start as usize) == Some(&b'@')))
-    {
-      flags |= token_flags::SPECIAL_TEXT;
-    }
-    self.tokens.push(TokenData { kind, flags, parent: NONE, start, len, leading, trailing, end });
+  pub(crate) fn push_token(&mut self, token: TokenData) -> u32 {
+    self.tokens.push(token);
     self.tokens.len() as u32 - 1
   }
 
@@ -224,7 +262,6 @@ impl Tree {
   pub(crate) fn add_node(&mut self, kind: SyntaxKind, slots: &[Elem], flags: u8) -> u32 {
     let id = self.nodes.len() as u32;
     let first_slot = self.slots.len() as u32;
-    self.slots.extend_from_slice(slots);
     let (mut first_token, mut end_token) = (NONE, 0);
     for &slot in slots {
       let (start, end) = if let Some(token) = slot.as_token() {
@@ -237,15 +274,7 @@ impl Tree {
         if kind != SyntaxKind::List {
           data.parent = id;
           if data.kind == SyntaxKind::List {
-            let (first, count) = (data.first_slot as usize, data.slot_count as usize);
-            for at in first..first + count {
-              let elem = self.slots[at];
-              if let Some(token) = elem.as_token() {
-                self.tokens[token as usize].parent = id;
-              } else if let Some(node) = elem.as_node() {
-                self.nodes[node as usize].parent = id;
-              }
-            }
+            self.adopt_list(node, id);
           }
         }
         let data = &self.nodes[node as usize];
@@ -261,17 +290,28 @@ impl Tree {
     if first_token == NONE {
       first_token = 0;
     }
-    let slot_count = slots.len() as u32;
+    self.slots.extend_from_slice(slots);
     self.nodes.push(NodeData {
       kind,
       flags,
       parent: NONE,
       first_slot,
-      slot_count,
+      slot_count: slots.len().min(u8::MAX as usize) as u8,
       first_token,
       end_token,
     });
     id
+  }
+
+  /// List elements have the parent of the list, just as in Roslyn.
+  pub(crate) fn adopt_list(&mut self, list: u32, parent: u32) {
+    for &elem in &self.slots[self.slot_range(list)] {
+      if let Some(token) = elem.as_token() {
+        self.tokens[token as usize].parent = parent;
+      } else if let Some(node) = elem.as_node() {
+        self.nodes[node as usize].parent = parent;
+      }
+    }
   }
 
   /// The lengths of the arrays, to go back to with [`Tree::truncate`] when a speculative parse fails.
@@ -373,12 +413,14 @@ impl<'t> Node<'t> {
   }
 
   pub fn slot_count(self) -> usize {
-    self.data().slot_count as usize
+    self.tree.slot_range(self.id).len()
   }
 
   pub(crate) fn slot(self, index: usize) -> Elem {
     let data = self.data();
-    if index >= data.slot_count as usize {
+    if index >= data.slot_count as usize
+      && (data.slot_count != u8::MAX || index >= self.slot_count())
+    {
       return Elem::ABSENT;
     }
     self.tree.slots[data.first_slot as usize + index]
@@ -417,16 +459,10 @@ impl<'t> Node<'t> {
   /// Its nodes and tokens, with lists flattened: Roslyn's `ChildNodesAndTokens`.
   pub fn children(self) -> impl DoubleEndedIterator<Item = Child<'t>> + Clone {
     let tree = self.tree;
-    let data = self.data();
-    let range = data.first_slot as usize..(data.first_slot + data.slot_count) as usize;
-    tree.slots[range].iter().flat_map(move |&slot| {
+    tree.slots[tree.slot_range(self.id)].iter().flat_map(move |&slot| {
       let (inner, single): (&[Elem], Option<Elem>) = match slot.as_node() {
         Some(node) if tree.nodes[node as usize].kind == SyntaxKind::List => {
-          let list = &tree.nodes[node as usize];
-          (
-            &tree.slots[list.first_slot as usize..(list.first_slot + list.slot_count) as usize],
-            None,
-          )
+          (&tree.slots[tree.slot_range(node)], None)
         }
         _ => (&[], (!slot.is_absent()).then_some(slot)),
       };
@@ -624,7 +660,7 @@ impl<'t> Token<'t> {
       return TriviaList { tree: self.tree, start: 0, end: 0 };
     }
     let data = self.data();
-    TriviaList { tree: self.tree, start: data.leading, end: data.trailing }
+    TriviaList { tree: self.tree, start: data.leading, end: data.trailing(&self.tree.trivia) }
   }
 
   pub fn trailing_trivia(self) -> TriviaList<'t> {
@@ -632,7 +668,7 @@ impl<'t> Token<'t> {
       return TriviaList { tree: self.tree, start: 0, end: 0 };
     }
     let data = self.data();
-    TriviaList { tree: self.tree, start: data.trailing, end: data.end }
+    TriviaList { tree: self.tree, start: data.trailing(&self.tree.trivia), end: data.end }
   }
 
   /// Roslyn's `SpanStart`.
@@ -852,41 +888,39 @@ impl<'t> IntoIterator for TriviaList<'t> {
 #[derive(Clone, Copy)]
 pub struct SyntaxList<'t, T = Node<'t>> {
   tree: &'t Tree,
-  /// The `List` node, or `NONE` if the list is empty.
-  list: u32,
+  /// Resolve the list's slots once. The range fits alongside the tree
+  /// pointer and is shared by all typed views of the list.
+  start: u32,
+  end: u32,
   _of: PhantomData<T>,
 }
 
 impl<'t, T: Typed<'t>> SyntaxList<'t, T> {
   fn new(tree: &'t Tree, slot: Elem) -> Self {
-    let list = match slot.as_node() {
+    let range = match slot.as_node() {
       Some(node) => {
         debug_assert_eq!(tree.nodes[node as usize].kind, SyntaxKind::List);
-        node
+        tree.slot_range(node)
       }
-      None => NONE,
+      None => 0..0,
     };
-    SyntaxList { tree, list, _of: PhantomData }
+    SyntaxList { tree, start: range.start as u32, end: range.end as u32, _of: PhantomData }
   }
 
   pub(crate) fn typed<U: Typed<'t>>(self) -> SyntaxList<'t, U> {
-    SyntaxList { tree: self.tree, list: self.list, _of: PhantomData }
+    SyntaxList { tree: self.tree, start: self.start, end: self.end, _of: PhantomData }
   }
 
   fn elems(self) -> &'t [Elem] {
-    if self.list == NONE {
-      return &[];
-    }
-    let data = &self.tree.nodes[self.list as usize];
-    &self.tree.slots[data.first_slot as usize..(data.first_slot + data.slot_count) as usize]
+    &self.tree.slots[self.start as usize..self.end as usize]
   }
 
   pub fn len(self) -> usize {
-    self.elems().len()
+    (self.end - self.start) as usize
   }
 
   pub fn is_empty(self) -> bool {
-    self.list == NONE || self.len() == 0
+    self.start == self.end
   }
 
   pub fn get(self, index: usize) -> T {
@@ -923,7 +957,7 @@ impl<'t, T: Typed<'t>> SeparatedList<'t, T> {
 
   /// The number of nodes.
   pub fn len(self) -> usize {
-    self.inner.elems().len().div_ceil(2)
+    self.inner.len().div_ceil(2)
   }
 
   pub fn is_empty(self) -> bool {
@@ -958,7 +992,7 @@ impl<'t, T: Typed<'t>> SeparatedList<'t, T> {
 
   /// The number of separators: Roslyn's `SeparatorCount`.
   pub fn separator_count(self) -> usize {
-    self.inner.elems().len() / 2
+    self.inner.len() / 2
   }
 
   /// Roslyn's `GetSeparator(index)`: the separator after the node at `index`.

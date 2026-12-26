@@ -47,8 +47,9 @@ pub(super) mod term {
 const MAX_DEPTH: u32 = 1500;
 
 pub(super) struct Parser<'a> {
-  pub(super) tokens: &'a [Lexed],
+  pub(super) tokens: &'a mut [Lexed],
   pub(super) outer: usize,
+  pub(super) lexer: &'a super::lexer::Scratch,
   /// The current token, which only `seek` moves.
   pos: usize,
   /// The kind and the contextual kind of the current token, kept by `seek`.
@@ -95,17 +96,19 @@ pub(super) struct Reset {
 impl<'a> Parser<'a> {
   /// A parser of `tokens` into `tree`, with `scratch` for its lists.
   pub(super) fn new(
-    tokens: &'a [Lexed],
+    tokens: &'a mut [Lexed],
     outer: usize,
+    lexer: &'a super::lexer::Scratch,
     tree: &'a mut Tree,
     scratch: Vec<Elem>,
   ) -> Self {
     Parser {
-      tokens,
       outer,
+      lexer,
       pos: 0,
       cur_kind: tokens[0].kind,
       cur_contextual: tokens[0].contextual,
+      tokens,
       tree,
       scratch,
       speculating: 0,
@@ -135,6 +138,12 @@ impl<'a> Parser<'a> {
     self.pos
   }
 
+  /// The parser can distinguish a line break here. An edit at this gap
+  /// must preserve it even when we go back and try a different parse.
+  pub(super) fn mark_declarator(&mut self) {
+    self.tokens[self.pos].follows_type = true;
+  }
+
   /// Makes the token at `pos` the current one.
   #[inline]
   pub(super) fn seek(&mut self, pos: usize) {
@@ -158,12 +167,7 @@ impl<'a> Parser<'a> {
   #[inline]
   pub(super) fn peek(&self, n: usize) -> &Lexed {
     if n == 1 {
-      let at = self.pos;
-      return if self.tokens[at].kind == K::EndOfFileToken {
-        &self.tokens[at]
-      } else {
-        &self.tokens[at + 1]
-      };
+      return &self.tokens[self.pos + usize::from(self.cur_kind != K::EndOfFileToken)];
     }
     let mut at = self.pos;
     for _ in 0..n {
@@ -193,21 +197,14 @@ impl<'a> Parser<'a> {
 
   /// Adds a token of the text to the tree, as `kind`.
   pub(super) fn add_token(&mut self, token: Lexed, kind: K) -> Elem {
-    Elem::token(self.tree.add_token_with_flags(
-      kind,
-      token.start,
-      token.len,
-      token.leading,
-      token.trailing,
-      token.end,
-      token.flags,
-    ))
+    Elem::token(self.tree.push_token(token.into_token(kind, NONE)))
   }
 
   /// Roslyn's `EatToken()`.
   pub(super) fn eat(&mut self) -> Elem {
-    let token = self.tokens[self.pos];
+    let pos = self.pos;
     self.advance();
+    let token = self.tokens[pos];
     self.add_token(token, token.kind)
   }
 
@@ -386,14 +383,37 @@ impl<'a> Parser<'a> {
 
   // ───────────────────────────── nodes ─────────────────────────────
 
+  /// A single-token name, literal or predefined type. Its span and parent
+  /// are known before the token and the node go into their respective arenas.
+  pub(super) fn leaf(&mut self, kind: K) -> Elem {
+    debug_assert_eq!(nodes::slot_count(kind), Some(1));
+    let token = *self.cur();
+    self.advance();
+    let tree = &mut *self.tree;
+    let id = tree.nodes.len() as u32;
+    let first_token = tree.push_token(token.into_token(token.kind, id));
+    let first_slot = tree.slots.len() as u32;
+    tree.slots.push(Elem::token(first_token));
+    tree.nodes.push(NodeData {
+      kind,
+      flags: 0,
+      parent: NONE,
+      first_slot,
+      slot_count: 1,
+      first_token,
+      end_token: first_token + 1,
+    });
+    Elem::node(id)
+  }
+
   pub(super) fn node<const N: usize>(&mut self, kind: K, slots: &[Elem; N]) -> Elem {
+    const { assert!(N < u8::MAX as usize) };
     debug_assert_eq!(nodes::slot_count(kind), Some(slots.len()), "{kind:?}");
     // `Tree::add_node`, for the few slots of a node.
     let tree = &mut *self.tree;
     let id = tree.nodes.len() as u32;
     let first_slot = tree.slots.len() as u32;
     let (mut first_token, mut end_token) = (NONE, 0);
-    tree.slots.extend_from_slice(slots);
     for &slot in slots {
       let (start, end) = if let Some(token) = slot.as_token() {
         tree.tokens[token as usize].parent = id;
@@ -403,15 +423,7 @@ impl<'a> Parser<'a> {
         data.parent = id;
         let range = (data.first_token, data.end_token);
         if data.kind == K::List {
-          let (first, count) = (data.first_slot as usize, data.slot_count as usize);
-          for at in first..first + count {
-            let elem = tree.slots[at];
-            if let Some(token) = elem.as_token() {
-              tree.tokens[token as usize].parent = id;
-            } else if let Some(node) = elem.as_node() {
-              tree.nodes[node as usize].parent = id;
-            }
-          }
+          tree.adopt_list(node, id);
         }
         range
       } else {
@@ -425,12 +437,13 @@ impl<'a> Parser<'a> {
     if first_token == NONE {
       first_token = 0;
     }
+    tree.slots.extend_from_slice(slots);
     tree.nodes.push(NodeData {
       kind,
       flags: 0,
       parent: NONE,
       first_slot,
-      slot_count: slots.len() as u32,
+      slot_count: N as u8,
       first_token,
       end_token,
     });
@@ -473,7 +486,7 @@ impl<'a> Parser<'a> {
       flags: 0,
       parent: NONE,
       first_slot,
-      slot_count: count as u32,
+      slot_count: count.min(u8::MAX as usize) as u8,
       first_token,
       end_token,
     });
@@ -495,15 +508,11 @@ impl<'a> Parser<'a> {
   /// A slot of a node.
   pub(super) fn slot(&self, elem: Elem, index: usize) -> Elem {
     let Some(node) = elem.as_node() else { return Elem::ABSENT };
-    let data = &self.tree.nodes[node as usize];
-    if index >= data.slot_count as usize {
-      return Elem::ABSENT;
-    }
-    self.tree.slots[data.first_slot as usize + index]
+    self.tree.node(node).slot(index)
   }
 
   pub(super) fn slot_count(&self, elem: Elem) -> usize {
-    elem.as_node().map_or(0, |node| self.tree.nodes[node as usize].slot_count as usize)
+    elem.as_node().map_or(0, |node| self.tree.node(node).slot_count())
   }
 
   /// Changes the kind of a node, as Roslyn's conversions of one node to another with the same slots do.

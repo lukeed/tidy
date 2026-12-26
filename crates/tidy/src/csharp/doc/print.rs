@@ -2,7 +2,6 @@
 
 use super::propagate::Task;
 use super::*;
-use std::cell::Cell;
 
 /// The options of the printer: CSharpier's `PrinterOptions`.
 #[derive(Clone, Debug)]
@@ -30,45 +29,39 @@ struct Command {
   mode: Mode,
 }
 
-struct Indent {
-  value: String,
-  length: usize,
-  increased: Cell<u32>,
-}
-
-/// `Indenter`: indents in an arena, each made once.
+/// Every indent is a prefix of the deepest one. Keep the line ending
+/// at the front so an ordinary newline and its indent take a single copy.
+#[derive(Default)]
 struct Indents {
-  list: Vec<Indent>,
-  use_tabs: bool,
-  size: usize,
+  line: String,
+  eol: usize,
+  step: usize,
+  ch: char,
 }
 
 impl Indents {
-  fn new(use_tabs: bool, size: usize) -> Self {
-    Indents {
-      list: vec![Indent { value: String::new(), length: 0, increased: Cell::new(u32::MAX) }],
-      use_tabs,
-      size,
-    }
+  fn reset(&mut self, options: &PrintOptions<'_>) {
+    self.line.clear();
+    self.line.push_str(options.end_of_line);
+    self.eol = self.line.len();
+    self.step = if options.use_tabs { 1 } else { options.indent_size };
+    self.ch = if options.use_tabs { '\t' } else { ' ' };
   }
 
-  fn increase(&mut self, at: u32) -> u32 {
-    let increased = self.list[at as usize].increased.get();
-    if increased != u32::MAX {
-      return increased;
+  fn increase(&mut self, level: u32) -> u32 {
+    let next = level + 1;
+    if self.eol + next as usize * self.step > self.line.len() {
+      self.line.extend(std::iter::repeat_n(self.ch, self.step));
     }
-    let indent = &self.list[at as usize];
-    let mut value = indent.value.clone();
-    if self.use_tabs {
-      value.push('\t');
-    } else {
-      value.extend(std::iter::repeat_n(' ', self.size));
-    }
-    let length = indent.length + self.size;
-    self.list.push(Indent { value, length, increased: Cell::new(u32::MAX) });
-    let new = self.list.len() as u32 - 1;
-    self.list[at as usize].increased.set(new);
-    new
+    next
+  }
+
+  fn newline(&self, level: u32) -> &str {
+    &self.line[..self.eol + level as usize * self.step]
+  }
+
+  fn value(&self, level: u32) -> &str {
+    &self.newline(level)[self.eol..]
   }
 }
 
@@ -77,11 +70,10 @@ impl Indents {
 pub(crate) struct Buffers {
   stream: Stream,
   tasks: Vec<Task>,
-  groups: Vec<u32>,
   remaining: Vec<Command>,
   scratch: Vec<Command>,
   group_modes: Vec<Option<Mode>>,
-  indents: Option<Indents>,
+  indents: Indents,
   region_indents: Vec<u32>,
 }
 
@@ -103,16 +95,10 @@ impl Buffers {
 
 /// Propagates breaks in the stream of `buffers`, then prints it.
 fn print_stream(buffers: &mut Buffers, options: &PrintOptions<'_>, output: &mut String) {
-  buffers.stream.propagate(&mut buffers.tasks, &mut buffers.groups);
+  buffers.stream.propagate(&mut buffers.tasks);
   let stream = &buffers.stream;
-  let indents = match buffers.indents.take() {
-    Some(indents)
-      if indents.use_tabs == options.use_tabs && indents.size == options.indent_size =>
-    {
-      indents
-    }
-    _ => Indents::new(options.use_tabs, options.indent_size),
-  };
+  let mut indents = std::mem::take(&mut buffers.indents);
+  indents.reset(options);
   let mut remaining = std::mem::take(&mut buffers.remaining);
   remaining.clear();
   remaining.push(Command { start: 0, end: stream.ops.len() as u32, indent: 0, mode: Mode::Break });
@@ -141,7 +127,7 @@ fn print_stream(buffers: &mut Buffers, options: &PrintOptions<'_>, output: &mut 
   buffers.scratch = printer.scratch;
   buffers.group_modes = printer.group_modes;
   buffers.region_indents = printer.region_indents;
-  buffers.indents = Some(printer.indents);
+  buffers.indents = printer.indents;
   let output = printer.output;
   let end = output.trim_end_matches(['\r', '\n']).len();
   output.truncate(end);
@@ -197,12 +183,8 @@ impl Printer<'_, '_> {
     }
   }
 
-  fn indent_value(&self, indent: u32) -> &str {
-    &self.indents.list[indent as usize].value
-  }
-
   fn indent_length(&self, indent: u32) -> usize {
-    self.indents.list[indent as usize].length
+    indent as usize * self.options.indent_size
   }
 
   /// The mode of the group `id` for an `IfBreak`, or `mode` if there's none. CSharpier throws when an `IfBreak`
@@ -214,9 +196,10 @@ impl Printer<'_, '_> {
     }
   }
 
-  /// Prints the ops of `command` up to the first container, which pushes the rest.
+  /// Descend directly into the next command. Only the rest of the current
+  /// command needs to go on the stack, and only when its context changes.
   fn process(&mut self, command: Command) {
-    let Command { mut start, end, indent, mode } = command;
+    let Command { mut start, mut end, mut indent, mut mode } = command;
     let code = self.code;
     let ops = code.ops.as_slice();
     while start < end {
@@ -235,9 +218,37 @@ impl Printer<'_, '_> {
           start += 1;
           self.should_remeasure = false;
         }
-        Op::Group { id: NONE, broken: false, .. }
-          if matches!(mode, Mode::Flat | Mode::ForceFlat) && !self.should_remeasure =>
+        Op::FlatGroup { len, text, .. } => {
+          let flat = if mode != Mode::Break && !self.should_remeasure {
+            true
+          } else {
+            self.should_remeasure = false;
+            // The group's flat width is known. Continue fitting with
+            // what follows it in this command, then the outer commands.
+            self.fits(Command { start: at + len, end, mode, indent }, text.len)
+          };
+          if flat && !self.new_line_next_string_value {
+            append_text(self.output, code.text_of(text));
+            self.current_width += text.len as isize;
+            start += len;
+            continue;
+          }
+          let chosen = if flat { Mode::Flat } else { Mode::Break };
+          if chosen != mode {
+            self.push((at + len, end), mode, indent);
+            end = at + len;
+            mode = chosen;
+          }
+          start += 1;
+        }
+        Op::Group { id, broken, .. }
+          if (broken && mode == Mode::Break)
+            || (!broken && mode != Mode::Break && !self.should_remeasure) =>
         {
+          if id != NONE {
+            self.group_modes[id as usize] = Some(mode);
+          }
+          self.should_remeasure = false;
           start += 1;
         }
         Op::AlwaysFits { .. }
@@ -286,58 +297,40 @@ impl Printer<'_, '_> {
         Op::Region(text, is_end) => {
           start += 1;
           let at = if is_end { self.region_indents.pop().unwrap_or(indent) } else { indent };
-          self.output.push_str(&self.indents.list[at as usize].value);
+          self.output.push_str(self.indents.value(at));
           if !is_end {
             self.region_indents.push(indent);
           }
           self.output.push_str(code.text_of(text));
         }
         Op::Group { len, .. } | Op::Conditional { len, .. } => {
-          start += len;
-          self.push((start, end), mode, indent);
-          self.process_group(at, op, mode, indent);
-          return;
+          self.push((at + len, end), mode, indent);
+          (start, end, mode) = self.process_group(at, op, mode, indent);
         }
-        Op::Indent { len } => {
-          start += len;
-          self.push((start, end), mode, indent);
-          let indent = self.indents.increase(indent);
-          self.push((at + 1, at + len), mode, indent);
-          return;
+        Op::IndentIfBreak { id, .. } if self.group_mode(id, mode) != Mode::Break => {
+          start += 1;
+        }
+        Op::Indent { len } | Op::IndentIfBreak { len, .. } => {
+          self.push((at + len, end), mode, indent);
+          indent = self.indents.increase(indent);
+          (start, end) = (at + 1, at + len);
         }
         Op::IfBreak { len, flat, id } => {
-          start += len;
-          self.push((start, end), mode, indent);
-          let contents = if self.group_mode(id, mode) == Mode::Break {
+          self.push((at + len, end), mode, indent);
+          (start, end) = if self.group_mode(id, mode) == Mode::Break {
             (at + 1, at + flat)
           } else {
             (at + flat, at + len)
           };
-          self.push(contents, mode, indent);
-          return;
-        }
-        Op::IndentIfBreak { len, id } => {
-          start += len;
-          self.push((start, end), mode, indent);
-          let indent = if self.group_mode(id, mode) == Mode::Break {
-            self.indents.increase(indent)
-          } else {
-            indent
-          };
-          self.push((at + 1, at + len), mode, indent);
-          return;
         }
         Op::ForceFlat { len } => {
-          start += len;
-          self.push((start, end), mode, indent);
-          self.push((at + 1, at + len), Mode::ForceFlat, indent);
-          return;
+          self.push((at + len, end), mode, indent);
+          mode = Mode::ForceFlat;
+          (start, end) = (at + 1, at + len);
         }
         Op::Call { at: target, len } => {
-          start += 1;
-          self.push((start, end), mode, indent);
-          self.push((target, target + len), mode, indent);
-          return;
+          self.push((at + 1, end), mode, indent);
+          (start, end) = (target, target + len);
         }
       }
     }
@@ -351,18 +344,18 @@ impl Printer<'_, '_> {
       && let Some(first) = lines.peek()
     {
       let first = leading_indentation(first, size) as isize;
-      let current = leading_indentation(self.indent_value(indent), size) as isize;
+      let current = leading_indentation(self.indents.value(indent), size) as isize;
       shift = current - first;
     }
     while let Some(line) = lines.next() {
       if kind == CommentType::SingleLine {
-        self.output.push_str(&self.indents.list[indent as usize].value);
+        self.output.push_str(self.indents.value(indent));
       } else {
         let mut spaces = leading_indentation(line, size) as isize + shift;
         if self.options.use_tabs {
-          let indent_length = leading_indentation(self.indent_value(indent), size) as isize;
+          let indent_length = leading_indentation(self.indents.value(indent), size) as isize;
           if spaces >= indent_length {
-            self.output.push_str(&self.indents.list[indent as usize].value);
+            self.output.push_str(self.indents.value(indent));
             spaces -= indent_length;
           }
           while spaces > 0 && spaces >= size as isize {
@@ -387,7 +380,7 @@ impl Printer<'_, '_> {
   fn process_run(&mut self, run: Run, indent: u32) {
     let text = &self.code.buf[run.start as usize..(run.start + run.len) as usize];
     if !self.new_line_next_string_value {
-      self.output.push_str(text);
+      append_text(self.output, text);
       self.current_width += run.width as isize;
       return;
     }
@@ -395,8 +388,7 @@ impl Printer<'_, '_> {
       return;
     }
     trim_trailing_whitespace(self.output);
-    self.output.push_str(self.options.end_of_line);
-    self.output.push_str(&self.indents.list[indent as usize].value);
+    self.output.push_str(self.indents.newline(indent));
     self.current_width = self.indent_length(indent) as isize;
     self.new_line_next_string_value = false;
     self.output.push_str(text);
@@ -412,8 +404,7 @@ impl Printer<'_, '_> {
     }
     if self.new_line_next_string_value {
       trim_trailing_whitespace(self.output);
-      self.output.push_str(self.options.end_of_line);
-      self.output.push_str(&self.indents.list[indent as usize].value);
+      self.output.push_str(self.indents.newline(indent));
       self.current_width = self.indent_length(indent) as isize;
       self.new_line_next_string_value = false;
     }
@@ -446,8 +437,7 @@ impl Printer<'_, '_> {
         if line != Line::HardNoTrim {
           trim_trailing_whitespace(self.output);
         }
-        self.output.push_str(self.options.end_of_line);
-        self.output.push_str(&self.indents.list[indent as usize].value);
+        self.output.push_str(self.indents.newline(indent));
         self.current_width = self.indent_length(indent) as isize;
       }
       if self.skip_next_new_line {
@@ -456,7 +446,7 @@ impl Printer<'_, '_> {
     }
   }
 
-  fn process_group(&mut self, at: u32, op: Op, mode: Mode, indent: u32) {
+  fn process_group(&mut self, at: u32, op: Op, mode: Mode, indent: u32) -> (u32, u32, Mode) {
     let code = self.code;
     let (contents, broken, id) = match op {
       Op::Group { id, broken, .. } => (code.contents(at), broken, id),
@@ -464,55 +454,55 @@ impl Printer<'_, '_> {
       _ => unreachable!(),
     };
     let (start, end) = contents;
-    if matches!(mode, Mode::Flat | Mode::ForceFlat) && !self.should_remeasure {
-      let mode = if broken { Mode::Break } else { mode };
-      self.remaining.push(Command { start, end, indent, mode });
+    let mut next = Command { start, end, indent, mode };
+    if mode != Mode::Break && !self.should_remeasure {
+      if broken {
+        next.mode = Mode::Break;
+      }
     } else {
       self.should_remeasure = false;
-      let mut possible = Command { start, end, indent, mode: Mode::Flat };
-      if !broken && self.fits(possible) {
-        self.remaining.push(possible);
-      } else if let Op::Conditional { .. } = op {
-        if broken {
-          let last = code.parts(at).last().unwrap();
-          self.push(code.contents(last), Mode::Break, indent);
-        } else {
-          let mut found = false;
-          for part in code.parts(at).skip(1) {
-            let (start, end) = code.contents(part);
-            possible = Command { start, end, indent, mode };
-            if !self.fits(possible) {
-              continue;
+      next.mode = Mode::Flat;
+      if broken || !self.fits(next, 0) {
+        if let Op::Conditional { .. } = op {
+          if broken {
+            let last = code.parts(at).last().unwrap();
+            (next.start, next.end) = code.contents(last);
+            next.mode = Mode::Break;
+          } else {
+            for part in code.parts(at).skip(1) {
+              let (start, end) = code.contents(part);
+              next = Command { start, end, indent, mode };
+              if self.fits(next, 0) {
+                break;
+              }
             }
-            self.remaining.push(possible);
-            found = true;
-            break;
           }
-          if !found {
-            self.remaining.push(possible);
-          }
+        } else {
+          next.mode = Mode::Break;
         }
-      } else {
-        self.remaining.push(Command { start, end, indent, mode: Mode::Break });
       }
     }
     if id != NONE {
-      self.group_modes[id as usize] = Some(self.remaining.last().unwrap().mode);
+      self.group_modes[id as usize] = Some(next.mode);
     }
+    (next.start, next.end, next.mode)
   }
 
   /// `DocFitter.Fits`.
-  fn fits(&mut self, next: Command) -> bool {
+  fn fits(&mut self, next: Command, prefix: u32) -> bool {
     let code = self.code;
     let ops = code.ops.as_slice();
-    let mut remaining_width = self.options.width as isize - self.current_width;
+    let mut remaining_width = self.options.width as isize - self.current_width - prefix as isize;
     self.scratch.clear();
-    let mut output_length: isize = 0;
+    let mut output_length = prefix as isize;
     let mut trailing_whitespace: isize = 0;
     let mut return_false_if_more_strings_found = false;
     let mut cur = next;
     let mut x = 0;
     loop {
+      if remaining_width < 0 {
+        break false;
+      }
       if cur.start >= cur.end {
         if let Some(popped) = self.scratch.pop() {
           cur = popped;
@@ -527,7 +517,11 @@ impl Printer<'_, '_> {
       }
       let at = cur.start;
       let op = ops[at as usize];
-      match op {
+      let mode = cur.mode;
+      cur.start += 1;
+      // The current range already covers children that use the same
+      // mode. Save its continuation only for a jump or a mode change.
+      let (start, end, mode) = match op {
         Op::Plain { .. }
         | Op::Indent { .. }
         | Op::IndentIfBreak { .. }
@@ -537,12 +531,16 @@ impl Printer<'_, '_> {
         | Op::BreakParent
         | Op::Null
         | Op::Hidden
-        | Op::Group { id: NONE, broken: false, .. } => {
-          cur.start = at + 1;
-          continue;
-        }
-        Op::ForceFlat { .. } if cur.mode == Mode::ForceFlat => {
-          cur.start = at + 1;
+        | Op::Directive(_) => continue,
+        Op::FlatGroup { .. } if mode == Mode::Break => continue,
+        Op::FlatGroup { len, text, .. } => {
+          if return_false_if_more_strings_found {
+            break false;
+          }
+          cur.start = at + len;
+          output_length += text.len as isize;
+          trailing_whitespace = 0;
+          remaining_width -= text.len as isize;
           continue;
         }
         Op::AlwaysFits { len } | Op::Detached { len } => {
@@ -550,10 +548,9 @@ impl Printer<'_, '_> {
           continue;
         }
         Op::Text(run) | Op::Padded(run) => {
-          if remaining_width < 0 || return_false_if_more_strings_found {
+          if return_false_if_more_strings_found {
             break false;
           }
-          cur.start = at + 1;
           output_length += run.len as isize;
           trailing_whitespace = if matches!(op, Op::Padded(_)) {
             let bytes = &code.buf.as_bytes()[run.start as usize..(run.start + run.len) as usize];
@@ -565,15 +562,6 @@ impl Printer<'_, '_> {
           remaining_width -= run.width as isize;
           continue;
         }
-        _ => {}
-      }
-      if remaining_width < 0 {
-        break false;
-      }
-      cur.start = at + op.len();
-      let mode = cur.mode;
-      match op {
-        Op::Directive(_) => {}
         Op::Line(line, _) => {
           if matches!(mode, Mode::Flat | Mode::ForceFlat) {
             if line.is_for_trivia() {
@@ -589,65 +577,58 @@ impl Printer<'_, '_> {
           } else {
             break true;
           }
+          continue;
         }
         Op::Group { len, id, broken, .. } => {
-          let group_mode = if broken { Mode::Break } else { mode };
+          let chosen = if broken { Mode::Break } else { mode };
           if id != NONE {
-            self.group_modes[id as usize] = Some(group_mode);
+            self.group_modes[id as usize] = Some(chosen);
           }
-          if cur.start < cur.end {
-            self.scratch.push(cur);
+          if chosen == mode {
+            continue;
           }
-          cur = Command { start: at + 1, end: at + len, indent: 0, mode: group_mode };
+          cur.start = at + len;
+          (at + 1, at + len, chosen)
         }
-        Op::Conditional { broken, .. } => {
-          let group_mode = if broken { Mode::Break } else { mode };
-          let part = match group_mode {
-            Mode::Break => code.parts(at).last().unwrap(),
-            _ => at + 1,
-          };
+        Op::Conditional { len, broken, .. } => {
+          let chosen = if broken { Mode::Break } else { mode };
+          let part = if chosen == Mode::Break { code.parts(at).last().unwrap() } else { at + 1 };
+          cur.start = at + len;
           let (start, end) = code.contents(part);
-          if cur.start < cur.end {
-            self.scratch.push(cur);
-          }
-          cur = Command { start, end, indent: 0, mode: group_mode };
+          (start, end, chosen)
         }
         Op::IfBreak { len, flat, id } => {
-          let (start, end) = if self.group_mode(id, mode) == Mode::Break {
-            (at + 1, at + flat)
+          cur.start = at + len;
+          if self.group_mode(id, mode) == Mode::Break {
+            (at + 1, at + flat, mode)
           } else {
-            (at + flat, at + len)
-          };
-          if cur.start < cur.end {
-            self.scratch.push(cur);
+            (at + flat, at + len, mode)
           }
-          cur = Command { start, end, indent: 0, mode };
         }
-        Op::Call { at: target, len } => {
-          if cur.start < cur.end {
-            self.scratch.push(cur);
-          }
-          cur = Command { start: target, end: target + len, indent: 0, mode };
-        }
+        Op::Call { at: target, len } => (target, target + len, mode),
         Op::Trim => {
           output_length -= trailing_whitespace;
           remaining_width += trailing_whitespace;
           trailing_whitespace = 0;
+          continue;
         }
         Op::LeadingComment(..) | Op::TrailingComment(..) => {
           if output_length > 0 && mode != Mode::ForceFlat {
             return_false_if_more_strings_found = true;
           }
+          continue;
         }
         Op::Region(..) => break false,
+        Op::ForceFlat { .. } if mode == Mode::ForceFlat => continue,
         Op::ForceFlat { len } => {
-          if cur.start < cur.end {
-            self.scratch.push(cur);
-          }
-          cur = Command { start: at + 1, end: at + len, indent: 0, mode: Mode::ForceFlat };
+          cur.start = at + len;
+          (at + 1, at + len, Mode::ForceFlat)
         }
-        _ => unreachable!(),
+      };
+      if cur.start < cur.end {
+        self.scratch.push(cur);
       }
+      cur = Command { start, end, indent: 0, mode };
     }
   }
 }
@@ -689,6 +670,51 @@ mod tests {
     };
     assert_eq!(print_doc(call, 100), "call(first, second)\n");
     assert_eq!(print_doc(call, 10), "call(\n    first,\n    second\n)\n");
+  }
+
+  #[test]
+  fn flat_runs_fit_like_their_individual_ops() {
+    for width in 1..32 {
+      let render = |expand| {
+        print_doc(
+          |s| {
+            let piece = s.open_piece();
+            let group = s.open_group(GroupId::NONE);
+            s.text("f(");
+            let indent = s.open_indent();
+            s.line(Line::Soft);
+            let inner = s.open_group(GroupId::NONE);
+            s.text("a,");
+            s.line(Line::Line);
+            s.text("b");
+            s.close_group(inner);
+            s.close_indent(indent);
+            s.line(Line::Soft);
+            s.text(")");
+            s.close_group(group);
+            let call = Doc::Piece(s.close_piece(piece));
+
+            s.emit(call);
+            s.text(".next();");
+            s.trailing_comment("// end", CommentType::SingleLine);
+            s.emit(call);
+            s.line(Line::HardForTrivia);
+            s.emit(call);
+
+            assert!(s.ops.iter().any(|op| matches!(op, Op::FlatGroup { .. })));
+            if expand {
+              for op in &mut s.ops {
+                if let Op::FlatGroup { len, .. } = *op {
+                  *op = Op::Group { len, id: NONE, broken: false, visited: false };
+                }
+              }
+            }
+          },
+          width,
+        )
+      };
+      assert_eq!(render(false), render(true), "width {width}");
+    }
   }
 
   #[test]

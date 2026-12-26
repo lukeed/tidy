@@ -300,10 +300,9 @@ impl Parser<'_> {
     }
     if self.ckind() == K::IdentifierToken {
       let dot = *self.peek(1);
-      let newline =
-        (dot.trailing..dot.end).any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia);
       if dot.kind == K::DotToken
-        && newline
+        && (dot.trailing(&self.tree.trivia)..dot.end)
+          .any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia)
         && self.peek_kind(2) == K::IdentifierToken
         && self.peek_kind(3) == K::IdentifierToken
         && !matches!(
@@ -1335,10 +1334,7 @@ impl Parser<'_> {
       let before = self.checkpoint();
       let parameters = self.parse_parenthesized_parameter_list(false)?;
       if !force {
-        let count = self
-          .slot(parameters, 1)
-          .as_node()
-          .map_or(0, |it| self.tree.nodes[it as usize].slot_count);
+        let count = self.slot_count(self.slot(parameters, 1));
         force = count > 0 && !self.has_errors_since(&before);
       }
       let mut constraints = Elem::ABSENT;

@@ -67,11 +67,11 @@ fn print_in(
 ) -> Result<(), Error> {
   // Texts come from the text and the printers, which are ASCII.
   let mut stream = buffers.stream(tree.text().is_ascii());
-  // Estimate one op per token and less text in the stream than the
+  // Estimate one and a half ops per token and less text in the stream than the
   // output, which also includes indentation. Bound whitespace-heavy inputs.
   let count = tree.tokens.len().min(super::RESERVE_LIMIT).next_power_of_two();
   let bytes = tree.text().len().min(8 * count).next_power_of_two();
-  stream.reserve(count, bytes / 2);
+  stream.reserve(count + count / 2, bytes / 2);
   output.reserve(bytes);
   let mut context = Context::new(bump, stream, options.end_of_line, tree.text());
   node::print(tree.root(), &mut context);

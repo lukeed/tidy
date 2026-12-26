@@ -505,8 +505,12 @@ impl Lexer<'_> {
       K::LineKeyword => {
         let keyword = p.take_as(self, contextual)?;
         if p.cur(self)?.kind == K::OpenParenToken {
-          let keyword_trailing =
-            self.dirs.tree.tokens.last().is_some_and(|it| it.end > it.trailing);
+          let keyword_trailing = self
+            .dirs
+            .tree
+            .tokens
+            .last()
+            .is_some_and(|it| it.end > it.trailing(&self.dirs.tree.trivia));
           p.parse_line_span(self, hash, keyword, keyword_trailing)?
         } else {
           p.parse_line(self, hash, keyword)?
@@ -958,8 +962,13 @@ impl DirectiveParser {
           }
         }
         let missing = self.was_missing(lexer, line);
-        let separated =
-          missing || lexer.dirs.tree.tokens.last().is_some_and(|it| it.end > it.trailing);
+        let separated = missing
+          || lexer
+            .dirs
+            .tree
+            .tokens
+            .last()
+            .is_some_and(|it| it.end > it.trailing(&lexer.dirs.tree.trivia));
         if self.cur(lexer)?.kind == K::StringLiteralToken && separated {
           file = self.take(lexer)?;
           saw_line_but_not_file = false;
@@ -1014,7 +1023,10 @@ impl DirectiveParser {
     let close = tokens.len() - if offset.is_absent() { 2 } else { 3 };
     let apart = |a: usize, b: usize| {
       let (a, b) = (tokens[a], tokens[b]);
-      a.len == 0 || b.len == 0 || a.end > a.trailing || b.trailing > b.leading
+      a.len == 0
+        || b.len == 0
+        || a.end > a.trailing(&lexer.dirs.tree.trivia)
+        || b.trailing(&lexer.dirs.tree.trivia) > b.leading
     };
     if !offset.is_absent() && !apart(close, close + 1) {
       return lexer.fail(self.at, "The #line directive requires a space");

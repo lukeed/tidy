@@ -63,8 +63,8 @@ pub fn format(text: &str, options: &Options) -> Result<String, Error> {
   Formatter::default().format(text, options).map(str::to_owned)
 }
 
-/// Bound speculative reservations and spare lexer buffers. Larger files can
-/// still grow the buffers as needed (16K lexer tokens take about 512 KiB).
+/// Bound the estimates used for initial reservations. Larger files grow
+/// the buffers as needed.
 const RESERVE_LIMIT: usize = 16 * 1024;
 
 /// Formats one C# text after another, reusing its buffers.

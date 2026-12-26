@@ -35,13 +35,17 @@ text ─ parse::parse ─→ syntax::Tree ─ print::print ─→ doc::Stream �
   set of symbols that turns on a branch of an `#if`, and prints it again, so the code of every branch is formatted.
   The first symbol varies fastest. The search assigns symbols in reverse order and prunes a branch as soon as
   its result is known. It stops with an error after 65,536 search steps per query.
-  On identical input the lexer copies runs of ordinary tokens and their trivia from the last pass, rebasing
-  trivia indices. It reads directives, comments in leading trivia and interpolated strings again. An edit
-  without a verification parse forces a fresh lex.
-- `parse/edits.rs` checks local edits against the original tokens and tree. It skips unchanged bytes and
-  checks each changed gap for token boundaries and line breaks that affect parsing. Interpolated strings
-  are a single token here. It can also check a trailing comma against the kind of list it closes, and
-  a reordered block of imports against the original complete statements, including duplicates.
+  On identical input the lexer reuses the previous pass's token buffer in place, adjusting trivia indices.
+  It reads directives, leading comments and interpolated strings again. If the new branch grows past the
+  read cursor, the lexer resumes scanning the source. A change to the source always requires a fresh lex.
+- `parse/edits.rs` checks edits against the original tokens and tree. It skips unchanged bytes and checks
+  changed gaps for token boundaries and significant line breaks. The parser marks the positions where
+  it checks for a line break after a type, even when it later rewinds.
+  If a raw or interpolated string changes, the verifier lexes that literal again. It reuses the lexer's
+  buffers and keeps the index of the original interpolations. It checks raw string values after
+  dedenting and compares the tokens and gaps of each interpolation. It also checks trailing
+  commas against the kind of list they close and sorted imports against complete statements, including
+  duplicates. A conditional group of imports can move only as a unit.
 - `verify.rs` compares trees when any edit needs a full parse. The formatter parses the result with the
   same symbols and compares slots and token text, with exceptions for the transformations the printer makes.
   Directives and inactive text are trivia, so they get a separate comparison. The formatter keeps the second
@@ -58,6 +62,11 @@ Roslyn.
 Tokens are in the order of the text, each with its leading and trailing trivia, split as Roslyn splits them: trailing
 trivia is what follows a token on its line, up to and with the line break; the rest is the leading trivia of the next
 token. The text of the tree is all of that, in order, so `full_text` of the root is the whole text.
+
+On 64-bit builds a node takes 20 bytes and a token takes 24 bytes in both the lexer and the tree.
+The node's slot count and the token's leading trivia count each take one byte. At 255 or more, the
+next node's first slot (or the end of the array) gives the list length, and the token's source position
+separates its leading and trailing trivia. These counts impose no limit on list length or comments.
 
 A directive is trivia with a structure: a node, as in Roslyn, with the flags `IsActive`, `BranchTaken` and
 `ConditionValue`. Its tokens are in the same arrays, after all the tokens of the text, and their nodes have no parent.
@@ -153,16 +162,23 @@ Where a hot path departs from CSharpier's code, it prints the same, and says why
   syntax alone decides between them, they print in place. A group with no lines, `IfBreak`s, ids or comments in
   it, nor calls of pieces that have them, prints the same in any mode, so it is printed in place, without measuring
   it.
+- For a group of text, optional line breaks and indentation, the stream can keep its single-line spelling
+  in the same buffer as its text runs. When byte length equals printed width and the group has no other
+  effects, the fitter charges that width once and continues measuring the rest of the line. The printer
+  can then copy the whole group in one step. The original ops still describe the broken layout.
+- Every indentation level is a prefix of the deepest one. A single reusable string holds the line ending
+  followed by that indentation, so a new line and its indent can be written together.
 - The serializer (`cfg(tidy_bench)`) writes the stream with markers, each text an op and concats and nulls kept, and
   reads it back as CSharpier's `DocSerializer` writes the tree.
 - Group ids are dense `u32` integers (`GroupId`) instead of formatted strings; CSharpier's `"Prefix #N"` / `"Group_N"`
   names are only materialized for the serializer.
 - Texts of an ASCII file are measured by their length: the printers add only ASCII.
-- The lexer precomputes per-token trivia and special-text flags in `TokenData`'s padding byte (`token_flags`), so
+- The lexer precomputes per-token trivia and special-text flags in `TokenData` (`token_flags`), so
   `token::print`, `print_with_suffix`, and trivia printers take an O(1) fast path when a token has only whitespace
-  and line breaks around them.
+  and line breaks around it.
 - `invocation_expression::print_member_chain` fast-paths non-chained `a.b` and simple `foo(x)` calls without
-  building chain vectors. The enclosing interpolated string sets a flag while printing its contents, so a chain
+  building chain vectors. Two merged groups can share the same range of ops in both layouts.
+  The enclosing interpolated string sets a flag while printing its contents, so a chain
   needn't walk its ancestors to find it.
 - ASCII usings use a table of collation weights. Other names use ICU4X's root collator at secondary strength.
   `dotnet_weights` distinguishes width and kana as .NET does. ICU data versions and platform-specific tailoring

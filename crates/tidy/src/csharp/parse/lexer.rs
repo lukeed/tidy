@@ -7,12 +7,12 @@
 
 use super::Fail;
 use super::unicode;
-use crate::csharp::syntax::TriviaData;
 use crate::csharp::syntax::{NONE, SyntaxKind, token_flags};
+use crate::csharp::syntax::{TokenData, TriviaData};
 use crate::stack::Stack;
 
-/// A token as the lexer reads it: its leading trivia are `trivia[leading..trailing]`, its trailing trivia
-/// `trivia[trailing..end]`.
+/// A token as the lexer reads it. Its trivia are `trivia[leading..end]`,
+/// split by [`Lexed::trailing`] at the start of the token.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Lexed {
   pub(super) kind: SyntaxKind,
@@ -21,12 +21,34 @@ pub(super) struct Lexed {
   pub(super) start: u32,
   pub(super) len: u32,
   pub(super) leading: u32,
-  pub(super) trailing: u32,
+  pub(super) leading_count: u8,
   pub(super) end: u32,
-  /// Index into the interpolation parts, relative to the end of the outer tokens.
-  pub(super) parts: u32,
-  /// Precomputed `token_flags::LEADING_NON_WS` and `token_flags::TRAILING_COMMENT`.
+  /// Precomputed trivia and text flags for the printer.
   pub(super) flags: u8,
+  /// The parser consulted the line break before this declarator. Keep
+  /// this even across speculative parses and identical branch tokens.
+  pub(super) follows_type: bool,
+}
+
+impl Lexed {
+  /// The token the parser commits, with a possible change of contextual kind.
+  #[inline]
+  pub(super) fn into_token(self, kind: SyntaxKind, parent: u32) -> TokenData {
+    TokenData {
+      kind,
+      parent,
+      start: self.start,
+      len: self.len,
+      leading: self.leading,
+      leading_count: self.leading_count,
+      end: self.end,
+      flags: self.flags,
+    }
+  }
+
+  pub(super) fn trailing(&self, trivia: &[TriviaData]) -> u32 {
+    crate::csharp::syntax::trailing(trivia, self.start, self.leading, self.leading_count, self.end)
+  }
 }
 
 pub(super) type LResult<T> = Result<T, Fail>;
@@ -52,12 +74,43 @@ pub(super) struct Hole {
 #[derive(Default)]
 pub(super) struct Scratch {
   parts: Vec<Lexed>,
+  /// (End of the interpolated string, first part). Strings finish in source
+  /// order even when nested, so only strings need an entry.
+  strings: Vec<(u32, u32)>,
   pool: Vec<Vec<Lexed>>,
   holes: Vec<Hole>,
   pub(super) digits: String,
 }
 
 impl Scratch {
+  pub(super) fn first_part(&self, token: Lexed) -> usize {
+    let end = token.start + token.len;
+    let index = self.strings.binary_search_by_key(&end, |&(at, _)| at).unwrap();
+    self.strings[index].1 as usize
+  }
+
+  /// The parser has already taken the original parts. Reuse their storage
+  /// to check one edited string, retaining the original string index.
+  pub(super) fn rescan_interpolation(
+    &mut self,
+    text: &str,
+    trivia: &mut Vec<TriviaData>,
+  ) -> Option<(usize, &[Lexed])> {
+    let saved = self.strings.len();
+    self.parts.clear();
+    self.holes.clear();
+    trivia.clear();
+    let mut lexer = Lexer::with_ascii(text, &[], trivia, false);
+    lexer.scratch = std::mem::take(self);
+    let result = lexer.scan_interpolated_string();
+    *self = lexer.scratch;
+    // Nested strings finish before the outer one. Discard all the temporary
+    // offsets, even when a malformed string failed partway through the scan.
+    let (_, first) = self.strings.drain(saved..).next_back()?;
+    result.ok()?;
+    Some((lexer.pos, &self.parts[first as usize..]))
+  }
+
   pub(super) fn clear(&mut self) {
     // The main token buffer already holds the previous string's parts.
     // Don't keep another large allocation just for interpolations.
@@ -68,6 +121,7 @@ impl Scratch {
       *self = Self::default();
     } else {
       self.parts.clear();
+      self.strings.clear();
       self.holes.clear();
     }
   }
@@ -89,13 +143,12 @@ pub(super) struct Lexer<'t> {
   /// The tokens of the text, then the parts of interpolated strings.
   pub(super) tokens: Vec<Lexed>,
   pub(super) scratch: Scratch,
-  /// The end part of the last interpolated string read.
-  string_end: usize,
   stack: Stack,
 }
 
-/// Punctuation whose token never depends on the following byte.
-static SINGLE: [SyntaxKind; 256] = {
+/// Classify ordinary identifiers and punctuation before the less common literals
+/// and operators. A dot needs a second byte to distinguish a number.
+static FIRST: [SyntaxKind; 256] = {
   use SyntaxKind as K;
   let mut table = [K::None; 256];
   table[b',' as usize] = K::CommaToken;
@@ -107,23 +160,63 @@ static SINGLE: [SyntaxKind; 256] = {
   table[b'}' as usize] = K::CloseBraceToken;
   table[b'[' as usize] = K::OpenBracketToken;
   table[b']' as usize] = K::CloseBracketToken;
+  table[b'.' as usize] = K::DotToken;
+  let mut byte = 0;
+  while byte < 128 {
+    if matches!(byte as u8, b'a'..=b'z' | b'A'..=b'Z' | b'_') {
+      table[byte] = K::IdentifierToken;
+    }
+    byte += 1;
+  }
   table
 };
 
-/// The bytes that may start trivia: whitespace, line breaks, comments, directives, conflict markers, and characters
-/// above ASCII, which may be whitespace or line breaks.
-static MAY_START_TRIVIA: [bool; 256] = {
-  let mut table = [false; 256];
-  let mut byte = 0x80;
+/// For each operator, the token on its own, with '=', doubled, or with '>'.
+/// The parser combines consecutive '>' tokens in expressions.
+static OPERATORS: [[SyntaxKind; 4]; 256] = {
+  use SyntaxKind::*;
+  let mut t = [[None; 4]; 256];
+  t[b'/' as usize] = [SlashToken, SlashEqualsToken, None, None];
+  t[b':' as usize] = [ColonToken, None, ColonColonToken, None];
+  t[b'!' as usize] = [ExclamationToken, ExclamationEqualsToken, None, None];
+  t[b'=' as usize] = [EqualsToken, EqualsEqualsToken, None, EqualsGreaterThanToken];
+  t[b'*' as usize] = [AsteriskToken, AsteriskEqualsToken, None, None];
+  t[b'?' as usize] = [QuestionToken, None, QuestionQuestionToken, None];
+  t[b'+' as usize] = [PlusToken, PlusEqualsToken, PlusPlusToken, None];
+  t[b'-' as usize] = [MinusToken, MinusEqualsToken, MinusMinusToken, MinusGreaterThanToken];
+  t[b'%' as usize] = [PercentToken, PercentEqualsToken, None, None];
+  t[b'&' as usize] = [AmpersandToken, AmpersandEqualsToken, AmpersandAmpersandToken, None];
+  t[b'^' as usize] = [CaretToken, CaretEqualsToken, None, None];
+  t[b'|' as usize] = [BarToken, BarEqualsToken, BarBarToken, None];
+  t[b'<' as usize] = [LessThanToken, LessThanEqualsToken, LessThanLessThanToken, None];
+  t[b'>' as usize] = [GreaterThanToken, GreaterThanEqualsToken, None, None];
+  t
+};
+
+/// A conflict marker must start a line. It can never be trailing
+/// trivia or follow indentation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TriviaStart {
+  None,
+  Conflict,
+  Space,
+  Newline,
+  Other,
+}
+
+static TRIVIA: [TriviaStart; 256] = {
+  use TriviaStart::*;
+  let mut table = [None; 256];
+  let mut byte = 0;
   while byte < 256 {
-    table[byte] = true;
+    table[byte] = match byte as u8 {
+      b'|' | b'=' | b'<' => Conflict,
+      b' ' | b'\t' => Space,
+      b'\n' | b'\r' => Newline,
+      0x0B | 0x0C | 0x1A | b'/' | b'#' | b'@' | 0x80.. => Other,
+      _ => None,
+    };
     byte += 1;
-  }
-  let starts = *b" \t\x0B\x0C\x1A\r\n/#@|=<";
-  let mut at = 0;
-  while at < starts.len() {
-    table[starts[at] as usize] = true;
-    at += 1;
   }
   table
 };
@@ -139,10 +232,19 @@ impl<'t> Lexer<'t> {
     symbols: &'t [&'t str],
     trivia: &'t mut Vec<TriviaData>,
   ) -> Self {
+    Self::with_ascii(text, symbols, trivia, text.is_ascii())
+  }
+
+  pub(super) fn with_ascii(
+    text: &'t str,
+    symbols: &'t [&'t str],
+    trivia: &'t mut Vec<TriviaData>,
+    ascii: bool,
+  ) -> Self {
     Lexer {
       text,
       bytes: text.as_bytes(),
-      ascii: text.is_ascii(),
+      ascii,
       pos: 0,
       limit: text.len(),
       floor: 0,
@@ -151,7 +253,6 @@ impl<'t> Lexer<'t> {
       dirs: super::directive::Directives::new(symbols),
       tokens: Vec::new(),
       scratch: Scratch::default(),
-      string_end: 0,
       stack: Stack::new(),
     }
   }
@@ -159,79 +260,84 @@ impl<'t> Lexer<'t> {
   /// Lexes the whole text. The tokens of interpolated strings' parts follow the text's, which end with
   /// `EndOfFileToken`. Returns the number of tokens up to and including that end token.
   pub(super) fn run(&mut self) -> LResult<usize> {
-    let mut out = std::mem::take(&mut self.tokens);
     loop {
-      match self.lex_token(&mut out) {
-        Ok(SyntaxKind::EndOfFileToken) => break,
-        Ok(_) => {}
-        Err(error) => {
-          self.tokens = out;
-          return Err(error);
-        }
+      let token = self.lex_token()?;
+      self.tokens.push(token);
+      if token.kind == SyntaxKind::EndOfFileToken {
+        return Ok(self.finish());
       }
     }
-    Ok(self.finish(out))
   }
 
   /// Between directives the lexer has no symbol-dependent state. Resume copying at a
   /// shared token boundary, leaving directives, disabled text and interpolation parts
   /// to the ordinary lexer. Trivia indices can move even when byte offsets don't.
-  pub(super) fn branch(&mut self, tokens: &[Lexed], trivia: &[TriviaData]) -> LResult<usize> {
-    let mut out = std::mem::take(&mut self.tokens);
-    let mut at = 0;
+  pub(super) fn branch(&mut self, trivia: &[TriviaData]) -> LResult<usize> {
+    let old = self.tokens.len();
+    // Read ahead of the output cursor in the same buffer. If a newly
+    // active section overwrites old tokens, simply lex those tokens again.
+    let (mut read, mut write) = (0, 0);
     loop {
-      while at < tokens.len() && (tokens[at].start as usize) < self.pos {
-        at += 1;
+      read = read.max(write);
+      while read < old && (self.tokens[read].start as usize) < self.pos {
+        read += 1;
       }
-      let first = at;
+      let start = read;
       let offset = self.trivia.len() as u32;
-      while let Some(token) = tokens.get(at) {
+      let mut leading = 0;
+      let mut end = 0;
+      while read < old {
+        let token = self.tokens[read];
         if token.flags & token_flags::LEADING_NON_WS != 0
           || matches!(token.kind, SyntaxKind::InterpolatedStringToken | SyntaxKind::EndOfFileToken)
         {
           break;
         }
-        if at == first {
-          let start = if token.leading == token.trailing {
-            token.start
-          } else {
-            trivia[token.leading as usize].start
-          };
-          if start as usize != self.pos {
+        if read == start {
+          leading = token.leading;
+          let from =
+            if token.leading_count == 0 { token.start } else { trivia[leading as usize].start };
+          if from as usize != self.pos {
             break;
           }
         }
-        let index = |i| offset + (i - tokens[first].leading);
-        out.push(Lexed {
-          leading: index(token.leading),
-          trailing: index(token.trailing),
-          end: index(token.end),
-          ..*token
-        });
-        at += 1;
+        end = token.end;
+        if read != write || offset != leading {
+          let index = |i| offset + (i - leading);
+          self.tokens[write] = Lexed { leading: index(token.leading), end: index(end), ..token };
+        }
+        read += 1;
+        write += 1;
       }
-      if at > first {
-        let last = &tokens[at - 1];
-        self.trivia.extend_from_slice(&trivia[tokens[first].leading as usize..last.end as usize]);
-        self.pos = if last.trailing == last.end {
+      if read > start {
+        self.trivia.extend_from_slice(&trivia[leading as usize..end as usize]);
+        let last = &self.tokens[write - 1];
+        self.pos = if last.trailing(self.trivia) == last.end {
           last.start + last.len
         } else {
-          let end = &trivia[last.end as usize - 1];
-          end.start + end.len
+          let last = &trivia[end as usize - 1];
+          last.start + last.len
         } as usize;
       }
-      if self.lex_token(&mut out)? == SyntaxKind::EndOfFileToken {
-        return Ok(self.finish(out));
+      let token = self.lex_token()?;
+      if write < old {
+        self.tokens[write] = token;
+      } else {
+        self.tokens.push(token);
+      }
+      write += 1;
+      if token.kind == SyntaxKind::EndOfFileToken {
+        self.tokens.truncate(write);
+        return Ok(self.finish());
       }
     }
   }
 
-  fn finish(&mut self, mut out: Vec<Lexed>) -> usize {
-    let offset = out.len();
+  fn finish(&mut self) -> usize {
+    let offset = self.tokens.len();
     // Keep interpolation offsets relative to this boundary. No need to
     // revisit all the ordinary tokens to rebase a handful of interpolations.
-    out.append(&mut self.scratch.parts);
-    self.tokens = out;
+    self.tokens.append(&mut self.scratch.parts);
     offset
   }
 
@@ -374,7 +480,7 @@ impl<'t> Lexer<'t> {
         return Ok(has_non_ws);
       }
       let mut byte = self.bytes[start];
-      if !MAY_START_TRIVIA[byte as usize] {
+      if TRIVIA[byte as usize] == TriviaStart::None {
         return Ok(has_non_ws);
       }
       if !self.ascii && byte >= 0x80 {
@@ -552,308 +658,100 @@ impl<'t> Lexer<'t> {
 
   // ───────────────────────────── tokens ─────────────────────────────
 
-  /// Lexes a token with its trivia into `out`, and returns its kind.
-  pub(super) fn lex_token(&mut self, out: &mut Vec<Lexed>) -> LResult<SyntaxKind> {
+  /// Lexes one token with its trivia.
+  #[inline(always)]
+  pub(super) fn lex_token(&mut self) -> LResult<Lexed> {
     let leading = self.trivia.len() as u32;
-    let following = self.pos > 0;
     let bytes = &self.bytes[..self.limit];
     let mut flags = 0u8;
-    if self.pos < bytes.len() && MAY_START_TRIVIA[bytes[self.pos] as usize] {
-      let b = bytes[self.pos];
-      if b == b' ' || b == b'\t' {
-        let mut at = self.pos + 1;
-        while at < bytes.len() && (bytes[at] == b' ' || bytes[at] == b'\t') {
-          at += 1;
-        }
-        if at == bytes.len() || !MAY_START_TRIVIA[bytes[at] as usize] {
-          let start = self.pos;
-          self.pos = at;
-          self.add_trivia(SyntaxKind::WhitespaceTrivia, start, NONE);
-        } else if self.lex_trivia(following, false)? {
-          flags |= token_flags::LEADING_NON_WS;
-        }
-      } else if self.lex_trivia(following, false)? {
-        flags |= token_flags::LEADING_NON_WS;
+    if let Some(&byte) = bytes.get(self.pos) {
+      match TRIVIA[byte as usize] {
+        TriviaStart::None => {}
+        TriviaStart::Conflict if !self.is_conflict_marker() => {}
+        TriviaStart::Space if self.whitespace(bytes) => {}
+        _ if self.lex_trivia(self.pos > 0, false)? => flags |= token_flags::LEADING_NON_WS,
+        _ => {}
       }
     }
     let trailing = self.trivia.len() as u32;
     let start = self.pos;
-    let at = out.len();
-    let (kind, contextual) = self.scan_token(out)?;
+    let (kind, contextual) = self.scan_token(bytes, &mut flags)?;
     if kind == SyntaxKind::EndOfFileToken && self.directives {
       self.dirs.check_end(start)?;
     }
     let len = (self.pos - start) as u32;
     let trailing_start = self.trivia.len() as u32;
-    if self.pos < bytes.len() && MAY_START_TRIVIA[bytes[self.pos] as usize] {
-      let b = bytes[self.pos];
-      if b == b'\n' {
-        let nl_start = self.pos;
-        self.pos += 1;
-        self.add_trivia(SyntaxKind::EndOfLineTrivia, nl_start, NONE);
-      } else if b == b'\r' {
-        let nl_start = self.pos;
-        self.pos += if nl_start + 1 < bytes.len() && bytes[nl_start + 1] == b'\n' { 2 } else { 1 };
-        self.add_trivia(SyntaxKind::EndOfLineTrivia, nl_start, NONE);
-      } else if b == b' ' || b == b'\t' {
-        let ws_start = self.pos;
-        let mut p = ws_start + 1;
-        while p < bytes.len() && (bytes[p] == b' ' || bytes[p] == b'\t') {
-          p += 1;
+    if let Some(&byte) = bytes.get(self.pos) {
+      match TRIVIA[byte as usize] {
+        TriviaStart::None | TriviaStart::Conflict => {}
+        TriviaStart::Newline => {
+          let before = self.pos;
+          self.pos += 1 + usize::from(byte == b'\r' && bytes.get(before + 1) == Some(&b'\n'));
+          self.add_trivia(SyntaxKind::EndOfLineTrivia, before, NONE);
         }
-        if p == bytes.len() || !MAY_START_TRIVIA[bytes[p] as usize] {
-          self.pos = p;
-          self.add_trivia(SyntaxKind::WhitespaceTrivia, ws_start, NONE);
-        } else if bytes[p] == b'\n' {
-          self.pos = p;
-          self.add_trivia(SyntaxKind::WhitespaceTrivia, ws_start, NONE);
-          self.pos = p + 1;
-          self.add_trivia(SyntaxKind::EndOfLineTrivia, p, NONE);
-        } else if bytes[p] == b'\r' {
-          self.pos = p;
-          self.add_trivia(SyntaxKind::WhitespaceTrivia, ws_start, NONE);
-          self.pos = p + if p + 1 < bytes.len() && bytes[p + 1] == b'\n' { 2 } else { 1 };
-          self.add_trivia(SyntaxKind::EndOfLineTrivia, p, NONE);
-        } else if self.lex_trivia(true, true)? {
-          flags |= token_flags::TRAILING_COMMENT;
-        }
-      } else if self.lex_trivia(true, true)? {
-        flags |= token_flags::TRAILING_COMMENT;
+        TriviaStart::Space if self.whitespace(bytes) => {}
+        _ if self.lex_trivia(true, true)? => flags |= token_flags::TRAILING_COMMENT,
+        _ => {}
       }
     }
     let end = self.trivia.len() as u32;
     if kind == SyntaxKind::InterpolatedStringToken {
       // `scan_token` wrote the string and its parts, but for the trivia of its first and last parts. The trivia of
       // the parts between come between the string's leading and trailing trivia.
-      let (first, last) = (out[at].parts as usize, self.string_end);
+      let first = self.scratch.strings.last().unwrap().1 as usize;
       let part = &mut self.scratch.parts[first];
       part.leading = leading;
-      part.trailing = trailing;
+      part.leading_count = (trailing - leading).min(u8::MAX as u32) as u8;
       part.end = trailing;
       part.flags |= flags & token_flags::LEADING_NON_WS;
-      let part = &mut self.scratch.parts[last];
+      let part = self.scratch.parts.last_mut().unwrap();
       part.leading = trailing_start;
-      part.trailing = trailing_start;
+      part.leading_count = 0;
       part.end = end;
       part.flags |= flags & token_flags::TRAILING_COMMENT;
-      let token = &mut out[at];
-      token.start = start as u32;
-      token.len = len;
-      token.leading = leading;
-      token.trailing = trailing_start;
-      token.end = end;
-      token.flags = flags;
-    } else {
-      out.push(Lexed {
-        kind,
-        contextual,
-        start: start as u32,
-        len,
-        leading,
-        trailing,
-        end,
-        parts: 0,
-        flags,
-      });
     }
-    Ok(kind)
+    Ok(Lexed {
+      follows_type: false,
+      kind,
+      contextual,
+      start: start as u32,
+      len,
+      leading,
+      leading_count: (trailing - leading).min(u8::MAX as u32) as u8,
+      end,
+      flags,
+    })
   }
 
-  /// Roslyn's `ScanSyntaxToken`. Interpolated strings are pushed to `out`, as a token whose parts are lexed.
-  fn scan_token(&mut self, out: &mut Vec<Lexed>) -> LResult<(SyntaxKind, SyntaxKind)> {
+  /// Consume ordinary indentation or a horizontal separator in one pass.
+  /// Hand comments, directives and mixed whitespace back to `lex_trivia`.
+  #[inline(always)]
+  fn whitespace(&mut self, bytes: &[u8]) -> bool {
+    let start = self.pos;
+    let mut at = start + 1;
+    while at < bytes.len() && matches!(bytes[at], b' ' | b'\t') {
+      at += 1;
+    }
+    if at < bytes.len()
+      && !matches!(TRIVIA[bytes[at] as usize], TriviaStart::None | TriviaStart::Conflict)
+    {
+      return false;
+    }
+    self.pos = at;
+    self.add_trivia(SyntaxKind::WhitespaceTrivia, start, NONE);
+    true
+  }
+
+  /// Roslyn's `ScanSyntaxToken`. Interpolated strings have a separate list of parts.
+  #[inline(always)]
+  fn scan_token(&mut self, bytes: &[u8], flags: &mut u8) -> LResult<(SyntaxKind, SyntaxKind)> {
     use SyntaxKind as K;
     let start = self.pos;
-    if self.at_end() {
+    let Some(&byte) = bytes.get(start) else {
       return Ok((K::EndOfFileToken, K::EndOfFileToken));
-    }
-    let byte = self.bytes[start];
-    let single = SINGLE[byte as usize];
-    if single != K::None {
-      self.pos += 1;
-      return Ok((single, single));
-    }
-    let next = self.peek(1);
-    let mut advance = 1;
-    let kind = match byte {
-      b'"' | b'\'' => return self.scan_string_literal(false).map(|it| (it, it)),
-      b'/' => {
-        if next == b'=' {
-          advance = 2;
-          K::SlashEqualsToken
-        } else {
-          K::SlashToken
-        }
-      }
-      b'.' => {
-        if next.is_ascii_digit() {
-          if start >= 1 && self.bytes[start - 1] == b'.' && start > self.token_floor() {
-            self.pos += 1;
-            return Ok((K::DotToken, K::DotToken));
-          }
-          return self.scan_number().map(|it| (it, it));
-        }
-        K::DotToken
-      }
-      b':' => {
-        if next == b':' {
-          advance = 2;
-          K::ColonColonToken
-        } else {
-          K::ColonToken
-        }
-      }
-      b'!' => {
-        if next == b'=' {
-          advance = 2;
-          K::ExclamationEqualsToken
-        } else {
-          K::ExclamationToken
-        }
-      }
-      b'=' => match next {
-        b'=' => {
-          advance = 2;
-          K::EqualsEqualsToken
-        }
-        b'>' => {
-          advance = 2;
-          K::EqualsGreaterThanToken
-        }
-        _ => K::EqualsToken,
-      },
-      b'*' => {
-        if next == b'=' {
-          advance = 2;
-          K::AsteriskEqualsToken
-        } else {
-          K::AsteriskToken
-        }
-      }
-      b'?' => {
-        if next == b'?' {
-          if self.peek(2) == b'=' {
-            advance = 3;
-            K::QuestionQuestionEqualsToken
-          } else {
-            advance = 2;
-            K::QuestionQuestionToken
-          }
-        } else {
-          K::QuestionToken
-        }
-      }
-      b'+' => match next {
-        b'=' => {
-          advance = 2;
-          K::PlusEqualsToken
-        }
-        b'+' => {
-          advance = 2;
-          K::PlusPlusToken
-        }
-        _ => K::PlusToken,
-      },
-      b'-' => match next {
-        b'=' => {
-          advance = 2;
-          K::MinusEqualsToken
-        }
-        b'-' => {
-          advance = 2;
-          K::MinusMinusToken
-        }
-        b'>' => {
-          advance = 2;
-          K::MinusGreaterThanToken
-        }
-        _ => K::MinusToken,
-      },
-      b'%' => {
-        if next == b'=' {
-          advance = 2;
-          K::PercentEqualsToken
-        } else {
-          K::PercentToken
-        }
-      }
-      b'&' => match next {
-        b'=' => {
-          advance = 2;
-          K::AmpersandEqualsToken
-        }
-        b'&' => {
-          advance = 2;
-          K::AmpersandAmpersandToken
-        }
-        _ => K::AmpersandToken,
-      },
-      b'^' => {
-        if next == b'=' {
-          advance = 2;
-          K::CaretEqualsToken
-        } else {
-          K::CaretToken
-        }
-      }
-      b'|' => match next {
-        b'=' => {
-          advance = 2;
-          K::BarEqualsToken
-        }
-        b'|' => {
-          advance = 2;
-          K::BarBarToken
-        }
-        _ => K::BarToken,
-      },
-      b'<' => match next {
-        b'=' => {
-          advance = 2;
-          K::LessThanEqualsToken
-        }
-        b'<' => {
-          if self.peek(2) == b'=' {
-            advance = 3;
-            K::LessThanLessThanEqualsToken
-          } else {
-            advance = 2;
-            K::LessThanLessThanToken
-          }
-        }
-        _ => K::LessThanToken,
-      },
-      b'>' => {
-        if next == b'=' {
-          advance = 2;
-          K::GreaterThanEqualsToken
-        } else {
-          K::GreaterThanToken
-        }
-      }
-      b'@' => {
-        let mut at = start;
-        while at < self.limit && self.bytes[at] == b'@' {
-          at += 1;
-        }
-        let after = if at < self.limit { self.bytes[at] } else { 0 };
-        if after == b'"' {
-          return self.scan_verbatim_string().map(|it| (it, it));
-        }
-        if after == b'$' {
-          return self.scan_interpolated_string(out).map(|it| (it, it));
-        }
-        return match self.scan_identifier_or_keyword()? {
-          Some(kinds) => Ok(kinds),
-          None => {
-            self.fail(start, "Keyword, identifier, or string expected after verbatim specifier: @")
-          }
-        };
-      }
-      b'$' if matches!(next, b'$' | b'@' | b'"') => {
-        return self.scan_interpolated_string(out).map(|it| (it, it));
-      }
-      b'_' | b'a'..=b'z' | b'A'..=b'Z' => {
-        let bytes = &self.bytes[..self.limit];
+    };
+    match FIRST[byte as usize] {
+      K::IdentifierToken => {
         let mut at = start + 1;
         while at < bytes.len() && super::literals::ASCII_WORD[bytes[at] as usize] != 0 {
           at += 1;
@@ -862,9 +760,81 @@ impl<'t> Lexer<'t> {
           self.pos = at;
           return Ok(super::facts::word_kind(&bytes[start..at]));
         }
-        return Ok(self.scan_identifier_or_keyword()?.expect("an identifier"));
+        Ok(self.scan_identifier_or_keyword()?.expect("an identifier"))
       }
-      b'0'..=b'9' => return self.scan_number().map(|it| (it, it)),
+      K::None => {
+        let [single, equals, doubled, arrow] = OPERATORS[byte as usize];
+        if single == K::None {
+          return self.scan_other_token(byte, flags);
+        }
+        let next = self.peek(1);
+        let pair = if next == b'=' {
+          equals
+        } else if next == byte {
+          doubled
+        } else if next == b'>' {
+          arrow
+        } else {
+          K::None
+        };
+        let (kind, len) = match pair {
+          K::None => (single, 1),
+          K::QuestionQuestionToken if self.peek(2) == b'=' => (K::QuestionQuestionEqualsToken, 3),
+          K::LessThanLessThanToken if self.peek(2) == b'=' => (K::LessThanLessThanEqualsToken, 3),
+          _ => (pair, 2),
+        };
+        self.pos += len;
+        Ok((kind, kind))
+      }
+      K::DotToken if bytes.get(start + 1).is_some_and(u8::is_ascii_digit) => {
+        self.scan_other_token(byte, flags)
+      }
+      kind => {
+        self.pos += 1;
+        Ok((kind, kind))
+      }
+    }
+  }
+
+  fn scan_other_token(&mut self, byte: u8, flags: &mut u8) -> LResult<(SyntaxKind, SyntaxKind)> {
+    use SyntaxKind as K;
+    let start = self.pos;
+    let next = self.peek(1);
+    match byte {
+      b'"' | b'\'' => {
+        let kind = self.scan_string_literal(false)?;
+        *flags |= token_flags::text(kind, Some(byte));
+        Ok((kind, kind))
+      }
+      b'.' if start > self.token_floor() && self.bytes[start - 1] == b'.' => {
+        self.pos += 1;
+        Ok((K::DotToken, K::DotToken))
+      }
+      b'.' | b'0'..=b'9' => self.scan_number().map(|it| (it, it)),
+      b'@' => {
+        let mut at = start;
+        while at < self.limit && self.bytes[at] == b'@' {
+          at += 1;
+        }
+        let after = if at < self.limit { self.bytes[at] } else { 0 };
+        if after == b'"' {
+          let kind = self.scan_verbatim_string()?;
+          *flags |= token_flags::text(kind, Some(byte));
+          return Ok((kind, kind));
+        }
+        if after == b'$' {
+          return self.scan_interpolated_string().map(|it| (it, it));
+        }
+        match self.scan_identifier_or_keyword()? {
+          Some(kinds) => Ok(kinds),
+          None => {
+            self.fail(start, "Keyword, identifier, or string expected after verbatim specifier: @")
+          }
+        }
+      }
+      b'$' if matches!(next, b'$' | b'@' | b'"') => {
+        self.scan_interpolated_string().map(|it| (it, it))
+      }
       b'\\' => {
         if matches!(next, b'u' | b'U')
           && let Some((char, _)) = self.peek_unicode_escape(start)
@@ -872,18 +842,16 @@ impl<'t> Lexer<'t> {
         {
           return Ok(self.scan_identifier_or_keyword()?.expect("an identifier"));
         }
-        return self.fail(start, "Unexpected character '\\'");
+        self.fail(start, "Unexpected character '\\'")
       }
       _ => {
         let (char, _) = self.char_at(start);
         if byte >= 0x80 && is_identifier_start(char) {
           return Ok(self.scan_identifier_or_keyword()?.expect("an identifier"));
         }
-        return self.fail(start, "Unexpected character");
+        self.fail(start, "Unexpected character")
       }
-    };
-    self.pos += advance;
-    Ok((kind, kind))
+    }
   }
 
   /// Where the text of the current lexer starts: an interpolation's lexer starts at its expression.
@@ -935,12 +903,10 @@ impl<'t> Lexer<'t> {
     self.scratch.pool.push(buffer);
   }
 
-  /// Appends the parts of an interpolated string, and returns where they start.
-  pub(super) fn append_parts(&mut self, parts: &mut Vec<Lexed>) -> usize {
-    let first = self.scratch.parts.len();
+  /// Remember the offset of this string's parts for the parser.
+  pub(super) fn append_parts(&mut self, parts: &mut Vec<Lexed>) {
+    self.scratch.strings.push((self.pos as u32, self.scratch.parts.len() as u32));
     self.scratch.parts.append(parts);
-    self.string_end = self.scratch.parts.len() - 1;
-    first
   }
 }
 

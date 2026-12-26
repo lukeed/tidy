@@ -85,8 +85,9 @@ fn same_node(a: Node<'_>, b: Node<'_>, pending: &mut Vec<(u32, u32)>) -> bool {
   } else if count != b.slot_count() {
     return false;
   }
-  for i in 0..count {
-    let (left, right) = (a.slot(i), b.slot(i));
+  let left = &a.tree.slots[a.tree.slot_range(a.id)][..count];
+  let right = &b.tree.slots[b.tree.slot_range(b.id)][..count];
+  for (i, (&left, &right)) in left.iter().zip(right).enumerate() {
     if left.is_absent() && right.is_absent() {
       continue;
     }
@@ -184,12 +185,20 @@ fn raw_text(token: Token<'_>) -> Option<impl Iterator<Item = &str>> {
   {
     return None;
   }
-  let last = print::split_lines(string.last_token().text()).last()?;
-  let indent = last.len() - last.trim_start_matches(print::is_raw_whitespace).len();
   let first = token.previous_token() == string.first_token_with_zero_width();
-  Some(print::split_lines(token.text()).enumerate().map(move |(i, line)| {
+  Some(raw_lines(token.text(), string.last_token().text(), first))
+}
+
+pub(super) fn raw_lines<'a>(
+  text: &'a str,
+  close: &str,
+  first: bool,
+) -> impl Iterator<Item = &'a str> + use<'a> {
+  let last = print::split_lines(close).last().unwrap_or_default();
+  let indent = last.len() - last.trim_start_matches(print::is_raw_whitespace).len();
+  print::split_lines(text).enumerate().map(move |(i, line)| {
     if i == 0 && !first { line } else { line.get(indent..).unwrap_or_default() }
-  }))
+  })
 }
 
 #[cfg(test)]

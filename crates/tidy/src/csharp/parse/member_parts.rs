@@ -25,7 +25,7 @@ pub(super) enum Declaring {
 
 /// Roslyn's `NoTriviaBetween`, for two tokens of the text.
 pub(super) fn no_trivia_between(first: &Lexed, second: &Lexed) -> bool {
-  first.end == first.trailing && second.trailing == second.leading
+  first.start + first.len == second.start
 }
 
 /// Roslyn's `SyntaxFacts.IsOverloadableBinaryOperator`.
@@ -455,10 +455,7 @@ impl Parser<'_> {
       self.eat()
     };
     let parameters = self.parse_parenthesized_parameter_list(false)?;
-    let count = self
-      .slot(parameters, 1)
-      .as_node()
-      .map_or(0, |list| (self.tree.nodes[list as usize].slot_count as usize).div_ceil(2));
+    let count = self.slot_count(self.slot(parameters, 1)).div_ceil(2);
     let valid = match count {
       1 => is_overloadable_unary(op_kind) || is_overloadable_compound_assignment(op_kind),
       2 => is_overloadable_binary(op_kind),
@@ -533,14 +530,14 @@ impl Parser<'_> {
       self.seek(self.pos() + 1);
     }
     let token = Lexed {
+      follows_type: false,
       kind,
       contextual: kind,
       start: first.start,
       len: last.start + last.len - first.start,
       leading: first.leading,
-      trailing: last.trailing,
+      leading_count: first.leading_count,
       end: last.end,
-      parts: 0,
       flags: (first.flags & crate::csharp::syntax::token_flags::LEADING_NON_WS)
         | (last.flags & crate::csharp::syntax::token_flags::TRAILING_COMMENT),
     };
@@ -1024,6 +1021,8 @@ impl Parser<'_> {
     attributes: Elem,
     modifiers: usize,
   ) -> PResult<Elem> {
+    // Every declarator checks the break after the same type.
+    self.mark_declarator();
     let (first, local_function) = self.parse_variable_declarator(
       ty,
       flags,
@@ -1141,7 +1140,8 @@ impl Parser<'_> {
   pub(super) fn after_newline(&self, elem: Elem) -> bool {
     let Some(token) = self.last_token(elem) else { return false };
     let data = self.tree.tokens[token as usize];
-    (data.trailing..data.end).any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia)
+    (data.trailing(&self.tree.trivia)..data.end)
+      .any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia)
   }
 
   /// `= value` of a declarator, with `ref` for a local or field that isn't a constant.

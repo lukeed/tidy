@@ -11,6 +11,16 @@ pub(crate) fn print<'a>(
 ) {
   // CSharpier prints the parentheses after the arguments; they print the same before them.
   c.check_order();
+  if arguments.is_empty()
+    && !c.out.tracked()
+    && !c.state.next_trivia_needs_line
+    && open_paren_token.flags() == 0
+    && close_paren_token.flags() == 0
+    && open_paren_token.text() == "("
+    && close_paren_token.text() == ")"
+  {
+    return c.text("()");
+  }
   c.concat(|c| {
     token::print(open_paren_token, c);
     print_arguments(open_paren_token, arguments, c);
@@ -108,7 +118,15 @@ fn print_arguments<'a>(
     c.concat(|c| {
       c.indent(|c| {
         c.soft_line();
-        separated_syntax_list::print(arguments, argument::print, Doc::LINE, c);
+        if let Some(argument) = single
+          && !argument.0.tree.has_directives
+          && !c.ignores
+          && arguments.separator_count() == 0
+        {
+          c.concat(|c| argument::print(argument, c));
+        } else {
+          separated_syntax_list::print(arguments, argument::print, Doc::LINE, c);
+        }
       });
       c.soft_line();
     })
