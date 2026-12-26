@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Roslyn oracle: Roslyn 5.12.0's trees, and CSharpier 1.4.2's outputs and docs. See Program.cs. -->
+  <!-- The Roslyn oracle: Roslyn 5.12.0's trees, and CSharpier 1.4.3's outputs and docs. See Program.cs. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -10,7 +10,10 @@
     <NoWarn>$(NoWarn);RSEXPERIMENTAL006</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CSharpier.Core" Version="1.4.2" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageReference Include="CSharpier.Core" Version="1.4.3" />
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.CSharp"
+      Version="5.12.0"
+    />
   </ItemGroup>
 </Project>

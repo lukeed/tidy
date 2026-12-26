@@ -372,7 +372,6 @@ impl<'t> Node<'t> {
     self.ancestors().find(|it| test(*it))
   }
 
-  #[cfg(any(test, tidy_bench))]
   pub fn slot_count(self) -> usize {
     self.data().slot_count as usize
   }
@@ -519,20 +518,6 @@ impl<'t> Node<'t> {
   /// Its text with all its trivia: Roslyn's `ToFullString()`.
   pub fn full_text(self) -> &'t str {
     &self.tree.text[self.full_span_start()..self.full_span_end().max(self.full_span_start())]
-  }
-
-  /// Roslyn's `ContainsDirectives`: whether any of its tokens has a directive in its trivia.
-  pub fn contains_directives(self) -> bool {
-    if !self.tree.has_directives {
-      return false;
-    }
-    self.tokens().any(|token| {
-      token
-        .leading_trivia()
-        .iter()
-        .chain(token.trailing_trivia().iter())
-        .any(|it| it.is_directive())
-    })
   }
 
   pub fn is_statement(self) -> bool {

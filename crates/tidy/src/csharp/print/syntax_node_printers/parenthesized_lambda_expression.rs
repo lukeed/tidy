@@ -29,6 +29,14 @@ pub(crate) fn print_head<'a>(node: ParenthesizedLambdaExpressionSyntax<'a>, c: &
 }
 
 pub(crate) fn print_body<'a>(node: ParenthesizedLambdaExpressionSyntax<'a>, c: &mut Context<'a>) {
+  print_body_with(node, |c| node::print_opt(lambda_body(node.0), c), c)
+}
+
+pub(crate) fn print_body_with<'a>(
+  node: ParenthesizedLambdaExpressionSyntax<'a>,
+  expression: impl FnOnce(&mut Context<'a>),
+  c: &mut Context<'a>,
+) {
   if let Some(block) = node.block() {
     return c.concat(|c| {
       c.emit(if block.statements().is_empty() { Doc::Text(" ") } else { Doc::HARD_LINE });
@@ -39,7 +47,7 @@ pub(crate) fn print_body<'a>(node: ParenthesizedLambdaExpressionSyntax<'a>, c: &
   if token::is_multi_line_raw_string(body_node) {
     return c.concat(|c| {
       c.text(" ");
-      node::print_opt(body_node, c);
+      expression(c);
     });
   }
   if node.parameter_list().parameters().is_empty()
@@ -47,7 +55,7 @@ pub(crate) fn print_body<'a>(node: ParenthesizedLambdaExpressionSyntax<'a>, c: &
       it.kind() == SyntaxKind::ArgumentList && ArgumentListSyntax(it).arguments().len() == 1
     })
   {
-    let body = c.piece(|c| node::print_opt(body_node, c));
+    let body = c.piece(|c| expression(c));
     let indented = |c: &mut Context<'a>| {
       c.indent(|c| {
         c.line();
@@ -59,7 +67,7 @@ pub(crate) fn print_body<'a>(node: ParenthesizedLambdaExpressionSyntax<'a>, c: &
   c.group(|c| {
     c.indent(|c| {
       c.line();
-      node::print_opt(body_node, c);
+      expression(c);
     })
   })
 }

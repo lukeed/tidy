@@ -25,7 +25,7 @@
 // - for Dockerfiles, which Prettier only formats with a plugin: prettier-plugin-sh 0.20.2, whose formatter is
 //   dockerfmt, and dprint-plugin-dockerfile, tidy's reference;
 // - for INI, which Prettier only formats with a plugin: prettier-plugin-ini 1.3.0, tidy's reference;
-// - for C#, which Prettier doesn't format: CSharpier 1.4.2, tidy's reference, and `dotnet format whitespace`, which
+// - for C#, which Prettier doesn't format: CSharpier 1.4.3, tidy's reference, and `dotnet format whitespace`, which
 //   only fixes whitespace, and keeps line breaks where they are;
 // - for Sass, which Prettier doesn't format: sass-formatter, which prettier-plugin-astro formats Sass with, and
 //   malva, dprint's;

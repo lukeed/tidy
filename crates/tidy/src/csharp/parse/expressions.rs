@@ -461,6 +461,26 @@ impl Parser<'_> {
 
   fn parse_sub_expression_core(&mut self, precedence: Precedence) -> PResult<Elem> {
     let kind = self.kind();
+    // The most common complete arguments and right-hand sides. A plain identifier
+    // or literal followed by a terminator has neither a postfix nor an operator.
+    if matches!(
+      self.peek_kind(1),
+      K::CommaToken
+        | K::SemicolonToken
+        | K::CloseParenToken
+        | K::CloseBracketToken
+        | K::CloseBraceToken
+    ) {
+      let leaf = if self.ckind() == K::IdentifierToken {
+        K::IdentifierName
+      } else {
+        literal_expression(kind)
+      };
+      if leaf != K::None {
+        let token = self.eat();
+        return Ok(self.node(leaf, &[token]));
+      }
+    }
     if is_invalid_sub_expression(kind) {
       self.error("Invalid expression term")?;
       return self.missing_identifier_name();
@@ -845,6 +865,7 @@ impl Parser<'_> {
   /// Roslyn's `IsPossibleDeconstructionLeft`.
   fn is_possible_deconstruction_left(&mut self, precedence: Precedence) -> bool {
     if precedence > Precedence::Expression
+      || (self.peek_kind(1) != K::OpenParenToken && !self.pending_error())
       || !((self.kind() == K::IdentifierToken && self.ckind() == K::VarKeyword)
         || is_predefined_type(self.kind()))
     {
@@ -971,7 +992,7 @@ impl Parser<'_> {
           self.eat();
           return self.missing_identifier_name();
         }
-        if self.is_possible_anonymous_method_expression() {
+        if self.ckind() == K::AsyncKeyword && self.is_possible_anonymous_method_expression() {
           return self.parse_anonymous_method_expression();
         }
         if self.is_possible_lambda_expression(precedence) {
@@ -979,9 +1000,6 @@ impl Parser<'_> {
           if !lambda.is_absent() {
             return Ok(lambda);
           }
-        }
-        if self.is_possible_deconstruction_left(precedence) {
-          return self.parse_declaration_expression(ParseTypeMode::Normal, false);
         }
         if self.ckind() == K::FieldKeyword
           && self.in_field_keyword

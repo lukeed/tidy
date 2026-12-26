@@ -121,6 +121,12 @@ pub(super) fn is_binary_operator_token(kind: K) -> bool {
   )
 }
 
+/// After an identifier on a new line, a declarator may instead continue an expression.
+pub(super) fn continues_expression(kind: K) -> bool {
+  matches!(kind, K::DotToken | K::OpenParenToken | K::MinusGreaterThanToken)
+    || (kind != K::EqualsToken && is_binary_operator_token(kind))
+}
+
 impl Parser<'_> {
   // ───────────────────────────── constructors and methods ─────────────────────────────
 
@@ -1071,8 +1077,7 @@ impl Parser<'_> {
       let bad = self.lookahead(|p| {
         p.eat();
         let kind = p.kind();
-        let binary = kind != K::EqualsToken && is_binary_operator_token(kind);
-        if matches!(kind, K::DotToken | K::OpenParenToken | K::MinusGreaterThanToken) || binary {
+        if continues_expression(kind) {
           let local = matches!(kind, K::OpenParenToken | K::LessThanToken);
           return !local || !p.is_local_function_after_identifier();
         }

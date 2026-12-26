@@ -236,7 +236,7 @@ impl Lexer<'_> {
         return Ok(SyntaxKind::NumericLiteralToken);
       }
     }
-    let mut digits = std::mem::take(&mut self.scratch);
+    let mut digits = std::mem::take(&mut self.scratch.digits);
     digits.clear();
     let (mut hex, mut binary) = (false, false);
     let mut wrong_underscore = false;
@@ -294,7 +294,7 @@ impl Lexer<'_> {
           self.scan_digits(&mut digits, &mut wrong_underscore, false, false, false);
         } else if digits.is_empty() {
           self.pos = start;
-          self.scratch = digits;
+          self.scratch.digits = digits;
           self.pos += 1;
           return Ok(SyntaxKind::DotToken);
         }
@@ -392,7 +392,7 @@ impl Lexer<'_> {
         }
       }
     };
-    self.scratch = digits;
+    self.scratch.digits = digits;
     result.map(|()| SyntaxKind::NumericLiteralToken)
   }
 

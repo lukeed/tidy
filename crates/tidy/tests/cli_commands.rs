@@ -13,6 +13,7 @@ impl Folder {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("create folder");
     for (path, text) in files {
+      std::fs::create_dir_all(root.join(path).parent().unwrap()).expect("create parent");
       std::fs::write(root.join(path), text).expect("write file");
     }
     Self(root)
@@ -20,6 +21,216 @@ impl Folder {
 
   fn read(&self, path: &str) -> String {
     std::fs::read_to_string(self.0.join(path)).expect("read file")
+  }
+}
+
+#[test]
+fn filters_files_without_forcing_a_language() {
+  let folder = Folder::new(
+    "selection",
+    &[
+      ("src/A.cs", "class   A{}"),
+      ("src/App.csproj", "<Project><PropertyGroup><A>1</A></PropertyGroup></Project>"),
+      ("src/app.ts", "let   x=1"),
+      ("src/bin/B.cs", "class {"),
+      ("src/obj/O.cs", "class {"),
+      ("other.txt", "not C#"),
+    ],
+  );
+  // Unselected input is never decoded or parsed, even when explicitly named.
+  std::fs::write(folder.0.join("other.txt"), [0xff]).unwrap();
+  let filters = ["--include", "*.cs", "--include", "*.csproj", "--exclude", "**/{bin,obj}/**"];
+  let output = tidy(&[&["check", "."][..], &filters].concat(), &folder.0);
+  assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+  let listed = stdout(&output).replace('\\', "/");
+  assert!(listed.contains("src/A.cs\n"), "{listed}");
+  assert!(listed.contains("src/App.csproj\n"), "{listed}");
+  assert_eq!(listed.lines().count(), 2, "{listed}");
+  for paths in [&[".", "other.txt"][..], &["src", "src/obj/O.cs", "src/bin/B.cs"][..]] {
+    let output = tidy(&[&["up"], paths, &filters].concat(), &folder.0);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  }
+  assert_eq!(folder.read("src/A.cs"), "class A { }\n");
+  let xml = tidy::xml::format(
+    "<Project><PropertyGroup><A>1</A></PropertyGroup></Project>",
+    &tidy::xml::Options::default(),
+    &mut tidy::embed::Verbatim,
+  )
+  .unwrap();
+  assert_eq!(folder.read("src/App.csproj"), xml);
+  assert_eq!(folder.read("src/app.ts"), "let   x=1");
+  assert_eq!(folder.read("src/obj/O.cs"), "class {");
+  assert_eq!(folder.read("src/bin/B.cs"), "class {");
+  assert_eq!(tidy(&[&["check", "."][..], &filters].concat(), &folder.0).status.code(), Some(0));
+  let missing = tidy(&[&["check", "missing.cs"][..], &filters].concat(), &folder.0);
+  assert_eq!(missing.status.code(), Some(2));
+}
+
+#[test]
+fn includes_hidden_folders_only_when_requested() {
+  let folder = Folder::new(
+    "hidden",
+    &[
+      ("src/.docs/a.md", "* a\n"),
+      (".tools/b.md", "* b\n"),
+      (".git/keep.md", "* untouched\n"),
+      ("node_modules/keep.md", "* untouched\n"),
+      (".tools/node_modules/keep.md", "* untouched\n"),
+      (".gitignore", ".ignored/\n"),
+      (".ignored/c.md", "* c\n"),
+    ],
+  );
+  assert!(
+    Command::new("git")
+      .args(["init", "--quiet"])
+      .current_dir(&folder.0)
+      .status()
+      .unwrap()
+      .success()
+  );
+  let output = tidy(&["check", "."], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  let output = tidy(&["check", ".", "--hidden", "--include", "*.md"], &folder.0);
+  assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+  let listed = stdout(&output).replace('\\', "/");
+  assert!(listed.contains("src/.docs/a.md\n"), "{listed}");
+  assert!(listed.contains(".tools/b.md\n"), "{listed}");
+  assert_eq!(listed.lines().count(), 2, "{listed}");
+  let output = tidy(&["up", ".", "--hidden", "--exclude", ".tools/**"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read("src/.docs/a.md"), "- a\n");
+  assert_eq!(folder.read(".tools/b.md"), "* b\n");
+  let output = tidy(&["up", ".", "--hidden", "--no-gitignore"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read(".tools/b.md"), "- b\n");
+  assert_eq!(folder.read(".ignored/c.md"), "- c\n");
+  for path in [".git/keep.md", "node_modules/keep.md", ".tools/node_modules/keep.md"] {
+    assert_eq!(folder.read(path), "* untouched\n");
+  }
+}
+
+#[test]
+fn skips_unknown_binary_files_before_decoding() {
+  let folder = Folder::new("unknown-bytes", &[]);
+  let bytes = [0x89, b'P', b'N', b'G', 0xff];
+  std::fs::write(folder.0.join("image.png"), bytes).unwrap();
+  for command in ["up", "check"] {
+    let output = tidy(&[command, "image.png", "--skip-unknown"], &folder.0);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).is_empty());
+    assert!(stderr(&output).is_empty());
+    assert_eq!(std::fs::read(folder.0.join("image.png")).unwrap(), bytes);
+  }
+  let output = tidy(&["check", "image.png", "--skip-unknown", "--lang", "json"], &folder.0);
+  assert_eq!(output.status.code(), Some(2), "--lang still forces decoding");
+  std::fs::write(folder.0.join("invalid.json"), bytes).unwrap();
+  assert_eq!(tidy(&["up", "invalid.json", "--skip-unknown"], &folder.0).status.code(), Some(2));
+}
+
+#[test]
+fn generated_files_follow_the_config_and_flag() {
+  let input = "class   A{}";
+  let folder = Folder::new(
+    "generated",
+    &[
+      ("Api.g.cs", input),
+      ("Header.cs", "// <auto-generated>\nclass {"),
+      ("nested/tidy.json", r#"{"csharp":{"generated":true}}"#),
+      ("nested/Api.g.cs", input),
+      ("tidy.json", r#"{"csharp":{"generated":false}}"#),
+    ],
+  );
+  std::fs::write(folder.0.join("invalid.g.cs"), [0xff]).unwrap();
+  let output = tidy(&["up", ".", "--include", "*.cs"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read("Api.g.cs"), input);
+  assert_eq!(folder.read("Header.cs"), "// <auto-generated>\nclass {");
+  assert_eq!(folder.read("nested/Api.g.cs"), "class A { }\n");
+  assert_eq!(tidy(&["check", "invalid.g.cs"], &folder.0).status.code(), Some(0));
+  assert_eq!(std::fs::read(folder.0.join("invalid.g.cs")).unwrap(), [0xff]);
+  assert_eq!(
+    tidy(&["check", "invalid.g.cs", "--include-generated"], &folder.0).status.code(),
+    Some(2),
+  );
+  assert_eq!(tidy(&["check", "Api.g.cs"], &folder.0).status.code(), Some(0));
+  let output = tidy(&["up", "Api.g.cs", "--include-generated"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read("Api.g.cs"), "class A { }\n");
+  let output = tidy(&["up", "Header.cs", "--include-generated"], &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+  assert_eq!(folder.read("Header.cs"), "// <auto-generated>\nclass {");
+}
+
+#[test]
+fn rejects_invalid_file_filters() {
+  let folder = Folder::new("bad-selection", &[]);
+  for args in [
+    vec!["check", "--include"],
+    vec!["check", "--exclude", "!*.cs"],
+    vec!["check", "--include", ""],
+    vec!["check", "--include", "["],
+  ] {
+    let output = tidy(&args, &folder.0);
+    assert_eq!(output.status.code(), Some(2), "{args:?}: {}", stderr(&output));
+  }
+}
+
+#[test]
+fn preserves_bom_encodings_and_rejects_invalid_units() {
+  let folder = Folder::new("encodings", &[]);
+  let input = "class   A{string Value=\"\u{1f600}\";}";
+  let expected = "class A\n{\n    string Value = \"\u{1f600}\";\n}\n";
+  let encode = |text: &str, width, little| {
+    let mut bytes = Vec::new();
+    for char in std::iter::once('\u{feff}').chain(text.chars()) {
+      if width == 2 {
+        let mut units = [0; 2];
+        for unit in char.encode_utf16(&mut units) {
+          bytes.extend_from_slice(&if little { unit.to_le_bytes() } else { unit.to_be_bytes() });
+        }
+      } else {
+        let unit = char as u32;
+        bytes.extend_from_slice(&if little { unit.to_le_bytes() } else { unit.to_be_bytes() });
+      }
+    }
+    bytes
+  };
+  for width in [2, 4] {
+    for little in [false, true] {
+      let name = format!("{width}-{little}.cs");
+      let path = folder.0.join(&name);
+      let bytes = encode(input, width, little);
+      std::fs::write(&path, &bytes).unwrap();
+      assert_eq!(tidy(&["check", &name], &folder.0).status.code(), Some(1));
+      assert_eq!(std::fs::read(&path).unwrap(), bytes);
+      let output = tidy(&["up", &name], &folder.0);
+      assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+      let formatted = encode(expected, width, little);
+      assert_eq!(std::fs::read(&path).unwrap(), formatted);
+      let output = tidy(&["up", &name], &folder.0);
+      assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+      assert!(stdout(&output).is_empty());
+      assert_eq!(std::fs::read(&path).unwrap(), formatted);
+    }
+  }
+  // The same shared I/O path serves project XML, without replacing its formatter.
+  std::fs::write(folder.0.join("App.csproj"), encode("<Project  />", 2, false)).unwrap();
+  assert_eq!(tidy(&["up", "App.csproj"], &folder.0).status.code(), Some(0));
+  assert_eq!(
+    std::fs::read(folder.0.join("App.csproj")).unwrap(),
+    encode("<Project />\n", 2, false)
+  );
+  for bytes in [
+    vec![0xff, 0xfe, 1],
+    vec![0xff, 0xfe, 0, 0xd8],
+    vec![0xfe, 0xff, 0xdc, 0],
+    vec![0xff, 0xfe, 0, 0, 1],
+    vec![0, 0, 0xfe, 0xff, 0, 0x11, 0, 0],
+    vec![0xff, 0xfe, 0, 0, 0, 0xd8, 0, 0],
+  ] {
+    std::fs::write(folder.0.join("invalid.cs"), &bytes).unwrap();
+    assert_eq!(tidy(&["up", "invalid.cs"], &folder.0).status.code(), Some(2));
+    assert_eq!(std::fs::read(folder.0.join("invalid.cs")).unwrap(), bytes);
   }
 }
 
@@ -112,6 +323,9 @@ fn up_and_check_list_everything_they_take() {
       "--lang <name>",
       "--config",
       "--skip-unknown",
+      "--include <glob>",
+      "--exclude <glob>",
+      "--include-generated",
       "--width",
       "--no-embedded",
     ] {
@@ -270,12 +484,10 @@ fn init(args: &[&str], name: &str, head: &[String], key: impl Fn(&str) -> String
   for (index, line) in head.iter().enumerate() {
     assert_eq!(lines[index], line, "{args:?}: line {} of {config}", index + 1);
   }
-  for option in
-    ["indent", "tabs", "eol", "quote", "trailingComma", "bracketSpacing", "ignore", "embedded"]
-  {
+  for option in ["tabs", "quote", "trailingComma", "bracketSpacing", "ignore", "embedded"] {
     assert!(config.contains(&key(option)), "{option} in {config}");
   }
-  for option in ["width", "whitespace"] {
+  for option in ["width", "whitespace", "indent", "eol"] {
     assert!(!config.contains(&key(option)), "{option} differs by language, so it stays out");
   }
 
@@ -293,6 +505,14 @@ fn init(args: &[&str], name: &str, head: &[String], key: impl Fn(&str) -> String
     "the config it writes is formatted: {}",
     stdout(&output)
   );
+}
+
+#[test]
+fn init_keeps_csharp_defaults() {
+  let folder = Folder::new("init-csharp", &[("A.cs", "class A\r\n{\r\n    int x;\r\n}\r\n")]);
+  assert_eq!(tidy(&["init"], &folder.0).status.code(), Some(0));
+  let output = tidy(&["check", "A.cs"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 }
 
 const DOCS: &str = "https://tidy.lukeed.com/docs/configuration/";

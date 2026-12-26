@@ -214,6 +214,11 @@ fn tailwind() -> Opt {
 /// The options of one language, beyond the shared ones.
 pub fn section(name: &str) -> Vec<Opt> {
   match name {
+    "csharp" => vec![flag(
+      "generated",
+      false,
+      "Format C# files with generated filenames or auto-generated headers too.",
+    )],
     "js" => vec![
       flag("semi", true, "End statements with a semicolon."),
       flag("jsxSingleQuote", false, "Single quotes in JSX attributes."),

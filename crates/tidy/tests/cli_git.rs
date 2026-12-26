@@ -91,6 +91,27 @@ fn checks_only_staged_files() {
 }
 
 #[test]
+fn filters_git_scopes_and_only_restages_selected_files() {
+  let repo = Repo::new("selection", &[("A.cs", "class A { }\n")]);
+  repo.write("A.cs", "class   A{}");
+  repo.write("app.ts", "let   x=1");
+  repo.write("obj/B.cs", "class {");
+  repo.git(&["add", "-A"]);
+  let filters = ["--include", "*.cs", "--exclude", "**/obj/**"];
+  for scope in ["--staged", "--changed=main"] {
+    let output = tidy(&[&["check", scope][..], &filters].concat(), &repo.0);
+    assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(lines(&output), ["A.cs"]);
+  }
+  let output = tidy(&[&["up", "--staged"][..], &filters].concat(), &repo.0);
+  assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+  assert_eq!(repo.read("A.cs"), "class A { }\n");
+  assert_eq!(repo.read("app.ts"), "let   x=1");
+  assert_eq!(repo.read("obj/B.cs"), "class {");
+  assert!(repo.listed(&["diff", "--name-only"]).is_empty());
+}
+
+#[test]
 fn stages_what_it_rewrote() {
   let repo = Repo::new("restage", &[("a.ts", "const a = 1;\n")]);
   repo.write("staged.ts", "const b   =2\n");

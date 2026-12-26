@@ -8,7 +8,7 @@ impl Parser<'_> {
   pub(super) fn parse_interpolated_string(&mut self) -> PResult<Elem> {
     let token = *self.cur();
     let after = self.pos() + 1;
-    let mut at = token.parts as usize;
+    let mut at = self.outer + token.parts as usize;
     let start = self.tokens[at];
     let start = self.add_token(start, start.kind);
     at += 1;

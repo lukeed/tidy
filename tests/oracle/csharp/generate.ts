@@ -3,7 +3,7 @@
 //
 //   mise run generate:csharp -- <roslyn>/src/Compilers/CSharp/Portable/Syntax
 //
-// The files come from Roslyn 5.12.0 (commit 1324e1d34a0490454837a22370e75bbaeecffb87), the version CSharpier 1.4.2
+// The files come from Roslyn 5.12.0 (commit 1324e1d34a0490454837a22370e75bbaeecffb87), the version CSharpier 1.4.3
 // parses with.
 
 import { execFileSync } from "node:child_process";

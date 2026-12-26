@@ -71,6 +71,11 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
+  pub(crate) fn reserve(&mut self, ops: usize, bytes: usize) {
+    self.ops.reserve(ops);
+    self.buf.reserve(bytes);
+  }
+
   pub(crate) fn clear(&mut self, ascii: bool, markers: bool) {
     self.ops.clear();
     self.buf.clear();

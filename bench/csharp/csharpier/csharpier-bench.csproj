@@ -11,6 +11,6 @@
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CSharpier.Core" Version="1.4.2" />
+    <PackageReference Include="CSharpier.Core" Version="1.4.3" />
   </ItemGroup>
 </Project>

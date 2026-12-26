@@ -82,6 +82,16 @@ impl Stream {
           }
           at += 1;
         }
+        // A group containing just a run can't break. Account for the text
+        // and mark the visit without pushing and popping both stacks.
+        Op::Plain { len: 2, visited: false, broken: false }
+          if matches!(self.ops[at as usize + 1], Op::Text(_) | Op::Padded(_)) =>
+        {
+          self.ops[at as usize] = Op::Plain { len: 2, visited: true, broken: false };
+          can_skip_break = false;
+          string_count += 1;
+          at += 2;
+        }
         Op::Group { len, visited, broken, .. }
         | Op::Plain { len, visited, broken }
         | Op::Conditional { len, visited, broken } => {

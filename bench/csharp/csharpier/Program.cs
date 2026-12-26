@@ -1,4 +1,4 @@
-// Formats C# files that are already in memory with CSharpier 1.4.2, with no process to start and no files to read or
+// Formats C# files that are already in memory with CSharpier 1.4.3, with no process to start and no files to read or
 // write: what ../src/main.rs does for tidy, so the two compare formatter to formatter.
 //
 //   dotnet run -c Release -- <paths...> [--runs <n>] [--threads <n,...>]

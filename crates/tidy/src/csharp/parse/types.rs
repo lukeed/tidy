@@ -177,6 +177,10 @@ impl Parser<'_> {
 
   /// Roslyn's `ParseSimpleName`.
   pub(super) fn parse_simple_name(&mut self, options: u32) -> PResult<Elem> {
+    if self.ckind() == K::IdentifierToken && self.peek_kind(1) != K::LessThanToken {
+      let id = self.eat();
+      return Ok(self.node(K::IdentifierName, &[id]));
+    }
     let id = self.parse_identifier_token()?;
     if self.is_missing_token(id) {
       return Ok(self.node(K::IdentifierName, &[id]));

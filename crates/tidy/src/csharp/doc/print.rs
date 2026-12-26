@@ -506,16 +506,15 @@ impl Printer<'_, '_> {
     let code = self.code;
     let ops = code.ops.as_slice();
     let mut remaining_width = self.options.width as isize - self.current_width;
-    let mut scratch = std::mem::take(&mut self.scratch);
-    scratch.clear();
+    self.scratch.clear();
     let mut output_length: isize = 0;
     let mut trailing_whitespace: isize = 0;
     let mut return_false_if_more_strings_found = false;
     let mut cur = next;
     let mut x = 0;
-    let result = loop {
+    loop {
       if cur.start >= cur.end {
-        if let Some(popped) = scratch.pop() {
+        if let Some(popped) = self.scratch.pop() {
           cur = popped;
           continue;
         }
@@ -597,7 +596,7 @@ impl Printer<'_, '_> {
             self.group_modes[id as usize] = Some(group_mode);
           }
           if cur.start < cur.end {
-            scratch.push(cur);
+            self.scratch.push(cur);
           }
           cur = Command { start: at + 1, end: at + len, indent: 0, mode: group_mode };
         }
@@ -609,7 +608,7 @@ impl Printer<'_, '_> {
           };
           let (start, end) = code.contents(part);
           if cur.start < cur.end {
-            scratch.push(cur);
+            self.scratch.push(cur);
           }
           cur = Command { start, end, indent: 0, mode: group_mode };
         }
@@ -620,13 +619,13 @@ impl Printer<'_, '_> {
             (at + flat, at + len)
           };
           if cur.start < cur.end {
-            scratch.push(cur);
+            self.scratch.push(cur);
           }
           cur = Command { start, end, indent: 0, mode };
         }
         Op::Call { at: target, len } => {
           if cur.start < cur.end {
-            scratch.push(cur);
+            self.scratch.push(cur);
           }
           cur = Command { start: target, end: target + len, indent: 0, mode };
         }
@@ -643,15 +642,13 @@ impl Printer<'_, '_> {
         Op::Region(..) => break false,
         Op::ForceFlat { len } => {
           if cur.start < cur.end {
-            scratch.push(cur);
+            self.scratch.push(cur);
           }
           cur = Command { start: at + 1, end: at + len, indent: 0, mode: Mode::ForceFlat };
         }
         _ => unreachable!(),
       }
-    };
-    self.scratch = scratch;
-    result
+    }
   }
 }
 

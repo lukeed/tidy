@@ -2,6 +2,7 @@
 //! their modifiers, parameters and bodies.
 
 use super::expressions::Precedence;
+use super::lexer::Lexed;
 use super::member_parts::is_parameter_modifier_excluding_scoped;
 use super::members::is_predefined_type;
 use super::parser::{K, PResult, Parser, term};
@@ -29,19 +30,11 @@ impl Parser<'_> {
     if self.peek_kind(1) == K::EqualsGreaterThanToken {
       return true;
     }
-    // A plain identifier is a lambda's only if a type, and then `(`, can follow it.
+    // A plain name at the start of a lambda here would be its return type.
     if self.kind() == K::IdentifierToken
       && !matches!(self.ckind(), K::AsyncKeyword | K::PartialKeyword)
-      && !matches!(
-        self.peek_kind(1),
-        K::DotToken
-          | K::ColonColonToken
-          | K::LessThanToken
-          | K::QuestionToken
-          | K::AsteriskToken
-          | K::OpenBracketToken
-          | K::OpenParenToken
-      )
+      && (!continues_type(self.peek_kind(1))
+        || (!self.pending_error() && !possible_return_type(&self.tokens[self.pos() + 1..])))
     {
       return false;
     }
@@ -409,5 +402,54 @@ impl Parser<'_> {
     };
     let modifiers = self.list(mark);
     Ok(self.node(K::Parameter, &[attributes, modifiers, ty, identifier, default]))
+  }
+}
+
+fn continues_type(kind: K) -> bool {
+  matches!(
+    kind,
+    K::DotToken
+      | K::ColonColonToken
+      | K::LessThanToken
+      | K::QuestionToken
+      | K::AsteriskToken
+      | K::OpenBracketToken
+      | K::OpenParenToken
+  )
+}
+
+/// Rule out common calls before speculatively parsing a return type and parameter list.
+fn possible_return_type(mut tail: &[Lexed]) -> bool {
+  while let [dot, name, rest @ ..] = tail
+    && dot.kind == K::DotToken
+    && name.kind == K::IdentifierToken
+  {
+    tail = rest;
+  }
+  let Some((next, args)) = tail.split_first() else {
+    return false;
+  };
+  if next.kind != K::OpenParenToken {
+    return continues_type(next.kind);
+  }
+  match args {
+    [close, after, ..] if close.kind == K::CloseParenToken => {
+      after.kind == K::EqualsGreaterThanToken
+    }
+    [id, close, after, ..]
+      if id.contextual == K::IdentifierToken && close.kind == K::CloseParenToken =>
+    {
+      after.kind == K::EqualsGreaterThanToken
+    }
+    [arg, ..] => !matches!(
+      arg.kind,
+      K::StringLiteralToken
+        | K::NumericLiteralToken
+        | K::TrueKeyword
+        | K::FalseKeyword
+        | K::NullKeyword
+        | K::NewKeyword
+    ),
+    _ => true,
   }
 }

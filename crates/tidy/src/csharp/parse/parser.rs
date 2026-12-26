@@ -48,6 +48,7 @@ const MAX_DEPTH: u32 = 1500;
 
 pub(super) struct Parser<'a> {
   pub(super) tokens: &'a [Lexed],
+  pub(super) outer: usize,
   /// The current token, which only `seek` moves.
   pos: usize,
   /// The kind and the contextual kind of the current token, kept by `seek`.
@@ -77,7 +78,7 @@ pub(super) struct Parser<'a> {
 pub(super) struct Reset {
   pos: usize,
   /// The lengths of the tree's arrays.
-  tree: [usize; 4],
+  pub(super) tree: [usize; 4],
   /// The length of the scratch stack.
   pub(super) scratch: usize,
   term: u32,
@@ -93,9 +94,15 @@ pub(super) struct Reset {
 
 impl<'a> Parser<'a> {
   /// A parser of `tokens` into `tree`, with `scratch` for its lists.
-  pub(super) fn new(tokens: &'a [Lexed], tree: &'a mut Tree, scratch: Vec<Elem>) -> Self {
+  pub(super) fn new(
+    tokens: &'a [Lexed],
+    outer: usize,
+    tree: &'a mut Tree,
+    scratch: Vec<Elem>,
+  ) -> Self {
     Parser {
       tokens,
+      outer,
       pos: 0,
       cur_kind: tokens[0].kind,
       cur_contextual: tokens[0].contextual,
@@ -257,6 +264,12 @@ impl<'a> Parser<'a> {
     Ok(())
   }
 
+  /// A speculative parse can leave a diagnostic pending until the next
+  /// reset point closes. Run the ordinary lookaheads in that case too.
+  pub(super) fn pending_error(&self) -> bool {
+    self.first_error.is_some()
+  }
+
   /// Whether the speculative parse so far has had errors.
   pub(super) fn has_errors_since(&self, reset: &Reset) -> bool {
     self.errors > reset.errors
@@ -373,21 +386,14 @@ impl<'a> Parser<'a> {
 
   // ───────────────────────────── nodes ─────────────────────────────
 
-  pub(super) fn node(&mut self, kind: K, slots: &[Elem]) -> Elem {
+  pub(super) fn node<const N: usize>(&mut self, kind: K, slots: &[Elem; N]) -> Elem {
     debug_assert_eq!(nodes::slot_count(kind), Some(slots.len()), "{kind:?}");
     // `Tree::add_node`, for the few slots of a node.
     let tree = &mut *self.tree;
     let id = tree.nodes.len() as u32;
     let first_slot = tree.slots.len() as u32;
     let (mut first_token, mut end_token) = (NONE, 0);
-    match *slots {
-      [a] => tree.slots.extend_from_slice(&[a]),
-      [a, b] => tree.slots.extend_from_slice(&[a, b]),
-      [a, b, c] => tree.slots.extend_from_slice(&[a, b, c]),
-      [a, b, c, d] => tree.slots.extend_from_slice(&[a, b, c, d]),
-      [a, b, c, d, e] => tree.slots.extend_from_slice(&[a, b, c, d, e]),
-      _ => tree.slots.extend_from_slice(slots),
-    }
+    tree.slots.extend_from_slice(slots);
     for &slot in slots {
       let (start, end) = if let Some(token) = slot.as_token() {
         tree.tokens[token as usize].parent = id;

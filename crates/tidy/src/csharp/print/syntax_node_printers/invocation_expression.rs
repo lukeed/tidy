@@ -56,6 +56,27 @@ pub(crate) fn print_member_chain<'a>(node: Node<'a>, c: &mut Context<'a>) {
   } else if node.kind() == SyntaxKind::InvocationExpression {
     let invocation = InvocationExpressionSyntax(node);
     let expr = invocation.expression();
+    // For receiver.Method(args) the two groups stay on one line unless
+    // the receiver is short enough to merge or a comment separates them.
+    if expr.kind() == SyntaxKind::SimpleMemberAccessExpression {
+      let member = MemberAccessExpressionSyntax(expr);
+      let receiver = member.expression();
+      if receiver.kind() == SyntaxKind::IdentifierName
+        && utf16_len(IdentifierNameSyntax(receiver).identifier().text()) > 4
+        && !has_comment_or_directive_before(expr)
+      {
+        return c.group(|c| {
+          c.concat(|c| {
+            node::print(receiver, c);
+            c.concat(|c| {
+              token::print(member.operator_token(), c);
+              node::print(member.name().0, c);
+            });
+            argument_list::print(invocation.argument_list(), c);
+          })
+        });
+      }
+    }
     if matches!(
       expr.kind(),
       SyntaxKind::IdentifierName

@@ -57,6 +57,29 @@ $ tidy check --changed=origin/main
 
 `--changed` asks git which files differ from that ref, including ones you have not committed, and formats only those. See [CLI](/docs/cli/#only-what-git-says-changed).
 
+## MSBuild
+
+Copy `integrations/msbuild/Tidy.targets` from your tidy checkout into `eng/` and put the pinned tidy executable on `PATH`. Import the file in the repository's `Directory.Build.targets`:
+
+```xml [Directory.Build.targets]
+<Project>
+  <PropertyGroup>
+    <TidyEnabled>true</TidyEnabled>
+  </PropertyGroup>
+  <Import Project="eng/Tidy.targets" />
+</Project>
+```
+
+`dotnet build` runs `tidy check` once per C# project across target frameworks, skipping design-time builds. It checks `.cs` files under the project directory except in `bin` and `obj`. A formatting difference or parse error fails the build.
+
+Set `TidyPath` to use a specific executable. Pass `-p:TidyBypass=true` to skip the check or `-p:TidyCheck=false` to rewrite files before compiling.
+
+If projects share or nest directories, skip the import and run one check at the repository root before building. This avoids repeated checks and concurrent writes.
+
+```sh
+$ tidy check . --include "*.cs" --exclude "**/{bin,obj}/**"
+```
+
 ## Other services
 
 tidy is one binary and one command, so it fits anywhere:

@@ -126,7 +126,7 @@ dir = "tests/oracle/dockerfile"
 run = "cargo run --release --"
 
 [tasks."oracle:csharp:roslyn"]
-description = "Write Roslyn 5.12.0's C# trees and CSharpier 1.4.2's outputs, with .NET 10: mise run oracle:csharp:roslyn -- tree <out> <path>... | format <out> [--tabs=auto] <path>... | doc <file>"
+description = "Write Roslyn 5.12.0's C# trees and CSharpier 1.4.3's outputs, with .NET 10: mise run oracle:csharp:roslyn -- tree <out> <path>... | format <out> [--tabs=auto] <path>... | doc <file>"
 dir = "tests/oracle/csharp/roslyn"
 run = "dotnet run -c Release --"
 

@@ -27,8 +27,10 @@ use super::syntax::{Tree, Trivia};
 use crate::Error;
 use bumpalo::Bump;
 use bumpalo::collections::Vec as BumpVec;
+pub(super) use modifiers::get_index as modifier_index;
 #[cfg(tidy_bench)]
 use rustc_hash::FxHashMap;
+pub(super) use token::{is_raw_whitespace, raw_string_value_lines, split_lines};
 
 /// The arena and the doc buffers of the printers, which a `Formatter` keeps between files.
 #[derive(Default)]
@@ -64,10 +66,16 @@ fn print_in(
   output: &mut String,
 ) -> Result<(), Error> {
   // Texts come from the text and the printers, which are ASCII.
-  let stream = buffers.stream(tree.text().is_ascii());
+  let mut stream = buffers.stream(tree.text().is_ascii());
+  // Estimate one op per token and less text in the stream than the
+  // output, which also includes indentation. Bound whitespace-heavy inputs.
+  let count = tree.tokens.len().min(super::RESERVE_LIMIT).next_power_of_two();
+  let bytes = tree.text().len().min(8 * count).next_power_of_two();
+  stream.reserve(count, bytes / 2);
+  output.reserve(bytes);
   let mut context = Context::new(bump, stream, options.end_of_line, tree.text());
   node::print(tree.root(), &mut context);
-  if context.state.too_deep {
+  if context.stack.ran_out() {
     return Err(Error::TooDeep);
   }
   buffers.print(context.out, options, output);
@@ -98,6 +106,8 @@ pub(crate) struct Context<'a> {
   /// `LineEnding`.
   pub line_ending: &'a str,
   pub state: State<'a>,
+  stack: crate::stack::Stack,
+  depth: u32,
   /// Whether the text has `csharpier-ignore` comments: if not, nodes needn't be checked for them.
   pub ignores: bool,
   next_id: u32,
@@ -112,9 +122,6 @@ pub(crate) struct Context<'a> {
 /// `PrintingContextState`.
 #[derive(Default)]
 pub(crate) struct State<'a> {
-  pub printing_depth: u32,
-  /// Set where CSharpier throws `InTooDeepException`.
-  pub too_deep: bool,
   pub next_trivia_needs_line: bool,
   pub in_interpolated_string: bool,
   /// `TrailingComma`: a trailing comment, and the comma to print before it.
@@ -128,6 +135,8 @@ impl<'a> Context<'a> {
       out,
       line_ending: bump.alloc_str(line_ending),
       state: State::default(),
+      stack: crate::stack::Stack::new(),
+      depth: 0,
       ignores: crate::strings::index_of(text.as_bytes(), b"csharpier-ignore").is_some(),
       next_id: 0,
       #[cfg(tidy_bench)]
@@ -137,6 +146,16 @@ impl<'a> Context<'a> {
       #[cfg(tidy_bench)]
       group_names: None,
     }
+  }
+
+  /// Check the stack periodically as the parser does. Most nodes are shallow.
+  #[inline]
+  fn enter_node(&mut self) -> bool {
+    if self.depth & 31 == 0 && !self.stack.has_room() {
+      return false;
+    }
+    self.depth += 1;
+    true
   }
 
   /// A copy of `text` in the arena.
