@@ -1,6 +1,6 @@
 # C#
 
-tidy formats C# as [CSharpier](https://github.com/belav/csharpier) 1.4.2 does, which parses with Roslyn 5.12.0. The
+tidy formats C# as [CSharpier](https://github.com/belav/csharpier) 1.4.3 does, which parses with Roslyn 5.12.0. The
 goal is CSharpier's output, byte for byte, for every file that Roslyn parses without errors.
 
 ```text
@@ -33,6 +33,23 @@ text ─ parse::parse ─→ syntax::Tree ─ print::print ─→ doc::Stream �
   - `width.rs` and `dotnet.rs`: widths as CSharpier measures them, and .NET's string functions.
 - `preprocessor.rs`: CSharpier's `PreprocessorSymbols`. After formatting, CSharpier parses its output again with each
   set of symbols that turns on a branch of an `#if`, and prints it again, so the code of every branch is formatted.
+  The first symbol varies fastest. The search assigns symbols in reverse order and prunes a branch as soon as
+  its result is known. It stops with an error after 65,536 search steps per query.
+  On identical input the lexer reuses the previous pass's token buffer in place, adjusting trivia indices.
+  It reads directives, leading comments and interpolated strings again. If the new branch grows past the
+  read cursor, the lexer resumes scanning the source. A change to the source always requires a fresh lex.
+- `parse/edits.rs` checks edits against the original tokens and tree. It skips unchanged bytes and checks
+  changed gaps for token boundaries and significant line breaks. The parser marks the positions where
+  it checks for a line break after a type, even when it later rewinds.
+  If a raw or interpolated string changes, the verifier lexes that literal again. It reuses the lexer's
+  buffers and keeps the index of the original interpolations. It checks raw string values after
+  dedenting and compares the tokens and gaps of each interpolation. It also checks trailing
+  commas against the kind of list they close and sorted imports against complete statements, including
+  duplicates. A conditional group of imports can move only as a unit.
+- `verify.rs` compares trees when any edit needs a full parse. The formatter parses the result with the
+  same symbols and compares slots and token text, with exceptions for the transformations the printer makes.
+  Directives and inactive text are trivia, so they get a separate comparison. The formatter keeps the second
+  tree and the stack of node pairs between files.
 - `mod.rs`: options, and the whole run, CSharpier's `CSharpFormatter.FormatAsync`.
 
 ## The tree
@@ -46,16 +63,23 @@ Tokens are in the order of the text, each with its leading and trailing trivia, 
 trivia is what follows a token on its line, up to and with the line break; the rest is the leading trivia of the next
 token. The text of the tree is all of that, in order, so `full_text` of the root is the whole text.
 
+On 64-bit builds a node takes 20 bytes and a token takes 24 bytes in both the lexer and the tree.
+The node's slot count and the token's leading trivia count each take one byte. At 255 or more, the
+next node's first slot (or the end of the array) gives the list length, and the token's source position
+separates its leading and trailing trivia. These counts impose no limit on list length or comments.
+
 A directive is trivia with a structure: a node, as in Roslyn, with the flags `IsActive`, `BranchTaken` and
 `ConditionValue`. Its tokens are in the same arrays, after all the tokens of the text, and their nodes have no parent.
 Documentation comments are trivia without a structure. Disabled code is `DisabledTextTrivia`.
 
 The builder is `Tree::add_trivia`, `Tree::add_token` and `Tree::add_node`, bottom up. `checkpoint` and `truncate` undo
-what a speculative parse added.
+what a speculative parse added. A checkpoint only stores lengths: it cannot restore arena entries that a rewind
+discarded. Top-level statement/member alternatives reparse discarded return types and save the arena suffix when
+they must return to an earlier interpretation. Otherwise handles into the discarded suffix can lose tokens or panic.
 
 ## The oracle
 
-`tests/oracle/csharp/roslyn` is a .NET program that parses with Roslyn 5.12.0 and formats with CSharpier 1.4.2, and
+`tests/oracle/csharp/roslyn` is a .NET program that parses with Roslyn 5.12.0 and formats with CSharpier 1.4.3, and
 `tests/oracle/csharp` compares tidy with what it writes. With the .NET 10 SDK:
 
 ```sh
@@ -66,13 +90,38 @@ $ dotnet run -c Release -- doc --tabs <file>    # CSharpier's doc, as DocSeriali
 $ cd ..
 $ cargo run --release -- trees ../../../target/csharp/fixtures/trees ../../../crates/tidy/tests/fixtures/csharp
 $ cargo run --release -- fixtures ../../../target/csharp/fixtures/trees
+$ cargo run --release -- files --tabs=auto ../../../crates/tidy/tests/fixtures/csharp ../../../target/csharp/fixtures/expected
 $ cargo run --release -- doc <file>.tree
 ```
 
-`trees` compares tidy's parser with Roslyn's trees. `fixtures` prints Roslyn's trees with tidy's printer, so the
-printer can be checked without tidy's parser. `doc` prints tidy's doc as CSharpier's `DocSerializer` does, to compare with CSharpier's. `crates/tidy/tests/fixtures/csharp`
+`trees` compares tidy's parser with Roslyn's trees. `fixtures` starts with Roslyn's trees and runs tidy's formatting
+pipeline, including generated-header skips and the reparses for preprocessor branches. `print` is the single-pass
+printer diagnostic; it must be compared with single-pass reference output, not a whole-file run with branch passes.
+`doc` prints tidy's doc as CSharpier's `DocSerializer` does, to compare with CSharpier's. `crates/tidy/tests/fixtures/csharp`
 has CSharpier's formatting tests, `X.test` with its output in `X.expected.test`, or the same if there's none; names that
 end with `_Tabs` indent with tabs. The oracle's `format` prints all of them as the tests expect.
+
+The Rust oracle exits unsuccessfully on differences, missing or unreadable cases, or an empty comparison. `files`
+and `trees` enumerate the source corpus, so a missing reference cannot turn a run into a passing subset. Reference
+`.error` files are rejection cases, not skipped inputs. The readers decode BOM-marked UTF-16 and UTF-32 input as
+the .NET oracle does; the library still receives UTF-8 text. `cargo test` in `tests/oracle/csharp` tests those failure
+paths.
+
+Output parity does not imply idempotence: `UsingDirectives_CSharpierIgnore4`, `6` and `7` change on a second
+format in both tidy and CSharpier 1.4.3. So does `=> $"""…{hole}…"""` when the hole is too long for its line:
+the first format breaks the hole, and the second prints the now multi-line string as it is and moves it after the
+`=>`. Compare repeated output with the reference too, rather than assuming every reference fixture is a fixed point.
+
+Use `bench/csharp` for in-memory performance and its `--cli <tidy>` mode for discovery, filtering and disk encodings:
+
+```sh
+$ cargo run --release --manifest-path bench/csharp/Cargo.toml -- <corpus> --runs 30 --threads 1
+$ cargo run --release --manifest-path bench/csharp/Cargo.toml -- --cli target/release/tidy <project> --include "*.cs" --include "*.{csproj,props,targets,slnx}" --exclude "**/{bin,obj}/**" --runs 30 --threads 1
+```
+
+CLI mode runs `check`, never writes the corpus, and rejects syntax, config or I/O failures rather than timing them
+as success. Include UTF-8 and BOM-marked UTF-16/UTF-32 files and generated headers in a project corpus. Compare the
+same corpus and options in both orders; fixture timings are not a substitute for the real-project corpus.
 
 `generate.ts` writes `kind.rs` and `nodes.rs`, and `roslyn/Fields.g.cs`, the fields that the oracle dumps:
 `mise run generate:csharp -- <roslyn>/src/Compilers/CSharp/Portable/Syntax`, with Roslyn at the commit above.
@@ -113,18 +162,28 @@ Where a hot path departs from CSharpier's code, it prints the same, and says why
   syntax alone decides between them, they print in place. A group with no lines, `IfBreak`s, ids or comments in
   it, nor calls of pieces that have them, prints the same in any mode, so it is printed in place, without measuring
   it.
+- For a group of text, optional line breaks and indentation, the stream can keep its single-line spelling
+  in the same buffer as its text runs. When byte length equals printed width and the group has no other
+  effects, the fitter charges that width once and continues measuring the rest of the line. The printer
+  can then copy the whole group in one step. The original ops still describe the broken layout.
+- Every indentation level is a prefix of the deepest one. A single reusable string holds the line ending
+  followed by that indentation, so a new line and its indent can be written together.
 - The serializer (`cfg(tidy_bench)`) writes the stream with markers, each text an op and concats and nulls kept, and
   reads it back as CSharpier's `DocSerializer` writes the tree.
 - Group ids are dense `u32` integers (`GroupId`) instead of formatted strings; CSharpier's `"Prefix #N"` / `"Group_N"`
   names are only materialized for the serializer.
 - Texts of an ASCII file are measured by their length: the printers add only ASCII.
-- The lexer precomputes per-token trivia and special-text flags in `TokenData`'s padding byte (`token_flags`), so
+- The lexer precomputes per-token trivia and special-text flags in `TokenData` (`token_flags`), so
   `token::print`, `print_with_suffix`, and trivia printers take an O(1) fast path when a token has only whitespace
-  and line breaks around them.
+  and line breaks around it.
 - `invocation_expression::print_member_chain` fast-paths non-chained `a.b` and simple `foo(x)` calls without
-  building chain vectors. The enclosing interpolated string sets a flag while printing its contents, so a chain
+  building chain vectors. Two merged groups can share the same range of ops in both layouts.
+  The enclosing interpolated string sets a flag while printing its contents, so a chain
   needn't walk its ancestors to find it.
-- Usings compare UTF-8 bytes with a table of ASCII collation weights. Above ASCII their order is code point order.
+- ASCII usings use a table of collation weights. Other names use ICU4X's root collator at secondary strength.
+  `dotnet_weights` distinguishes width and kana as .NET does. ICU data versions and platform-specific tailoring
+  can still affect ordering. The root constructor avoids linking locale-specific tables.
 - `Tree::has_directives` records during lexing whether any directive trivia was seen, so preprocessor symbol
-  collection and `Node::contains_directives` skip full trivia scans on directive-free files.
+  collection skips the trivia scan on directive-free files. In disabled text, the lexer looks for `#` and checks
+  the indentation before each candidate instead of decoding every character.
 - Nodes are checked for `csharpier-ignore` comments only if the text has one.

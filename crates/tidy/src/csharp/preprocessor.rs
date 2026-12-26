@@ -2,32 +2,30 @@
 //! that turn on each branch of the `#if` directives of a text, so that the code in each branch is formatted too.
 
 use super::syntax::{SyntaxKind, Tree};
+use crate::Error;
 
 /// The sets of symbols to parse the text of `tree` with, after it has been formatted without any: CSharpier's
 /// `PreprocessorSymbols.GetSets`.
-pub(crate) fn sets(tree: &Tree) -> Vec<Vec<String>> {
-  let root = tree.root();
-  let mut walker =
-    Walker { sets: Vec::new(), squashed: Vec::new(), contexts: vec![Vec::new(), Vec::new()] };
-  if !root.contains_directives() {
-    return walker.sets;
-  }
-  for token in root.tokens() {
-    for trivia in token.leading_trivia().iter() {
-      let Some(structure) = trivia.structure() else { continue };
-      match trivia.kind() {
-        SyntaxKind::IfDirectiveTrivia => {
-          walker.contexts.push(Vec::new());
-          walker.parse(condition(structure));
-        }
-        SyntaxKind::ElifDirectiveTrivia => walker.parse(condition(structure)),
-        SyntaxKind::ElseDirectiveTrivia => walker.visit_else(),
-        SyntaxKind::EndIfDirectiveTrivia => walker.visit_end_if(),
-        _ => {}
+pub(crate) fn sets(tree: &Tree) -> Result<Vec<Vec<String>>, Error> {
+  let mut walker = Walker { sets: Vec::new(), contexts: vec![Vec::new(), Vec::new()] };
+  // Directive trivia are already in source order. A token walk visits every method body too.
+  for trivia in &tree.trivia {
+    if trivia.structure == super::syntax::NONE {
+      continue;
+    }
+    let structure = tree.node(trivia.structure);
+    match trivia.kind {
+      SyntaxKind::IfDirectiveTrivia => {
+        walker.contexts.push(Vec::new());
+        walker.parse(condition(structure));
       }
+      SyntaxKind::ElifDirectiveTrivia => walker.parse(condition(structure)),
+      SyntaxKind::ElseDirectiveTrivia => walker.visit_else()?,
+      SyntaxKind::EndIfDirectiveTrivia => walker.visit_end_if()?,
+      _ => {}
     }
   }
-  walker.sets
+  Ok(walker.sets)
 }
 
 /// The text of the condition of an `#if` or `#elif`, with its trivia: `Condition.ToFullString()`.
@@ -37,7 +35,6 @@ fn condition(directive: super::syntax::Node<'_>) -> String {
 
 struct Walker {
   sets: Vec<Vec<String>>,
-  squashed: Vec<String>,
   /// The boolean expressions of each `#if` that is open, innermost last, under a context for the root and one for
   /// its parent, as in CSharpier.
   contexts: Vec<Vec<Expression>>,
@@ -58,7 +55,7 @@ impl Walker {
     self.current().push(parsed);
   }
 
-  fn visit_else(&mut self) {
+  fn visit_else(&mut self) -> Result<(), Error> {
     let mut all: Vec<String> = Vec::new();
     for expression in self.current().iter() {
       for name in &expression.parameters {
@@ -67,23 +64,20 @@ impl Walker {
         }
       }
     }
-    let combination = combinations(&all)
-      .into_iter()
-      .find(|combination| self.current().iter().all(|it| !it.evaluate(combination)));
-    let Some(combination) = combination else { return };
-    let parameters: Vec<String> =
-      combination.iter().filter(|(_, value)| *value).map(|(name, _)| name.clone()).collect();
-    // `o => o.All(p => p.Value)`: every symbol set.
-    let postfix = parameters.iter().map(|name| Item::Variable(name.clone())).collect();
-    self.current().push(Expression { parameters, postfix, all: true });
+    let current = self.current();
+    if let Some(parameters) = search(&all, current, false)? {
+      // An else contributes the conjunction of the symbols it needs, in assignment order.
+      current.push(Expression { parameters, postfix: Vec::new(), all: true });
+    }
+    Ok(())
   }
 
-  fn visit_end_if(&mut self) {
+  fn visit_end_if(&mut self) -> Result<(), Error> {
     let parent = &self.contexts[self.contexts.len() - 2];
-    let parent_symbols = parent.last().map(symbols).unwrap_or_default();
+    let parent_symbols = parent.last().map(symbols).transpose()?.unwrap_or_default();
     let current = self.contexts.pop().unwrap();
     for expression in &current {
-      let mut set = symbols(expression);
+      let mut set = symbols(expression)?;
       for symbol in &parent_symbols {
         if !set.contains(symbol) {
           set.push(symbol.clone());
@@ -92,44 +86,77 @@ impl Walker {
       if set.is_empty() {
         continue;
       }
-      let squashed = set.join(",");
-      if !self.squashed.contains(&squashed) {
+      if !self.sets.contains(&set) {
         self.sets.push(set);
-        self.squashed.push(squashed);
       }
     }
     if self.contexts.len() < 2 {
       // CSharpier's root context has a parent with no expressions; an `#endif` without an `#if` leaves it there.
       self.contexts.insert(0, Vec::new());
     }
+    Ok(())
   }
 }
 
-/// The symbols that make `expression` true, sorted, or none.
-fn symbols(expression: &Expression) -> Vec<String> {
-  match combinations(&expression.parameters).into_iter().find(|it| expression.evaluate(it)) {
-    Some(combination) => {
-      let mut names: Vec<String> =
-        combination.into_iter().filter(|(_, value)| *value).map(|(name, _)| name).collect();
-      names.sort();
-      names
-    }
-    None => Vec::new(),
-  }
+fn symbols(expression: &Expression) -> Result<Vec<String>, Error> {
+  let mut names = if expression.all || matches!(expression.postfix.as_slice(), [Item::Variable(_)])
+  {
+    expression.parameters.clone()
+  } else {
+    search(&expression.parameters, std::slice::from_ref(expression), true)?.unwrap_or_default()
+  };
+  names.sort();
+  Ok(names)
 }
 
-/// Every assignment of `names` to true and false, in CSharpier's order.
-fn combinations(names: &[String]) -> Vec<Vec<(String, bool)>> {
-  let Some((first, rest)) = names.split_first() else { return vec![Vec::new()] };
-  let mut out = Vec::new();
-  for sub in combinations(rest) {
-    for value in [false, true] {
-      let mut combination = sub.clone();
-      combination.push((first.clone(), value));
-      out.push(combination);
+/// CSharpier varies the first symbol fastest. Assign from the end, false before true, and skip
+/// whole subtrees as soon as a condition is decided. Never materialize the truth table.
+fn search(
+  names: &[String],
+  expressions: &[Expression],
+  want: bool,
+) -> Result<Option<Vec<String>>, Error> {
+  let mut values = vec![None; names.len()];
+  let mut next = names.len();
+  let indices: rustc_hash::FxHashMap<_, _> =
+    names.iter().enumerate().map(|(i, name)| (name.as_str(), i)).collect();
+  let mut stack = Vec::new();
+  // Even with pruning, arbitrary boolean expressions can take exponential time.
+  for _ in 0..65_536 {
+    let mut decided = true;
+    let matches = expressions.iter().all(|expression| {
+      match expression.evaluate(&indices, &values, &mut stack) {
+        Some(value) => value == want,
+        None => {
+          decided = false;
+          true
+        }
+      }
+    });
+    if matches {
+      if decided {
+        return Ok(Some(
+          names
+            .iter()
+            .zip(&values)
+            .rev()
+            .filter(|(_, v)| **v == Some(true))
+            .map(|(name, _)| name.clone())
+            .collect(),
+        ));
+      }
+      next -= 1;
+      values[next] = Some(false);
+    } else {
+      while values.get(next) == Some(&Some(true)) {
+        values[next] = None;
+        next += 1;
+      }
+      let Some(value) = values.get_mut(next) else { return Ok(None) };
+      *value = Some(true);
     }
   }
-  out
+  Err(Error::Syntax { at: 0, message: "C# preprocessor condition too complex to format".into() })
 }
 
 #[derive(Clone, Debug)]
@@ -241,34 +268,35 @@ impl Expression {
     Expression { parameters, postfix, all: false }
   }
 
-  fn evaluate(&self, values: &[(String, bool)]) -> bool {
-    let value =
-      |name: &str| values.iter().find(|(it, _)| it == name).is_some_and(|(_, value)| *value);
-    if self.all {
-      return self.parameters.iter().all(|name| value(name));
-    }
-    let mut stack: Vec<bool> = Vec::new();
+  fn evaluate(
+    &self,
+    indices: &rustc_hash::FxHashMap<&str, usize>,
+    values: &[Option<bool>],
+    stack: &mut Vec<Option<bool>>,
+  ) -> Option<bool> {
+    stack.clear();
     for item in &self.postfix {
       let result = match item {
-        Item::Variable(name) => value(name),
-        Item::True => true,
-        Item::False => false,
-        Item::Not => !stack.pop().unwrap_or(false),
+        Item::Variable(name) => values[indices[name.as_str()]],
+        Item::True => Some(true),
+        Item::False => Some(false),
+        Item::Not => stack.pop().unwrap_or(Some(false)).map(|v| !v),
         Item::And | Item::Or | Item::Equals | Item::NotEquals => {
-          let right = stack.pop().unwrap_or(false);
-          let left = stack.pop().unwrap_or(false);
+          let right = stack.pop().unwrap_or(Some(false));
+          let left = stack.pop().unwrap_or(Some(false));
           match item {
-            Item::And => left && right,
-            Item::Or => left || right,
-            Item::Equals => left == right,
-            _ => left != right,
+            Item::And if left == Some(false) || right == Some(false) => Some(false),
+            Item::Or if left == Some(true) || right == Some(true) => Some(true),
+            Item::And | Item::Or => left.and(right),
+            Item::Equals => left.zip(right).map(|(a, b)| a == b),
+            _ => left.zip(right).map(|(a, b)| a != b),
           }
         }
         Item::LeftParen | Item::RightParen => continue,
       };
       stack.push(result);
     }
-    stack.pop().unwrap_or(false)
+    stack.pop().unwrap_or(Some(false))
   }
 }
 
@@ -277,7 +305,14 @@ mod tests {
   use super::*;
 
   fn first_true(input: &str) -> Vec<String> {
-    symbols(&Expression::parse(input))
+    symbols(&Expression::parse(input)).unwrap()
+  }
+
+  #[test]
+  fn stops_an_exhaustive_search() {
+    let names: Vec<_> = (0..16).map(|i| format!("A{i}")).collect();
+    let terms = names.iter().map(|name| format!("({name} != {name})")).collect::<Vec<_>>();
+    assert!(symbols(&Expression::parse(&terms.join(" || "))).is_err());
   }
 
   #[test]

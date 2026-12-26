@@ -54,6 +54,8 @@ pub(crate) struct Stream {
   pub(super) id_count: u32,
   /// How many ops have been made that a group's mode changes: what makes a group not `Plain`.
   effects: u32,
+  /// First op after the last barrier to printing a group as a single run.
+  flat_start: u32,
   /// Whether every text is ASCII, so its width is its length.
   ascii: bool,
   /// Whether the last op is a run that the next text joins.
@@ -71,11 +73,17 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
+  pub(crate) fn reserve(&mut self, ops: usize, bytes: usize) {
+    self.ops.reserve(ops);
+    self.buf.reserve(bytes);
+  }
+
   pub(crate) fn clear(&mut self, ascii: bool, markers: bool) {
     self.ops.clear();
     self.buf.clear();
     self.id_count = 0;
     self.effects = 0;
+    self.flat_start = 0;
     self.ascii = ascii;
     self.run = false;
     self.markers = markers;
@@ -91,15 +99,31 @@ impl Stream {
     self.tracked = self.markers || self.forced || self.force_flat > 0 || !self.scans.is_empty();
   }
 
+  /// Whether the shape of concats, including their nulls, matters here.
+  #[inline]
+  pub(crate) fn tracked(&self) -> bool {
+    self.tracked
+  }
+
   /// Keeps track of frames from here on, if `forced`.
   pub(crate) fn force(&mut self, forced: bool) {
     self.forced = forced;
     self.update();
   }
 
-  #[inline]
+  #[inline(always)]
   fn push(&mut self, op: Op) -> u32 {
     self.run = false;
+    match op {
+      Op::Text(_)
+      | Op::Padded(_)
+      | Op::Empty
+      | Op::Line(Line::Soft, _)
+      | Op::Indent { .. }
+      | Op::Group { id: NONE, .. } => {}
+      Op::Line(Line::Line, _) => self.buf.push(' '),
+      _ => self.flat_start = self.ops.len() as u32 + 1,
+    }
     self.ops.push(op);
     self.ops.len() as u32 - 1
   }
@@ -310,8 +334,11 @@ impl Stream {
     let bytes = text.as_bytes();
     let len = bytes.len() as u32;
     let width = if self.ascii { len } else { width(text) as u32 };
+    if width != len {
+      self.flat_start = self.ops.len() as u32;
+    }
     let start = self.buf.len() as u32;
-    self.buf.push_str(text);
+    append_text(&mut self.buf, text);
     let make = |run| {
       if matches!(bytes.last(), Some(b' ' | b'\t')) { Op::Padded(run) } else { Op::Text(run) }
     };
@@ -526,7 +553,7 @@ impl Stream {
 
   /// Opens a group: `close_group` closes it.
   #[inline]
-  pub(crate) fn open_group(&mut self, id: GroupId) -> (u32, bool, u32) {
+  pub(crate) fn open_group(&mut self, id: GroupId) -> (u32, bool, u32, u32) {
     let id = self.id(id);
     if id != NONE {
       self.effects += 1;
@@ -534,17 +561,26 @@ impl Stream {
     let effects = self.effects;
     let (at, begun) =
       self.open_container(Op::Group { len: 0, id, broken: false, visited: false }, true);
-    (at, begun, effects)
+    (at, begun, effects, self.buf.len() as u32)
   }
 
   /// Closes the group that `open_group` opened: a group with nothing a mode changes is `Plain`.
   #[inline]
-  pub(crate) fn close_group(&mut self, (at, begun, effects): (u32, bool, u32)) {
+  pub(crate) fn close_group(&mut self, (at, begun, effects, start): (u32, bool, u32, u32)) {
     self.close_container((at, begun));
     if self.effects == effects
       && let Op::Group { id: NONE, len, .. } = self.ops[at as usize]
     {
       self.ops[at as usize] = Op::Plain { len, broken: false, visited: false };
+    } else if self.flat_start <= at
+      && !self.markers
+      && self.force_flat == 0
+      && self.buf.len() > start as usize
+      && !matches!(self.buf.as_bytes().last(), Some(b' ' | b'\t'))
+    {
+      let text = Span { start, len: self.buf.len() as u32 - start };
+      let len = self.ops.len() as u32 - at;
+      self.ops[at as usize] = Op::FlatGroup { len, text, visited: false };
     }
   }
 
@@ -656,6 +692,7 @@ impl Stream {
   /// Where the next doc starts, and the effects so far, for `part_of`: a text doesn't join a run before it.
   pub(crate) fn mark(&mut self) -> (u32, u32) {
     self.run = false;
+    self.flat_start = self.ops.len() as u32;
     (self.ops.len() as u32, self.effects)
   }
 
@@ -707,7 +744,7 @@ impl Stream {
           stack.push((at + len, end));
           (at, end) = self.contents(at + 1);
         }
-        Op::AlwaysFits { len } | Op::Detached { len } => at += len,
+        Op::FlatGroup { len, .. } | Op::AlwaysFits { len } | Op::Detached { len } => at += len,
         Op::Call { at: target, len } => {
           stack.push((at + 1, end));
           (at, end) = (target, target + len);
@@ -732,7 +769,8 @@ impl Stream {
       return None;
     }
     let at = self.unmarked(piece.at);
-    matches!(self.ops[at as usize], Op::Group { .. } | Op::Plain { .. }).then_some(at)
+    matches!(self.ops[at as usize], Op::Group { .. } | Op::Plain { .. } | Op::FlatGroup { .. })
+      .then_some(at)
   }
 
   /// Whether a piece is a group whose contents are an indent.

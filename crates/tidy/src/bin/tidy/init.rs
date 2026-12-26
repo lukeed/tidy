@@ -1,4 +1,4 @@
-//! `tidy init`: a config as `tidy.jsonc`, `tidy.json` or `tidy.toml`, with the options of a Prettier or oxfmt config
+//! `tidy init`: a config as `tidy.jsonc`, `tidy.json` or `tidy.toml`, with the options of another formatter's config
 //! here, or with the default options.
 
 use std::ffi::OsString;
@@ -14,7 +14,7 @@ use crate::migrate::{self, Draft};
 const DOCS: &str = "https://tidy.lukeed.com/docs/configuration/";
 
 /// Options whose default differs by language: a value in the config would override it for every language.
-const VARIES: [&str; 2] = ["width", "whitespace"];
+const VARIES: [&str; 4] = ["width", "whitespace", "indent", "eol"];
 
 /// The kind of file to write.
 enum Format {
@@ -79,41 +79,53 @@ pub(crate) fn run(args: Args) -> Result<(), String> {
     Some(path) => Some(path),
     None => migrate::find(Path::new("."))?,
   };
-  let (draft, notes) = match &source {
+  let (draft, nested, notes) = match &source {
     Some(path) => {
       let migration = migrate::read(path)?;
-      (migration.draft, migration.notes)
+      (migration.draft, migration.nested, migration.notes)
     }
-    None => (defaults(), Vec::new()),
-  };
-  let url = tidy::schema::url();
-  let raw = match args.format {
-    Format::Jsonc => format!("// {DOCS}\n{}", json(&url, &draft)),
-    Format::Json => json(&url, &draft),
-    Format::Toml => toml(&url, &draft),
+    None => (defaults(), Vec::new(), Vec::new()),
   };
   let name = args.format.name();
+  let mut files = vec![(PathBuf::from(name), render(&args.format, &draft)?)];
+  for (dir, draft) in nested {
+    files.push((dir.join(name), render(&args.format, &draft)?));
+  }
+  for (path, text) in files {
+    let name = path.display();
+    let mut file = std::fs::File::create_new(&path).map_err(|error| format!("{name}: {error}"))?;
+    file.write_all(text.as_bytes()).map_err(|error| format!("{name}: {error}"))?;
+    match &source {
+      Some(path) => {
+        let shown = path.strip_prefix(".").unwrap_or(path);
+        eprintln!("tidy: wrote {name} from {}", shown.display());
+      }
+      None => eprintln!("tidy: wrote {name}"),
+    }
+  }
+  migrate::exclusions(source.as_deref());
+  for note in notes {
+    eprintln!("tidy: {note}");
+  }
+  Ok(())
+}
+
+fn render(format: &Format, draft: &Draft) -> Result<String, String> {
+  let url = tidy::schema::url();
+  let raw = match format {
+    Format::Jsonc => format!("// {DOCS}\n{}", json(&url, draft)),
+    Format::Json => json(&url, draft),
+    Format::Toml => toml(&url, draft),
+  };
+  let name = format.name();
   let language = Language::file(name).ok_or_else(|| format!("{name}: no language"))?;
   // The file is formatted as the options in it say, as `tidy check` will read it.
   let mut options = Options::default();
   tidy::config::Config::from_value(&draft.to_value())
     .map_err(|error| format!("{name}: {error}"))?
     .apply(&mut options);
-  let text = tidy::format(&raw, language, &options, Some(name), &mut Verbatim)
-    .map_err(|error| format!("{name}: {error}"))?;
-  let mut file = std::fs::File::create_new(name).map_err(|error| format!("{name}: {error}"))?;
-  file.write_all(text.as_bytes()).map_err(|error| format!("{name}: {error}"))?;
-  match &source {
-    Some(path) => {
-      let shown = path.strip_prefix(".").unwrap_or(path);
-      eprintln!("tidy: wrote {name} from {}", shown.display());
-    }
-    None => eprintln!("tidy: wrote {name}"),
-  }
-  for note in notes {
-    eprintln!("tidy: {note}");
-  }
-  Ok(())
+  tidy::format(&raw, language, &options, Some(name), &mut Verbatim)
+    .map_err(|error| format!("{name}: {error}"))
 }
 
 /// The shared options at their defaults, in the order the schema lists them.

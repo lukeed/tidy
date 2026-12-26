@@ -1,5 +1,4 @@
-//! `tidy init` with the config of Prettier or oxfmt here: the tidy config it writes, and what it says didn't carry
-//! over.
+//! The config `tidy init` writes and the options it reports when migrating other formatters.
 
 #![cfg(all(feature = "cli", feature = "js"))]
 
@@ -103,6 +102,59 @@ tidy: .prettierrc.json: the override for `src/**`: tidy's sections are per langu
     url()
   );
   assert_eq!(config, expected);
+}
+
+#[test]
+fn migrates_csharpier_without_changing_other_languages() {
+  for (name, text) in [
+    (".csharpierrc", "printWidth: 120\nindentSize: 2\nuseTabs: true\nendOfLine: Auto\n"),
+    (".csharpierrc.json", r#"{"printWidth":120,"indentSize":2,"useTabs":true,"endOfLine":"auto"}"#),
+    (".csharpierrc.yaml", "printWidth: 120\nindentSize: 2\nuseTabs: true\n"),
+    (".csharpierrc.yml", "printWidth: 120\nindentSize: 2\nuseTabs: true\n"),
+  ] {
+    let (said, config) = migrate(name, &[(name, text)], &["--json"], "tidy.json");
+    assert_eq!(said, format!("tidy: wrote tidy.json from {name}\n"));
+    let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+    assert_eq!(config["csharp"], serde_json::json!({"width":120,"indent":2,"tabs":true}));
+    assert_eq!(config.as_object().unwrap().len(), 2);
+  }
+}
+
+#[test]
+fn warns_when_csharpier_ignores_need_review() {
+  let rules = "vendor/\n!vendor/ours.cs\n";
+  for config in [false, true] {
+    let mut files = vec![(".csharpierignore", rules)];
+    if config {
+      files.push((".csharpierrc", "{}"));
+    }
+    let folder = Folder::new("csharpier-ignore", &files);
+    let output = tidy(&["init"], &folder.0);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let said = stderr(&output);
+    assert!(said.contains(".csharpierignore") && said.contains("--exclude"), "{said}");
+    assert!(!said.contains("--exclude '"), "{said}");
+    assert_eq!(folder.read(".csharpierignore"), rules);
+    assert!(!folder.0.join(".gitignore").exists());
+  }
+}
+
+#[test]
+fn reports_csharpier_options_that_do_not_carry_over() {
+  let text = r#"{"overrides":[{"files":"*.csx","formatter":"csharpscript"}],"xmlWhitespaceSensitivity":"ignore","endOfLine":"CRLF"}"#;
+  let (said, config) =
+    migrate("csharpier-notes", &[(".csharpierrc", text)], &["--toml"], "tidy.toml");
+  assert!(said.contains("`overrides`"), "{said}");
+  assert!(said.contains("tidy keeps its own XML formatter"), "{said}");
+  assert!(config.contains("[csharp]"), "{config}");
+  assert!(config.contains("eol = \"crlf\""), "{config}");
+  assert!(!config.contains("[xml]"), "{config}");
+
+  let folder = Folder::new("csharpier-invalid", &[(".csharpierrc", r#"{"useTabs":"yes"}"#)]);
+  let output = tidy(&["init"], &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+  assert!(stderr(&output).contains("`csharp.tabs` must be true or false"));
+  assert!(!folder.0.join("tidy.jsonc").exists());
 }
 
 #[test]
@@ -272,6 +324,27 @@ tidy: .oxfmtrc.json: `sortPackageJson`: tidy keeps the keys of package.json in t
 }
 
 #[test]
+fn keeps_editorconfig_width_when_oxfmt_leaves_it_unset() {
+  let input = "const result = call(firstArgument, secondArgument, thirdArgument, fourthArgument, fifthArgument, sixthArgument);\n";
+  assert!(input.trim_end().len() > 100 && input.trim_end().len() <= 120);
+  let folder = Folder::new(
+    "oxfmt-editorconfig",
+    &[
+      (".oxfmtrc.json", r#"{"sortPackageJson":false}"#),
+      (".editorconfig", "root = true\n\n[*.ts]\nmax_line_length = 120\n"),
+      ("a.ts", input),
+    ],
+  );
+  let output = tidy(&["init", "--json"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert!(stderr(&output).contains("`printWidth`: left unset"), "{}", stderr(&output));
+  assert!(!folder.read("tidy.json").contains("width"));
+  let output = tidy(&["up", "a.ts"], &folder.0);
+  assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+  assert_eq!(folder.read("a.ts"), input);
+}
+
+#[test]
 fn reads_the_prettier_key_of_package_json() {
   let package =
     r#"{ "name": "a", "prettier": { "tabWidth": 4, "vueIndentScriptAndStyle": true } }"#;
@@ -324,4 +397,85 @@ fn says_what_an_override_loses() {
     "{said}"
   );
   assert!(!config.contains("\"css\""), "{config}");
+}
+
+#[test]
+fn translates_csharpier_exclusions_for_the_cli() {
+  let rules =
+    "\u{feff}# built files\nvendor/\n/Top.cs\n*.Copy.cs\nsrc/**/*.Temp.cs\nunsafe[12].cs\n";
+  let folder = Folder::new("exclusions", &[(".csharpierignore", rules)]);
+  let output = tidy(&["init"], &folder.0);
+  let said = stderr(&output);
+  assert!(output.status.success() && said.contains(".csharpierignore:6"), "{said}");
+  let flags = ["**/vendor/**", "/Top.cs", "*.Copy.cs", "src/**/*.Temp.cs"];
+  let mut args = vec!["up", ".", "--include", "*.cs"];
+  for flag in flags {
+    assert!(said.contains(&format!("--exclude '{flag}'")), "{said}");
+    args.extend(["--exclude", flag]);
+  }
+  let paths = [
+    "src/vendor/A.cs",
+    "Top.cs",
+    "src/X.Copy.cs",
+    "src/X.Temp.cs",
+    "src/sub/X.Temp.cs",
+    "src/Top.cs",
+  ];
+  for path in paths {
+    let file = folder.0.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "class C{}").unwrap();
+  }
+  let output = tidy(&args, &folder.0);
+  assert!(output.status.success(), "{}", stderr(&output));
+  for path in &paths[..5] {
+    assert_eq!(folder.read(path), "class C{}", "{path}");
+  }
+  assert_ne!(folder.read("src/Top.cs"), "class C{}");
+}
+
+#[test]
+fn migrates_whole_csharp_subtrees_with_last_match_winning() {
+  let rules = r#"{"indentSize":4,"useTabs":true,"overrides":[
+    {"files":"**/*.cs","formatter":"csharp","indentSize":8},
+    {"files":"src/sub/**/*.cs","formatter":"csharp","printWidth":80},
+    {"files":"src/**/*.cs","formatter":"CSharp","indentSize":2},
+    {"files":"/src/lib/**/*.cs","formatter":"csharp","printWidth":120},
+    {"files":"existing/**/*.cs","formatter":"csharp","indentSize":3},
+    {"files":"../outside/**/*.cs","formatter":"csharp"},
+    {"files":"src/*.cs","formatter":"csharp"}
+  ]}"#;
+  let folder = Folder::new("subtrees", &[(".csharpierrc", rules)]);
+  for dir in ["src/sub", "src/lib", "existing"] {
+    std::fs::create_dir_all(folder.0.join(dir)).unwrap();
+  }
+  std::fs::write(folder.0.join("existing/tidy.toml"), "# untouched").unwrap();
+  let output = tidy(&["init", "--json"], &folder.0);
+  let said = stderr(&output);
+  assert!(output.status.success(), "{said}");
+  for rule in ["existing/**/*.cs", "../outside/**/*.cs", "src/*.cs"] {
+    assert!(said.contains(rule), "{said}");
+  }
+  assert!(!folder.0.join("src/sub/tidy.json").exists());
+  assert!(!folder.0.join("existing/tidy.json").exists());
+  assert_eq!(folder.read("existing/tidy.toml"), "# untouched");
+  for (path, expected) in [
+    ("tidy.json", serde_json::json!({"indent":8})),
+    ("src/tidy.json", serde_json::json!({"indent":2})),
+    ("src/lib/tidy.json", serde_json::json!({"width":120})),
+  ] {
+    let value: serde_json::Value = serde_json::from_str(&folder.read(path)).unwrap();
+    assert_eq!(value["csharp"], expected);
+  }
+}
+
+#[test]
+fn validates_nested_csharp_options_before_writing() {
+  let rules = r#"{"overrides":[{"files":"src/**/*.cs","formatter":"csharp","useTabs":3}]}"#;
+  let folder = Folder::new("invalid-nested", &[(".csharpierrc", rules)]);
+  std::fs::create_dir(folder.0.join("src")).unwrap();
+  let output = tidy(&["init"], &folder.0);
+  assert_eq!(output.status.code(), Some(2));
+  assert!(!folder.0.join("tidy.jsonc").exists());
+  assert!(!folder.0.join("src/tidy.jsonc").exists());
 }

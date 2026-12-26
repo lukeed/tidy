@@ -307,7 +307,6 @@ impl Reader<'_> {
         let mut token = *token;
         token.start += offset;
         token.leading += trivias;
-        token.trailing += trivias;
         token.end += trivias;
         if token.parent != NONE {
           token.parent += nodes;

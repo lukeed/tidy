@@ -5,7 +5,7 @@ use super::*;
 /// `DocSerializer.Serialize`, after `PropagateBreaks` has turned the lines in `ForceFlat` into texts: the doc of a
 /// stream written with markers, as CSharpier writes it, to compare with the oracle's `doc` command.
 pub fn serialize(mut stream: Stream, group_names: &[&str]) -> String {
-  stream.propagate(&mut Vec::new(), &mut Vec::new());
+  stream.propagate(&mut Vec::new());
   let mut out = String::new();
   let mut at = stream.skip(0);
   while at < stream.ops.len() as u32 {
@@ -124,7 +124,7 @@ impl Stream {
         pad(out, indent);
         out.push(')');
       }
-      Op::Group { .. } | Op::Plain { .. } => {
+      Op::Group { .. } | Op::Plain { .. } | Op::FlatGroup { .. } => {
         let id = if let Op::Group { id, .. } = op { id } else { NONE };
         pad(out, indent);
         out.push_str(if id != NONE { "Doc.GroupWithId(\n" } else { "Doc.Group(\n" });

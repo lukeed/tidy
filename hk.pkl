@@ -36,6 +36,11 @@ steps {
       "*.hbs",
       "*.svg",
       "*.html",
+      "*.cs",
+      "*.csproj",
+      "*.props",
+      "*.targets",
+      "*.slnx",
     )
     check = "cargo run -q -p tidy --features cli -- check {{files}}"
     fix = "cargo run -q -p tidy --features cli -- up {{files}}"

@@ -420,14 +420,14 @@ impl Parser<'_> {
     let second = *self.peek(1);
     self.seek(self.pos() + 2);
     let token = Lexed {
+      follows_type: false,
       kind: K::DotDotToken,
       contextual: K::DotDotToken,
       start: first.start,
       len: second.start + second.len - first.start,
       leading: first.leading,
-      trailing: second.trailing,
+      leading_count: first.leading_count,
       end: second.end,
-      parts: 0,
       flags: (first.flags & crate::csharp::syntax::token_flags::LEADING_NON_WS)
         | (second.flags & crate::csharp::syntax::token_flags::TRAILING_COMMENT),
     };
@@ -441,7 +441,8 @@ impl Parser<'_> {
 
   /// Whether a token's trailing trivia end its line.
   fn ends_line(&self, token: &Lexed) -> bool {
-    (token.trailing..token.end).any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia)
+    (token.trailing(&self.tree.trivia)..token.end)
+      .any(|at| self.tree.trivia[at as usize].kind == K::EndOfLineTrivia)
   }
 
   // ───────────────────────────── operators ─────────────────────────────
@@ -461,6 +462,38 @@ impl Parser<'_> {
 
   fn parse_sub_expression_core(&mut self, precedence: Precedence) -> PResult<Elem> {
     let kind = self.kind();
+    // The most common complete arguments and right-hand sides. A plain identifier
+    // or literal followed by a terminator has neither a postfix nor an operator.
+    let next = self.peek_kind(1);
+    if matches!(
+      next,
+      K::CommaToken
+        | K::SemicolonToken
+        | K::CloseParenToken
+        | K::CloseBracketToken
+        | K::CloseBraceToken
+    ) {
+      let leaf = if self.ckind() == K::IdentifierToken {
+        K::IdentifierName
+      } else {
+        literal_expression(kind)
+      };
+      if leaf != K::None {
+        return Ok(self.leaf(leaf));
+      }
+    }
+    // An ordinary name followed by a call or a member can start a lambda
+    // only as its return type. Reuse the same lookahead as the general case.
+    if self.ckind() == K::IdentifierToken
+      && matches!(next, K::DotToken | K::OpenParenToken)
+      && !self.pending_error()
+      && (precedence > Precedence::Expression
+        || !super::lambdas::possible_return_type(&self.tokens[self.pos() + 1..]))
+    {
+      let name = self.leaf(K::IdentifierName);
+      let expression = self.parse_postfix_expression(name)?;
+      return self.parse_expression_continued(expression, precedence);
+    }
     if is_invalid_sub_expression(kind) {
       self.error("Invalid expression term")?;
       return self.missing_identifier_name();
@@ -524,6 +557,16 @@ impl Parser<'_> {
   ) -> PResult<Elem> {
     let mut current = left;
     loop {
+      if matches!(
+        self.kind(),
+        K::CommaToken
+          | K::SemicolonToken
+          | K::CloseParenToken
+          | K::CloseBracketToken
+          | K::CloseBraceToken
+      ) {
+        return Ok(current);
+      }
       let (token, kind) = self.operator_kinds();
       if token == K::None {
         break;
@@ -845,6 +888,7 @@ impl Parser<'_> {
   /// Roslyn's `IsPossibleDeconstructionLeft`.
   fn is_possible_deconstruction_left(&mut self, precedence: Precedence) -> bool {
     if precedence > Precedence::Expression
+      || (self.peek_kind(1) != K::OpenParenToken && !self.pending_error())
       || !((self.kind() == K::IdentifierToken && self.ckind() == K::VarKeyword)
         || is_predefined_type(self.kind()))
     {
@@ -971,7 +1015,7 @@ impl Parser<'_> {
           self.eat();
           return self.missing_identifier_name();
         }
-        if self.is_possible_anonymous_method_expression() {
+        if self.ckind() == K::AsyncKeyword && self.is_possible_anonymous_method_expression() {
           return self.parse_anonymous_method_expression();
         }
         if self.is_possible_lambda_expression(precedence) {
@@ -979,9 +1023,6 @@ impl Parser<'_> {
           if !lambda.is_absent() {
             return Ok(lambda);
           }
-        }
-        if self.is_possible_deconstruction_left(precedence) {
-          return self.parse_declaration_expression(ParseTypeMode::Normal, false);
         }
         if self.ckind() == K::FieldKeyword
           && self.in_field_keyword
@@ -999,14 +1040,8 @@ impl Parser<'_> {
           self.parse_collection_expression()
         }
       }
-      K::ThisKeyword => {
-        let token = self.eat();
-        Ok(self.node(K::ThisExpression, &[token]))
-      }
-      K::BaseKeyword => {
-        let token = self.eat();
-        Ok(self.node(K::BaseExpression, &[token]))
-      }
+      K::ThisKeyword => Ok(self.leaf(K::ThisExpression)),
+      K::BaseKeyword => Ok(self.leaf(K::BaseExpression)),
       K::ArgListKeyword
       | K::FalseKeyword
       | K::TrueKeyword
@@ -1018,10 +1053,7 @@ impl Parser<'_> {
       | K::SingleLineRawStringLiteralToken
       | K::Utf8SingleLineRawStringLiteralToken
       | K::MultiLineRawStringLiteralToken
-      | K::Utf8MultiLineRawStringLiteralToken => {
-        let token = self.eat();
-        Ok(self.node(literal_expression(kind), &[token]))
-      }
+      | K::Utf8MultiLineRawStringLiteralToken => Ok(self.leaf(literal_expression(kind))),
       K::InterpolatedStringToken => self.parse_interpolated_string(),
       K::OpenParenToken => {
         if self.is_possible_lambda_expression(precedence) {
@@ -1208,6 +1240,11 @@ impl Parser<'_> {
 
   /// Roslyn's `ParseParenthesizedArgumentList`.
   pub(super) fn parse_parenthesized_argument_list(&mut self) -> PResult<Elem> {
+    if self.kind() == K::OpenParenToken && self.peek_kind(1) == K::CloseParenToken {
+      let open = self.eat();
+      let close = self.eat();
+      return Ok(self.node(K::ArgumentList, &[open, Elem::ABSENT, close]));
+    }
     let (open, arguments, close) =
       self.parse_argument_list(K::OpenParenToken, K::CloseParenToken)?;
     Ok(self.node(K::ArgumentList, &[open, arguments, close]))

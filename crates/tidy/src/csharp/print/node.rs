@@ -5,10 +5,6 @@ use SyntaxKind as K;
 
 /// `Node.Print`.
 pub(crate) fn print<'a>(node: Node<'a>, c: &mut Context<'a>) {
-  if c.state.printing_depth > 200 {
-    c.state.too_deep = true;
-    return c.null();
-  }
   if c.ignores && csharpier_ignore::is_node_ignored(node) {
     let unformatted_code = csharpier_ignore::print_without_formatting_trimmed(node, c);
     return if node.is_statement() {
@@ -20,9 +16,11 @@ pub(crate) fn print<'a>(node: Node<'a>, c: &mut Context<'a>) {
       c.text(unformatted_code)
     };
   }
-  c.state.printing_depth += 1;
+  if !c.enter_node() {
+    return c.null();
+  }
   dispatch(node, c);
-  c.state.printing_depth -= 1;
+  c.depth -= 1;
 }
 
 /// `Node.Print` of a node that may be missing.

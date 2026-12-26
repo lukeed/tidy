@@ -43,7 +43,8 @@ steps {
       "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.mts", "*.cts",
       "*.css", "*.scss", "*.less", "*.html", "*.vue", "*.astro", "*.hbs",
       "*.json", "*.jsonc", "*.json5", "*.yaml", "*.yml", "*.toml",
-      "*.md", "*.markdown", "*.graphql", "*.xml", "*.svg"
+      "*.md", "*.markdown", "*.graphql", "*.xml", "*.svg",
+      "*.cs", "*.csproj", "*.props", "*.targets", "*.slnx"
     )
     check = "tidy check {{files}}"
     fix = "tidy up {{files}}"

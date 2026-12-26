@@ -22,7 +22,6 @@ pub(crate) fn print<'a>(node: ArgumentListSyntax<'a>, c: &mut Context<'a>) {
 pub(crate) fn is_indented(node: ArgumentListSyntax<'_>) -> bool {
   node.parent().is_some_and(|parent| {
     parent.kind() == SyntaxKind::InvocationExpression
-      && is_short_start(InvocationExpressionSyntax(parent).expression())
       && parent.parent().is_some_and(|grandparent| {
         grandparent.parent().is_some_and(|it| it.kind() == SyntaxKind::InvocationExpression)
           || (nodes::is_postfix_unary_expression(grandparent.kind())
@@ -31,6 +30,7 @@ pub(crate) fn is_indented(node: ArgumentListSyntax<'_>) -> bool {
               .and_then(Node::parent)
               .is_some_and(|it| it.kind() == SyntaxKind::InvocationExpression))
       })
+      && is_short_start(InvocationExpressionSyntax(parent).expression())
   })
 }
 

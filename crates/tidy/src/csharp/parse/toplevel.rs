@@ -120,7 +120,10 @@ impl Parser<'_> {
           return Ok(Some(self.global_statement(statement)));
         }
       }
-      self.rewind(&after_type);
+      // Trying a statement discarded the type's arena entries; a checkpoint cannot restore them.
+      self.rewind(after_attributes);
+      ty = self.parse_return_type()?;
+      after_type = self.checkpoint();
     }
     if self.is_misplaced_modifier(ty) {
       self.error("Misplaced modifier")?;
@@ -255,13 +258,26 @@ impl Parser<'_> {
   ) -> PResult<Option<Elem>> {
     let failure = self.checkpoint();
     let kept: Vec<Elem> = self.scratch[start.scratch..].to_vec();
+    // Rewinding destroys arena entries, not just the cursor. Keep the failed alternative's suffix
+    // so its handles remain valid when this attempt does not produce a statement.
+    let [nodes, slots, tokens, trivia] = start.tree;
+    let saved = (
+      self.tree.nodes[nodes..].to_vec(),
+      self.tree.slots[slots..].to_vec(),
+      self.tree.tokens[tokens..].to_vec(),
+      self.tree.trivia[trivia..].to_vec(),
+    );
     self.rewind(start);
     if let Some(result) = attempt(self)? {
       return Ok(Some(result));
     }
-    self.rewind(&failure);
-    self.scratch.truncate(start.scratch);
+    self.rewind(start);
+    self.tree.nodes.extend_from_slice(&saved.0);
+    self.tree.slots.extend_from_slice(&saved.1);
+    self.tree.tokens.extend_from_slice(&saved.2);
+    self.tree.trivia.extend_from_slice(&saved.3);
     self.scratch.extend_from_slice(&kept);
+    self.rewind(&failure);
     Ok(None)
   }
 

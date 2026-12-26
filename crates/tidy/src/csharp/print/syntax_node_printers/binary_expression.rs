@@ -104,14 +104,12 @@ pub(crate) fn print_parts<'a>(node: Node<'a>, c: &mut Context<'a>, first: &mut O
     c.group(|c| node::print(node, c));
     return first_done(first, c);
   }
-  if c.state.printing_depth > 200 {
-    c.state.too_deep = true;
+  if !c.enter_node() {
     c.null();
     return first_done(first, c);
   }
-  c.state.printing_depth += 1;
   print_parts_inner(BinaryExpressionSyntax(node), c, first);
-  c.state.printing_depth -= 1;
+  c.depth -= 1;
 }
 
 fn print_parts_inner<'a>(

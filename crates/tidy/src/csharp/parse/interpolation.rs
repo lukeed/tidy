@@ -8,7 +8,7 @@ impl Parser<'_> {
   pub(super) fn parse_interpolated_string(&mut self) -> PResult<Elem> {
     let token = *self.cur();
     let after = self.pos() + 1;
-    let mut at = token.parts as usize;
+    let mut at = self.outer + self.lexer.first_part(token);
     let start = self.tokens[at];
     let start = self.add_token(start, start.kind);
     at += 1;
@@ -69,8 +69,8 @@ impl Parser<'_> {
     let mut next = self.tokens[self.pos()];
     let format = if next.kind == K::ColonToken {
       next.leading = end.leading;
-      next.trailing = end.trailing;
-      next.end = end.trailing;
+      next.leading_count = end.leading_count;
+      next.end = end.trailing(&self.tree.trivia);
       next.flags = end.flags & crate::csharp::syntax::token_flags::LEADING_NON_WS;
       let colon = self.add_token(next, K::ColonToken);
       self.seek(self.pos() + 1);
@@ -81,8 +81,8 @@ impl Parser<'_> {
       self.node(K::InterpolationFormatClause, &[colon, text])
     } else {
       next.leading = end.leading;
-      next.trailing = end.trailing;
-      next.end = end.trailing;
+      next.leading_count = end.leading_count;
+      next.end = end.trailing(&self.tree.trivia);
       next.flags = end.flags & crate::csharp::syntax::token_flags::LEADING_NON_WS;
       Elem::ABSENT
     };

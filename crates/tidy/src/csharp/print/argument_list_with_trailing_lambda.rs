@@ -8,21 +8,16 @@ pub(crate) fn print<'a>(
   last_lambda: LambdaExpressionSyntax<'a>,
   c: &mut Context<'a>,
 ) {
-  let chop = c.piece(|c| {
-    c.concat(|c| {
-      c.indent(|c| {
-        c.soft_line();
-        separated_syntax_list::print(arguments, argument::print, Doc::LINE, c);
-      });
-      c.soft_line();
-    })
-  });
-
+  // Share the body across layouts. Printing it once per layout doubles the work at each
+  // nesting level. The heads stay separate because ForceFlat rewrites their lines.
   let body_node = lambda_body(last_lambda.0);
-  // The head is in a `ForceFlat`, which may turn its lines into spaces.
-  let (body_is_braced, lambda_head, lambda_body) = match last_lambda.kind() {
+  let expression = body_node
+    .filter(|body| body.kind() != SyntaxKind::Block)
+    .map(|body| c.piece(|c| node::print(body, c)));
+  let emit_expression = |c: &mut Context<'a>| c.emit(expression.unwrap_or(Doc::Null));
+  let (body_is_braced, lambda_head, lambda_body, printed) = match last_lambda.kind() {
     SyntaxKind::SimpleLambdaExpression => {
-      let simple_lambda = SimpleLambdaExpressionSyntax(last_lambda.0);
+      let lambda = SimpleLambdaExpressionSyntax(last_lambda.0);
       let braced = body_node.is_some_and(|it| {
         matches!(
           it.kind(),
@@ -31,28 +26,65 @@ pub(crate) fn print<'a>(
             | SyntaxKind::AnonymousObjectCreationExpression
         )
       });
-      let head = c.flat_piece(|c| simple_lambda_expression::print_head(simple_lambda, c));
-      let body = c.piece(|c| simple_lambda_expression::print_body(simple_lambda, c));
-      (braced, head, body)
+      let body = c.piece(|c| simple_lambda_expression::print_body_with(lambda, emit_expression, c));
+      let printed = c.piece(|c| {
+        c.group(|c| {
+          simple_lambda_expression::print_head(lambda, c);
+          c.emit(body);
+        })
+      });
+      let head = c.flat_piece(|c| simple_lambda_expression::print_head(lambda, c));
+      (braced, head, body, printed)
     }
     SyntaxKind::ParenthesizedLambdaExpression => {
       let lambda = ParenthesizedLambdaExpressionSyntax(last_lambda.0);
-      let braced = lambda.block().is_some();
+      let body =
+        c.piece(|c| parenthesized_lambda_expression::print_body_with(lambda, emit_expression, c));
+      let printed = c.piece(|c| {
+        c.concat(|c| {
+          parenthesized_lambda_expression::print_head(lambda, c);
+          c.emit(body);
+        })
+      });
       let head = c.flat_piece(|c| parenthesized_lambda_expression::print_head(lambda, c));
-      let body = c.piece(|c| {
-        if braced {
-          parenthesized_lambda_expression::print_body(lambda, c)
-        } else {
+      let wrap = if let Some(expr) = expression {
+        c.piece(|c| {
           c.indent(|c| {
             c.line();
-            node::print_opt(body_node, c);
+            c.emit(expr);
           })
-        }
-      });
-      (braced, head, body)
+        })
+      } else {
+        body
+      };
+      (lambda.block().is_some(), head, wrap, printed)
     }
-    _ => return c.emit(chop),
+    _ => unreachable!(),
   };
+
+  let chop = c.piece(|c| {
+    c.concat(|c| {
+      c.indent(|c| {
+        c.soft_line();
+        separated_syntax_list::print(
+          arguments,
+          |arg, c| {
+            if arg.expression() == last_lambda.0 {
+              c.concat(|c| {
+                argument::print_modifiers(arg, c);
+                c.emit(printed);
+              });
+            } else {
+              argument::print(arg, c);
+            }
+          },
+          Doc::LINE,
+          c,
+        );
+      });
+      c.soft_line();
+    })
+  });
 
   let count = arguments.len();
   let flat_parts = c.flat_piece(|c| {
@@ -69,9 +101,11 @@ pub(crate) fn print<'a>(
     return c.emit(chop);
   }
 
-  if !body_is_braced && !token::is_multi_line_raw_string(body_node) && c.contains_break(lambda_body)
+  if let Some(body) = expression
+    && !body_is_braced
+    && !token::is_multi_line_raw_string(body_node)
+    && c.contains_break(lambda_body)
   {
-    let body = c.piece(|c| node::print_opt(body_node, c));
     let forced_wrap = c.piece(|c| {
       c.concat(|c| {
         c.force_flat(|c| c.emit(flat_parts));

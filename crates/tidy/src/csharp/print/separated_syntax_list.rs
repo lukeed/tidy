@@ -48,6 +48,17 @@ fn print_impl<'a, T: Typed<'a> + Into<Node<'a>> + 'a>(
     if has_directive_between_items(list, starting_index) {
       c.break_parent();
     }
+    // Ordinary lists need neither range-ignore handling nor trailing-comma decisions.
+    if !c.ignores && closing_token.is_none() && separator_count < count {
+      for (x, member) in list.iter().enumerate().skip(starting_index) {
+        if x > starting_index {
+          token::print(list.separator(x - 1), c);
+          c.emit(after_separator);
+        }
+        print_func(member, c);
+      }
+      return;
+    }
     let mut unformatted_code: Option<String> = None;
     let mut print_unformatted = false;
     for x in starting_index..count {

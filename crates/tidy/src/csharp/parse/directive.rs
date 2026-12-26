@@ -217,36 +217,27 @@ impl Lexer<'_> {
   /// Tells whether a directive follows.
   fn lex_disabled_text(&mut self) -> bool {
     let start = self.pos;
-    let mut line_start = self.pos;
-    let mut all_whitespace = true;
-    let followed = loop {
-      if self.at_end() {
-        break false;
+    // Only a # preceded by indentation can end disabled text. Skip straight to each
+    // candidate, then walk back over its indentation, including Roslyn's Unicode spaces.
+    self.pos = self.limit;
+    for offset in memchr::memchr_iter(b'#', &self.bytes[start..self.limit]) {
+      let mut at = start + offset;
+      while at > start {
+        let prev = self.text[start..at].chars().next_back().unwrap();
+        if self.whitespace_at(at - prev.len_utf8()) == 0 {
+          break;
+        }
+        at -= prev.len_utf8();
       }
-      let byte = self.bytes[self.pos];
-      if byte == b'#' && (line_start == self.pos || all_whitespace) {
-        self.pos = line_start;
-        break true;
+      if at == start || self.is_line_break_before(at) {
+        self.pos = at;
+        break;
       }
-      let newline = self.newline_at(self.pos);
-      if newline > 0 {
-        self.pos += newline;
-        line_start = self.pos;
-        all_whitespace = true;
-        continue;
-      }
-      let whitespace = self.whitespace_at(self.pos);
-      if whitespace > 0 {
-        self.pos += whitespace;
-      } else {
-        all_whitespace = false;
-        self.pos += self.char_at(self.pos).1.max(1);
-      }
-    };
+    }
     if self.pos > start {
       self.add_trivia(SyntaxKind::DisabledTextTrivia, start, NONE);
     }
-    followed
+    self.pos < self.limit
   }
 
   /// Roslyn's `LexSingleDirective`: the whitespace before a directive, and the directive, applied to the stack.
@@ -514,8 +505,12 @@ impl Lexer<'_> {
       K::LineKeyword => {
         let keyword = p.take_as(self, contextual)?;
         if p.cur(self)?.kind == K::OpenParenToken {
-          let keyword_trailing =
-            self.dirs.tree.tokens.last().is_some_and(|it| it.end > it.trailing);
+          let keyword_trailing = self
+            .dirs
+            .tree
+            .tokens
+            .last()
+            .is_some_and(|it| it.end > it.trailing(&self.dirs.tree.trivia));
           p.parse_line_span(self, hash, keyword, keyword_trailing)?
         } else {
           p.parse_line(self, hash, keyword)?
@@ -967,8 +962,13 @@ impl DirectiveParser {
           }
         }
         let missing = self.was_missing(lexer, line);
-        let separated =
-          missing || lexer.dirs.tree.tokens.last().is_some_and(|it| it.end > it.trailing);
+        let separated = missing
+          || lexer
+            .dirs
+            .tree
+            .tokens
+            .last()
+            .is_some_and(|it| it.end > it.trailing(&lexer.dirs.tree.trivia));
         if self.cur(lexer)?.kind == K::StringLiteralToken && separated {
           file = self.take(lexer)?;
           saw_line_but_not_file = false;
@@ -1023,7 +1023,10 @@ impl DirectiveParser {
     let close = tokens.len() - if offset.is_absent() { 2 } else { 3 };
     let apart = |a: usize, b: usize| {
       let (a, b) = (tokens[a], tokens[b]);
-      a.len == 0 || b.len == 0 || a.end > a.trailing || b.trailing > b.leading
+      a.len == 0
+        || b.len == 0
+        || a.end > a.trailing(&lexer.dirs.tree.trivia)
+        || b.trailing(&lexer.dirs.tree.trivia) > b.leading
     };
     if !offset.is_absent() && !apart(close, close + 1) {
       return lexer.fail(self.at, "The #line directive requires a space");

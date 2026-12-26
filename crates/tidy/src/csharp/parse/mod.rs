@@ -9,6 +9,7 @@
 mod creation;
 mod decls;
 mod directive;
+mod edits;
 mod expressions;
 mod facts;
 mod interpolation;
@@ -25,8 +26,26 @@ mod toplevel;
 mod types;
 mod unicode;
 
+use super::RESERVE_LIMIT;
 use super::syntax::{Elem, NONE, Tree};
 use crate::Error;
+
+/// Look only at leading trivia: a generated header must also protect malformed generated source.
+pub(crate) fn begins_with_auto_generated_comment(text: &str, tree: &mut Tree) -> bool {
+  if memchr::memmem::find(text.as_bytes(), b"<auto").is_none() {
+    return false;
+  }
+  tree.clear();
+  let mut lexer = lexer::Lexer::new(text, &[], &mut tree.trivia);
+  // A later error doesn't invalidate a header already read. Without a header the ordinary parse reports it.
+  let _ = lexer.lex_trivia(false, false);
+  tree.trivia.iter().any(|trivia| {
+    super::is_generated_comment(
+      trivia.kind,
+      &text[trivia.start as usize..(trivia.start + trivia.len) as usize],
+    )
+  })
+}
 
 /// Why the parse failed.
 #[derive(Debug, Clone, Copy)]
@@ -52,6 +71,9 @@ impl From<Fail> for Error {
 #[derive(Default)]
 pub(crate) struct Buffers {
   tokens: Vec<lexer::Lexed>,
+  lexer: lexer::Scratch,
+  /// Tokens through EOF, before the parts of interpolated strings.
+  outer: usize,
   structures: Tree,
   placed: Vec<(u32, u32)>,
   scratch: Vec<Elem>,
@@ -65,12 +87,23 @@ pub(crate) fn parse(
   tree: &mut Tree,
   buffers: &mut Buffers,
 ) -> Result<(), Error> {
-  let result = parse_with(text, symbols, tree, buffers);
-  buffers.tokens.clear();
-  buffers.structures.clear();
-  buffers.placed.clear();
-  buffers.scratch.clear();
-  result
+  parse_with(text, symbols, tree, buffers, &[])
+}
+
+/// Only reuse tokens on the exact text that produced them. When we could verify
+/// edits without reparsing, the preceding tokens still refer to the original text.
+pub(super) fn branch(
+  text: &str,
+  symbols: &[&str],
+  tree: &mut Tree,
+  buffers: &mut Buffers,
+  previous: &Tree,
+) -> Result<(), Error> {
+  if previous.text() != text || buffers.outer == 0 {
+    return parse(text, symbols, tree, buffers);
+  }
+  buffers.tokens.truncate(buffers.outer);
+  parse_with(text, symbols, tree, buffers, &previous.trivia)
 }
 
 fn parse_with(
@@ -78,21 +111,58 @@ fn parse_with(
   symbols: &[&str],
   tree: &mut Tree,
   buffers: &mut Buffers,
+  previous: &[super::syntax::TriviaData],
 ) -> Result<(), Error> {
+  buffers.placed.clear();
+  buffers.scratch.clear();
   tree.clear();
+  if text.len() > 8 * RESERVE_LIMIT && tree.text.capacity() < text.len() {
+    tree.text.reserve_exact(text.len().next_multiple_of(4 * RESERVE_LIMIT));
+  }
   tree.text.push_str(text);
+  // Round the input size into buckets. For every ten bytes budget about
+  // one and a half tokens (including string parts) and half a trivia.
+  let estimate = (text.len() / 10).min(RESERVE_LIMIT).next_power_of_two();
+  tree.trivia.reserve(estimate / 2);
   let mut lexer = lexer::Lexer::new(text, symbols, &mut tree.trivia);
+  if previous.is_empty() {
+    buffers.tokens.clear();
+    buffers.tokens.reserve(estimate + estimate / 2);
+  }
   lexer.tokens = std::mem::take(&mut buffers.tokens);
+  buffers.lexer.clear();
+  lexer.scratch = std::mem::take(&mut buffers.lexer);
   lexer.dirs.tree = std::mem::take(&mut buffers.structures);
   lexer.dirs.tree.clear();
   lexer.dirs.placed = std::mem::take(&mut buffers.placed);
-  let lexed = lexer.run();
+  let lexed = if previous.is_empty() { lexer.run() } else { lexer.branch(previous) };
   buffers.tokens = std::mem::take(&mut lexer.tokens);
+  buffers.lexer = std::mem::take(&mut lexer.scratch);
   buffers.structures = std::mem::take(&mut lexer.dirs.tree);
   buffers.placed = std::mem::take(&mut lexer.dirs.placed);
   drop(lexer);
-  lexed?;
-  let mut parser = parser::Parser::new(&buffers.tokens, tree, std::mem::take(&mut buffers.scratch));
+  buffers.outer = lexed?;
+
+  // Now we know the outer token count. Budget for the syntax tree in
+  // multiples of the initial reservation for larger files, where doubling
+  // every worker's token buffer can leave megabytes of unused capacity.
+  if tree.tokens.capacity() < buffers.outer {
+    let count = buffers.outer.min(RESERVE_LIMIT).next_power_of_two();
+    tree.tokens.reserve_exact(if buffers.outer > RESERVE_LIMIT {
+      (buffers.tokens.len() + buffers.structures.tokens.len()).next_multiple_of(RESERVE_LIMIT)
+    } else {
+      count
+    });
+    tree.nodes.reserve(count);
+    tree.slots.reserve(2 * count);
+  }
+  let mut parser = parser::Parser::new(
+    &mut buffers.tokens,
+    buffers.outer,
+    &buffers.lexer,
+    tree,
+    std::mem::take(&mut buffers.scratch),
+  );
   let root = parser.parse_compilation_unit();
   let too_deep = parser.too_deep;
   buffers.scratch = std::mem::take(&mut parser.scratch);
@@ -131,7 +201,6 @@ fn place_structures(tree: &mut Tree, structures: &Tree, placed: &[(u32, u32)]) {
   tree.tokens.extend(structures.tokens.iter().map(|token| {
     let mut token = *token;
     token.leading += trivia;
-    token.trailing += trivia;
     token.end += trivia;
     if token.parent != NONE {
       token.parent += nodes;
@@ -159,6 +228,338 @@ mod tests {
   use super::*;
   use crate::csharp::syntax::SyntaxKind;
   use crate::csharp::syntax::TriviaData;
+
+  #[test]
+  fn reads_compound_operators_without_joining_angle_brackets() {
+    use SyntaxKind as K;
+    for (text, kind) in [
+      ("/=", K::SlashEqualsToken),
+      ("::", K::ColonColonToken),
+      ("!=", K::ExclamationEqualsToken),
+      ("==", K::EqualsEqualsToken),
+      ("=>", K::EqualsGreaterThanToken),
+      ("*=", K::AsteriskEqualsToken),
+      ("??", K::QuestionQuestionToken),
+      ("??=", K::QuestionQuestionEqualsToken),
+      ("+=", K::PlusEqualsToken),
+      ("++", K::PlusPlusToken),
+      ("-=", K::MinusEqualsToken),
+      ("--", K::MinusMinusToken),
+      ("->", K::MinusGreaterThanToken),
+      ("%=", K::PercentEqualsToken),
+      ("&=", K::AmpersandEqualsToken),
+      ("&&", K::AmpersandAmpersandToken),
+      ("^=", K::CaretEqualsToken),
+      ("|=", K::BarEqualsToken),
+      ("||", K::BarBarToken),
+      ("<=", K::LessThanEqualsToken),
+      ("<<", K::LessThanLessThanToken),
+      ("<<=", K::LessThanLessThanEqualsToken),
+      (">=", K::GreaterThanEqualsToken),
+    ] {
+      let mut trivia = Vec::new();
+      let mut lexer = Lexer::new(text, &[], &mut trivia);
+      assert_eq!(lexer.run().unwrap(), 2, "{text}");
+      assert_eq!(lexer.tokens[0].kind, kind, "{text}");
+      assert_eq!(lexer.tokens[0].len as usize, text.len());
+    }
+    let mut trivia = Vec::new();
+    let mut lexer = Lexer::new(">>=", &[], &mut trivia);
+    assert_eq!(lexer.run().unwrap(), 3);
+    assert_eq!(lexer.tokens[0].kind, K::GreaterThanToken);
+    assert_eq!(lexer.tokens[1].kind, K::GreaterThanEqualsToken);
+  }
+
+  #[test]
+  fn keeps_conditional_imports_intact_in_each_branch() {
+    let before = "using A;\n#if X\nusing B;\n#endif\nusing C;\nclass D {}";
+    let after = "using A;\nusing C;\n#if X\nusing B;\n#endif\nclass D {}";
+    for symbols in [&["X"][..], &[]] {
+      let mut tree = Tree::default();
+      let mut buffers = Buffers::default();
+      parse(before, symbols, &mut tree, &mut buffers).unwrap();
+      assert!(buffers.simple_edits(&tree, after));
+      let mut checked = Tree::default();
+      parse(after, symbols, &mut checked, &mut Buffers::default()).unwrap();
+      assert!(super::super::verify::equivalent(&tree, &checked, &mut Vec::new()));
+      for bad in [
+        after.replace("#if X", "#if Y"),
+        after.replace("using B;", "using C;"),
+        after.replace("#endif\n", "#endif "),
+        after.replace(";\n#if", "; #if"),
+        after.replace("using B;", "using B;\n#else\nusing E;"),
+      ] {
+        assert!(!buffers.simple_edits(&tree, &bad), "{bad}");
+      }
+    }
+  }
+
+  #[test]
+  fn reuses_only_shared_tokens_across_branches() {
+    let text = r#"class A {
+    int x = 0;
+#if X
+    string s = $"value {x + 1}"; // trailing
+#elif Y
+    int y;
+#else
+    // comment
+    int z;
+#endif
+    string t = $"value {x}";
+#if X
+#if Y
+    int w;
+#endif
+#endif
+    int end;
+}"#;
+    let mut buffers = Buffers::default();
+    let mut previous = Tree::default();
+    let mut tree = Tree::default();
+    parse(text, &[], &mut previous, &mut buffers).unwrap();
+    for symbols in [&["X"][..], &["Y"], &["X", "Y"], &[]] {
+      branch(text, symbols, &mut tree, &mut buffers, &previous).unwrap();
+      let mut fresh = Tree::default();
+      parse(text, symbols, &mut fresh, &mut Buffers::default()).unwrap();
+      assert_eq!(tree.dump(), fresh.dump());
+      std::mem::swap(&mut previous, &mut tree);
+    }
+    let changed = text.replace("int x", "int  x");
+    branch(&changed, &[], &mut tree, &mut buffers, &previous).unwrap();
+    assert_eq!(tree.root().full_text(), changed);
+  }
+
+  #[test]
+  fn replaces_longer_and_shorter_branches_in_place() {
+    let statements = "F(1, 2, 3);\n".repeat(256);
+    let text =
+      format!("#if BIG\n{statements}#else\nF();\n#endif\nG($\"a {{$\"b {{1}}\"}}\"); // end\n");
+    let mut buffers = Buffers::default();
+    let mut before = Tree::default();
+    let mut after = Tree::default();
+    parse(&text, &[], &mut before, &mut buffers).unwrap();
+    for symbols in [&["BIG"][..], &[], &["BIG"]] {
+      branch(&text, symbols, &mut after, &mut buffers, &before).unwrap();
+      assert_eq!(after.dump(), dump(&text, symbols));
+      std::mem::swap(&mut before, &mut after);
+    }
+  }
+
+  #[test]
+  fn rescans_multiple_interpolations_without_losing_the_original_offsets() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    let input = r#"F($"first {G(1,2)}", $"second {H($"nested {x}",3)}", $"third {G(4,5)}");"#;
+    let output = r#"F($"first {G(1, 2)}", $"second {H($"nested {x}", 3)}", $"third {G(4, 5)}");"#;
+    parse(input, &[], &mut tree, &mut buffers).unwrap();
+    assert!(buffers.simple_edits(&tree, output));
+    assert!(!buffers.simple_edits(&tree, &output.replace("4, 5", "4, 6")));
+    assert!(!buffers.simple_edits(&tree, &output.replace(", 3)}", ", 3)")));
+    assert!(buffers.simple_edits(&tree, output));
+  }
+
+  #[test]
+  fn counts_long_lists_and_leading_trivia() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    for count in [254, 255, 256, 1024] {
+      let source = format!(
+        "{}using /* keep */ A;\n{}class C {{}}",
+        "\n".repeat(count),
+        "using B;\n".repeat(count - 1)
+      );
+      parse(&source, &[], &mut tree, &mut buffers).unwrap();
+      let list = tree.root().node_at(1).unwrap();
+      assert_eq!(list.slot_count(), count);
+      assert_eq!(tree.root().list_at(1).len(), count);
+      assert_eq!(list.node_at(count - 1).unwrap().text(), "using B;");
+      assert!(list.slot(count).is_absent());
+      let first = tree.root().first_token();
+      assert_eq!(first.leading_trivia().len(), count);
+      assert!(first.trailing_trivia().any_comment());
+      assert_eq!(buffers.tokens[0].trailing(&tree.trivia) as usize, count);
+    }
+  }
+
+  #[test]
+  fn clears_interpolation_scratch_after_a_lexer_error() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    let invalid = r#"F($"value {x}", "unterminated);"#;
+    assert!(parse(invalid, &[], &mut tree, &mut buffers).is_err());
+    let text = r#"F($"outer {$"inner {42}"}", $"{x + 1}");"#;
+    parse(text, &[], &mut tree, &mut buffers).unwrap();
+    let mut fresh = Tree::default();
+    parse(text, &[], &mut fresh, &mut Buffers::default()).unwrap();
+    assert_eq!(tree.dump(), fresh.dump());
+  }
+
+  #[test]
+  fn checks_edits_without_changing_the_tree() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    for (before, after) in [
+      ("class A{void M(){F(x,y);}}", "class A\n{\n    void M() { F(x, y); }\n}\n"),
+      ("var s = \"\"\"\n  a\n  \"\"\";", "var s = \"\"\"\r\n    a\r\n    \"\"\";"),
+      (
+        "F($\"\"\"\n  a {x}\n  {y} b\n  \"\"\");",
+        "F($\"\"\"\r\n    a {x}\r\n    {y} b\r\n    \"\"\");",
+      ),
+      ("F($\"a {G(1,2):X}\");", "F($\"a {G(\n    1, 2\n):X}\");"),
+      ("F($$\"\"\"\n  {{G(1,2)}}\n  \"\"\");", "F($$\"\"\"\n    {{G(1, 2)}}\n    \"\"\");"),
+      ("F(/* keep */x);", "F( /* keep */\n    x);"),
+      ("F(x ? a : b);", "F(x\n    ?\n        a\n    : b);"),
+      (
+        "using Z;\nusing A;\n#if X\nusing B;\n#endif\nusing C;",
+        "using A;\nusing Z;\n#if X\nusing B;\n#endif\nusing C;",
+      ),
+      ("F(); // café — keep  \nG();", "F(); // café — keep\r\n    G();"),
+      (
+        "// Header\n#pragma warning disable CS0168\nF();",
+        "// Header\n\n#pragma warning disable CS0168\n\nF();",
+      ),
+      ("#if X\nF();\n#endif\n", "  #if X\nF();\n#endif"),
+      ("F(a. b);", "F(a.b);"),
+      ("class C { void\nM(A\na) {} }", "class C { void M(A a) {} }"),
+      ("F(  x,\r\n   y );", "F(x,y);"),
+      ("F(a && b);", "F(a\n    && b);"),
+      ("var x = new[] { 1, 2 };", "var x = new[] { 1, 2, };"),
+      ("var x = new C { A = 1 };", "var x = new C { A = 1, };"),
+      ("var x = new C { 1, 2 };", "var x = new C { 1, 2, };"),
+      ("var x = new { A = 1 };", "var x = new { A = 1, };"),
+      ("var x = a with { A = 1 };", "var x = a with { A = 1, };"),
+      ("int[] x = [1, 2];", "int[] x = [1,\n    2,\n];"),
+      ("var x = i switch { _ => 1 };", "var x = i switch { _ => 1, };"),
+      ("enum E { A, B }", "enum E { A, B, }"),
+      ("using Z;\nusing A;\nusing A;", "using A;\nusing A;\nusing Z;"),
+      ("F(x); // keep\n G(y);", "F(x);  // keep\n    G(y);"),
+      (
+        "F();\n#pragma warning disable CS0168\nG();",
+        "F();\n\n#pragma warning disable CS0168\nG();",
+      ),
+      ("using Z = A.B;\nusing A;", "using A;\nusing Z = A.B;"),
+      ("F(a ? b : c);", "F(a\n    ? b\n    : c);"),
+      ("F(a.b);", "F(a\n    .b);"),
+      ("C<A<B> > x;", "C<A<B>> x;"),
+      ("F($\"{1}\", 2);", "F($\"{1}\",\n    2);"),
+    ] {
+      for (left, right) in [(before, after), (after, before)] {
+        parse(left, &[], &mut tree, &mut buffers).unwrap();
+        assert!(buffers.simple_edits(&tree, right), "{left} -> {right}");
+        let mut checked = Tree::default();
+        parse(right, &[], &mut checked, &mut Buffers::default()).unwrap();
+        assert!(
+          super::super::verify::equivalent(&tree, &checked, &mut Vec::new()),
+          "{left} -> {right}"
+        );
+      }
+    }
+  }
+
+  #[test]
+  fn leaves_uncertain_edits_to_full_verification() {
+    let mut tree = Tree::default();
+    let mut buffers = Buffers::default();
+    for (before, after) in [
+      ("F($\"\"\"\n  a {x}\n  \"\"\");", "F($\"\"\"\n a {y}\n \"\"\");"),
+      ("F($\"\"\"\n  a {x}\n  \"\"\");", "F($\"\"\"\n b {x}\n \"\"\");"),
+      ("F(\"\"\"\n  a\n  \"\"\");", "F(\"\"\"\n a\n   \"\"\");"),
+      ("F(\"\"\"\n  a\n  \"\"\");", "F(\"\"\"\n a\n \"\"\"u8);"),
+      ("#if X\nF();\n#endif\n", "#if X\nG();\n#endif\n"),
+      ("F();\n#if X\n#endif\nG();", "F(); #if X\n#endif\nG();"),
+      ("F(); // keep\u{2028}G();", "F(); // keep G();"),
+      ("F($\"{G(1,2):X}\");", "F($\"{G(1, 2):Y}\");"),
+      ("F($\"{a >> b}\");", "F($\"{a > > b}\");"),
+      ("F($\"{G(1,2)}\");", "F($\"{G(1, 2, 3)}\");"),
+      ("F($\"{G(1, 2)}\");", "F($\"{G(1)}\");"),
+      (r#"F($"{$"inner {x}"}");"#, r#"F($"{$"inner {y}"}");"#),
+      ("F( /* keep */ a);", "F( /* edit */ a);"),
+      ("F(a / /* keep */ b);", "F(a //* keep */ b);"),
+      ("class C { int? x, y; }", "class C { int?\nx, y; }"),
+      ("F(a,b);", "F(a, c);"),
+      ("F(a + +b);", "F(a ++b);"),
+      ("F(a.b);", "F(a.\nb);"),
+      ("class C { int x; }", "class C { int\nx; }"),
+      ("F(a,b);", "F(a, b); G();"),
+      ("F(a,b);", "F(a, b)"),
+      ("F(a + +b);", "F(a++b);"),
+      ("F(a >> b);", "F(a > > b);"),
+      ("F(a..b);", "F(a. .b);"),
+      ("F(\"( x )\");", "F(\"(x)\");"),
+      ("F($\"{x} ( y )\");", "F($\"{x} (y)\");"),
+      ("F(/* ( x ) */y);", "F(/* (x) */y);"),
+      ("#if X\nF( x );\n#endif\nG();", "#if X\nF(x);\n#endif\nG();"),
+      ("class C {}", "class C {,}"),
+      ("if (x) { M(); }", "if (x) { M();, }"),
+      ("var x = new C { };", "var x = new C {, };"),
+      ("int[] x = [1, 2];", "int[] x = [1, 2,,];"),
+      ("int[] x = [1, 2];", "int[] x = [1, 3,];"),
+      ("var d = new D { {1, 2} };", "var d = new D { {1, 2,} };"),
+      ("F(x);", "F(x,);"),
+      ("using Z;\nusing A;\nusing A;", "using A;\nusing Z;\nusing Z;"),
+      ("using Z;\n// keep\nusing A;", "using A;\n// keep\nusing Z;"),
+      (
+        "using Z;\n#if X\nusing T;\n#endif\nusing A;",
+        "using A;\n#if X\nusing T;\n#endif\nusing Z;",
+      ),
+      ("F(a / // keep\n b);", "F(a /// keep\n b);"),
+      ("F(x); // keep\n G(y);", "F(x); // keep G(y);"),
+      ("F(x); // keep\n G(y);", "F(x); // edit\n G(y);"),
+      ("F(a > b);", "F(a >= b);"),
+      ("#pragma warning disable CS0168\nF();", "#pragma warning disable CS0169\nF();"),
+      ("var x = [1, // last\n];", "var x = [1 // last\n];"),
+      ("F(a >> b);", "F(a>\n> b);"),
+      ("int? x;", "int?\nx;"),
+      ("F($\"{x + 1}\");", "F($\"{x + 2}\");"),
+      ("F(\"\"\"\n    text\n    \"\"\");", "F(\"\"\"\n    other\n    \"\"\");"),
+    ] {
+      parse(before, &[], &mut tree, &mut buffers).unwrap();
+      assert!(!buffers.simple_edits(&tree, after), "{before} -> {after}");
+    }
+  }
+
+  #[test]
+  fn distinguishes_calls_from_lambdas_with_a_return_type() {
+    for (expr, kind) in [
+      ("A.B()", "InvocationExpression"),
+      ("A.B(x)", "InvocationExpression"),
+      ("A.B(1)", "InvocationExpression"),
+      ("A.B () => 1", "ParenthesizedLambdaExpression"),
+      ("A.B (x) => x", "ParenthesizedLambdaExpression"),
+      ("A.B (int x) => x", "ParenthesizedLambdaExpression"),
+    ] {
+      let source = format!("var value = {expr};");
+      assert!(dump(&source, &[]).contains(kind), "{expr}");
+    }
+  }
+
+  #[test]
+  fn keeps_errors_when_retrying_await_as_an_expression() {
+    for (source, expected) in [
+      ("class C { void M() { await Method(var", 37),
+      ("class C { void M() { await Method().ConfigureAwait( var false ); } }", 56),
+    ] {
+      let error = parse(source, &[], &mut Tree::default(), &mut Buffers::default()).unwrap_err();
+      let Error::Syntax { at, message } = error else { panic!("{error:?}") };
+      assert_eq!(at, expected, "{source}");
+      assert_eq!(message, "Unexpected token", "{source}");
+    }
+  }
+
+  #[test]
+  fn finds_directives_only_after_a_line_break_and_indentation() {
+    for eol in ["\r", "\n", "\r\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+      let text = format!("#if X{eol}a #endif{eol}λ #else{eol}\t\u{a0}#endif{eol}class A {{}}");
+      let mut tree = Tree::default();
+      parse(&text, &[], &mut tree, &mut Buffers::default()).unwrap();
+      let disabled = tree.trivia.iter().find(|t| t.kind == SyntaxKind::DisabledTextTrivia).unwrap();
+      assert_eq!(
+        &text[disabled.start as usize..(disabled.start + disabled.len) as usize],
+        format!("a #endif{eol}λ #else{eol}")
+      );
+    }
+  }
 
   /// The tree of `text`, in the text form of `syntax::dump`.
   fn dump(text: &str, symbols: &[&str]) -> String {
@@ -284,10 +685,16 @@ mod tests {
   }
 
   /// The tokens of the text as the parser adds them, with their trivia.
-  fn flatten(text: &str, trivia: &[TriviaData], tokens: &[Lexed]) -> Vec<String> {
+  fn flatten(
+    text: &str,
+    trivia: &[TriviaData],
+    tokens: &[Lexed],
+    lexer: &lexer::Scratch,
+  ) -> Vec<String> {
     fn walk(
-      tokens: &[Lexed],
+      (lexer, tokens): (&lexer::Scratch, &[Lexed]),
       at: usize,
+      outer: usize,
       text: &str,
       trivia: &[TriviaData],
       out: &mut Vec<String>,
@@ -295,10 +702,10 @@ mod tests {
     ) {
       let token = tokens[at];
       if token.kind == SyntaxKind::InterpolatedStringToken {
-        let mut part = token.parts as usize;
+        let mut part = outer + lexer.first_part(token);
         loop {
           let kind = tokens[part].kind;
-          walk(tokens, part, text, trivia, out, pending);
+          walk((lexer, tokens), part, outer, text, trivia, out, pending);
           part += 1;
           if matches!(
             kind,
@@ -308,8 +715,8 @@ mod tests {
           }
         }
       }
-      if token.kind == SyntaxKind::EndOfFileToken && token.parts == u32::MAX {
-        *pending = Some(token.leading..token.trailing);
+      if token.kind == SyntaxKind::EndOfFileToken && at >= outer {
+        *pending = Some(token.leading..token.trailing(trivia));
         return;
       }
       let mut line = format!(
@@ -317,18 +724,16 @@ mod tests {
         token.kind.name(),
         &text[token.start as usize..(token.start + token.len) as usize]
       );
-      let leading = pending.take().unwrap_or(token.leading..token.trailing);
+      let leading = pending.take().unwrap_or(token.leading..token.trailing(trivia));
       show(text, trivia, leading, '<', &mut line);
-      show(text, trivia, token.trailing..token.end, '>', &mut line);
+      show(text, trivia, token.trailing(trivia)..token.end, '>', &mut line);
       out.push(line);
     }
     let mut out = Vec::new();
     let mut pending = None;
-    for at in 0.. {
-      walk(tokens, at, text, trivia, &mut out, &mut pending);
-      if tokens[at].kind == SyntaxKind::EndOfFileToken {
-        break;
-      }
+    let outer = tokens.iter().position(|t| t.kind == SyntaxKind::EndOfFileToken).unwrap() + 1;
+    for at in 0..outer {
+      walk((lexer, tokens), at, outer, text, trivia, &mut out, &mut pending);
     }
     out
   }
@@ -426,6 +831,7 @@ mod tests {
         let mut lexer = Lexer::new(&text, &[], &mut trivia);
         let result = lexer.run();
         let tokens = std::mem::take(&mut lexer.tokens);
+        let scratch = std::mem::take(&mut lexer.scratch);
         drop(lexer);
         if error {
           rejected += result.is_err() as usize;
@@ -453,7 +859,7 @@ mod tests {
             line
           })
           .collect();
-        let actual = flatten(&text, &trivia, &tokens);
+        let actual = flatten(&text, &trivia, &tokens, &scratch);
         let (mut i, mut j) = (0, 0);
         let mut ok = true;
         while i < expected.len() && j < actual.len() {

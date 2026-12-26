@@ -117,7 +117,7 @@ impl Parser<'_> {
 
   pub(super) fn zero_width_token(&mut self, kind: K) -> Elem {
     let token = *self.cur();
-    let start = if token.trailing > token.leading {
+    let start = if token.leading_count > 0 {
       self.tree.trivia[token.leading as usize].start
     } else {
       token.start
@@ -177,6 +177,9 @@ impl Parser<'_> {
 
   /// Roslyn's `ParseSimpleName`.
   pub(super) fn parse_simple_name(&mut self, options: u32) -> PResult<Elem> {
+    if self.ckind() == K::IdentifierToken && self.peek_kind(1) != K::LessThanToken {
+      return Ok(self.leaf(K::IdentifierName));
+    }
     let id = self.parse_identifier_token()?;
     if self.is_missing_token(id) {
       return Ok(self.node(K::IdentifierName, &[id]));
@@ -734,8 +737,7 @@ impl Parser<'_> {
   /// Roslyn's `ParseTypeOrVoid`.
   pub(super) fn parse_type_or_void(&mut self) -> PResult<Elem> {
     if self.kind() == K::VoidKeyword && self.peek_kind(1) != K::AsteriskToken {
-      let token = self.eat();
-      return Ok(self.node(K::PredefinedType, &[token]));
+      return Ok(self.leaf(K::PredefinedType));
     }
     self.parse_type(0)
   }

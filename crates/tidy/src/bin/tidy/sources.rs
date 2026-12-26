@@ -18,9 +18,26 @@ pub(crate) struct Sources {
   /// The language `--lang` forces, instead of the one of each name.
   pub(crate) language: Option<Language>,
   pub(crate) skip_unknown: bool,
+  pub(crate) selection: Option<ignore::overrides::Override>,
 }
 
 impl Sources {
+  pub(crate) fn selected(&self, path: &Path, folder: bool) -> bool {
+    self.selection.as_ref().is_none_or(|globs| !globs.matched(path, folder).is_ignore())
+  }
+
+  pub(crate) fn skip_generated(&self, path: &Path) -> Result<bool, String> {
+    if self.language.is_some_and(|language| language != Language::Csharp)
+      || !path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(tidy::csharp::is_generated_path)
+    {
+      return Ok(false);
+    }
+    Ok(!self.options(Some(path))?.csharp.generated)
+  }
+
   fn options(&self, path: Option<&Path>) -> Result<Options, String> {
     let mut options = match path {
       Some(path) => self.resolver.options(path)?,
@@ -69,7 +86,11 @@ impl Sources {
     std::io::stdin().read_to_string(&mut source).map_err(|error| format!("stdin: {error}"))?;
     let name = path.map(Path::to_string_lossy);
     let mut formatter = Formatter::default();
-    let output = match self.language(name.as_deref())? {
+    let language = match path {
+      Some(path) if !self.selected(path, false) => None,
+      _ => self.language(name.as_deref())?,
+    };
+    let output = match language {
       None => source.as_str(),
       Some(language) => {
         let options = self.options(path)?;

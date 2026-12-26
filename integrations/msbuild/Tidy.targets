@@ -1,0 +1,30 @@
+<Project>
+  <PropertyGroup>
+    <TidyPath Condition="'$(TidyPath)' == ''">tidy</TidyPath>
+    <TidyCheck Condition="'$(TidyCheck)' == ''">true</TidyCheck>
+  </PropertyGroup>
+
+  <!-- All target frameworks request the same project instance so MSBuild runs the target once. -->
+  <Target
+    Name="TidyBeforeBuild"
+    BeforeTargets="BeforeBuild"
+    Condition="'$(TidyEnabled)' == 'true' and '$(TidyBypass)' != 'true' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectExtension)' == '.csproj'"
+  >
+    <MSBuild
+      Projects="$(MSBuildProjectFullPath)"
+      Targets="TidyRun"
+      RemoveProperties="TargetFramework"
+    />
+  </Target>
+
+  <Target Name="TidyRun">
+    <PropertyGroup>
+      <_TidyCommand>check</_TidyCommand>
+      <_TidyCommand Condition="'$(TidyCheck)' == 'false'">up</_TidyCommand>
+    </PropertyGroup>
+    <Exec
+      WorkingDirectory="$(MSBuildProjectDirectory)"
+      Command="&quot;$(TidyPath)&quot; $(_TidyCommand) . --include &quot;*.cs&quot; --exclude &quot;**/{bin,obj}/**&quot;"
+    />
+  </Target>
+</Project>

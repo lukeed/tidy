@@ -7,7 +7,7 @@ pub mod nodes;
 mod tree;
 
 pub use kind::SyntaxKind;
-pub(crate) use tree::{Elem, NONE, NodeData, TriviaData, token_flags};
+pub(crate) use tree::{Elem, NONE, NodeData, TokenData, TriviaData, token_flags, trailing};
 pub use tree::{
   Node, SeparatedList, SyntaxList, Token, TokenList, Tree, Trivia, TriviaList, Typed, flags,
 };

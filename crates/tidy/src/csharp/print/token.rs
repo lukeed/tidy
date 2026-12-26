@@ -89,7 +89,7 @@ pub(crate) fn split_lines(text: &str) -> impl Iterator<Item = &str> {
   let mut rest = Some(text);
   std::iter::from_fn(move || {
     let text = rest?;
-    match text.find(['\r', '\n']) {
+    match memchr::memchr2(b'\r', b'\n', text.as_bytes()) {
       Some(at) => {
         let skip = if text[at..].starts_with("\r\n") { 2 } else { 1 };
         rest = Some(&text[at + skip..]);
@@ -274,14 +274,17 @@ fn verbatim_lines<'a>(text: &'a str, c: &mut Context<'a>) {
 }
 /// The lines of Roslyn's `ValueText` of a multi-line raw string literal: the lines between its quotes, without the
 /// whitespace of the last line before them.
-fn raw_string_value_lines(text: &str) -> impl Iterator<Item = &str> {
-  let last = split_lines(text).last().unwrap_or_default();
+pub(crate) fn raw_string_value_lines(text: &str) -> impl Iterator<Item = &str> {
+  let end = memchr::memrchr2(b'\r', b'\n', text.as_bytes());
+  let (body, last) = match end {
+    Some(at) => {
+      let crlf = text.as_bytes()[at] == b'\n' && text[..at].ends_with('\r');
+      (&text[..at - usize::from(crlf)], &text[at + 1..])
+    }
+    None => ("", text),
+  };
   let indentation = last.len() - last.trim_start_matches(is_raw_whitespace).len();
-  let count = split_lines(text).count();
-  split_lines(text)
-    .skip(1)
-    .take(count.saturating_sub(2))
-    .map(move |line| line.get(indentation..).unwrap_or_default())
+  split_lines(body).skip(1).map(move |line| line.get(indentation..).unwrap_or_default())
 }
 
 /// Roslyn's `SyntaxFacts.IsWhitespace`.

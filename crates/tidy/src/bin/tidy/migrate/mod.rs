@@ -1,6 +1,8 @@
-//! The config of another formatter, Prettier or oxfmt, as a tidy config, for `tidy init`.
+//! The config of another formatter as a tidy config, for `tidy init`.
 
+mod csharpier;
 mod options;
+pub(crate) use csharpier::exclusions;
 #[cfg(feature = "js")]
 mod script;
 
@@ -13,6 +15,7 @@ use serde_json::{Map, Value};
 pub(crate) enum Tool {
   Prettier,
   Oxfmt,
+  Csharpier,
 }
 
 /// The config files of each formatter, in the order Prettier looks for its own.
@@ -38,6 +41,8 @@ const PRETTIER: [&str; 19] = [
   ".prettierrc.toml",
 ];
 const OXFMT: [&str; 4] = [".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts", "oxfmt.config.mts"];
+const CSHARPIER: [&str; 4] =
+  [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"];
 
 /// A tidy config, as `tidy init` writes it: the shared options, then each language's section.
 #[derive(Default)]
@@ -90,6 +95,7 @@ impl Draft {
 /// A config of another formatter, as a tidy config, with what didn't carry over.
 pub(crate) struct Migration {
   pub(crate) draft: Draft,
+  pub(crate) nested: Vec<(PathBuf, Draft)>,
   pub(crate) notes: Vec<String>,
 }
 
@@ -98,6 +104,7 @@ pub(crate) fn find(dir: &Path) -> Result<Option<PathBuf>, String> {
   let found: Vec<PathBuf> = PRETTIER
     .iter()
     .chain(&OXFMT)
+    .chain(&CSHARPIER)
     .map(|name| dir.join(name))
     .filter(|path| path.is_file())
     .filter(|path| !path.ends_with("package.json") || package_config(path).is_some())
@@ -117,6 +124,8 @@ pub(crate) fn read(path: &Path) -> Result<Migration, String> {
   let fail = |error: String| format!("{file}: {error}");
   let tool = if file.starts_with(".oxfmtrc") || file.starts_with("oxfmt.config") {
     Tool::Oxfmt
+  } else if CSHARPIER.contains(&file.as_str()) {
+    Tool::Csharpier
   } else {
     Tool::Prettier
   };
@@ -128,7 +137,7 @@ pub(crate) fn read(path: &Path) -> Result<Migration, String> {
     }
     _ => parse(&text, path).map_err(fail)?,
   };
-  let options = match value {
+  let mut options = match value {
     Value::Object(options) => options,
     Value::String(name) => {
       return Err(fail(format!(
@@ -137,12 +146,32 @@ pub(crate) fn read(path: &Path) -> Result<Migration, String> {
     }
     _ => return Err(fail("it isn't an object of options".into())),
   };
-  let (mut draft, notes) = options::migrate(&options, tool);
+  let editor_width = tool == Tool::Oxfmt && editor_width(path.parent().unwrap_or(Path::new("")));
+  let overrides = if tool == Tool::Csharpier { options.remove("overrides") } else { None };
+  let (mut draft, mut notes) = options::migrate(&options, tool, editor_width);
+  let mut nested = Vec::new();
+  if let Some(rules) = overrides {
+    csharpier::overrides(path, rules, &mut draft, &mut nested, &mut notes);
+  }
   let notes = unread.into_iter().chain(notes).map(|note| format!("{file}: {note}")).collect();
   draft.sort();
   tidy::config::Config::from_value(&draft.to_value())
     .map_err(|error| fail(format!("the options don't carry over: {error}")))?;
-  Ok(Migration { draft, notes })
+  Ok(Migration { draft, nested, notes })
+}
+
+/// Whether `.editorconfig` gives the scripts or style sheets in `dir` a width other than tidy's default.
+fn editor_width(dir: &Path) -> bool {
+  let resolver = tidy::config::Resolver::fixed(tidy::config::Config::default());
+  let defaults = tidy::Options::default();
+  let differs = |name: &str, width: fn(&tidy::Options) -> usize| {
+    resolver.options(&dir.join(name)).is_ok_and(|it| width(&it) != width(&defaults))
+  };
+  #[cfg(feature = "js")]
+  if differs("a.ts", |it| it.js.width) {
+    return true;
+  }
+  differs("a.css", |it| it.css.width)
 }
 
 /// The value of the config, and a note for each part of it that tidy can't tell.

@@ -43,19 +43,28 @@ pub(crate) fn print_member_chain<'a>(node: Node<'a>, c: &mut Context<'a>) {
       && !nodes::is_postfix_unary_expression(expr_kind)
       && !has_comment_or_directive_before(node)
     {
-      return c.group(|c| {
-        c.concat(|c| {
-          node::print(expr, c);
-          c.concat(|c| {
-            token::print(member.operator_token(), c);
-            node::print(member.name().0, c);
-          });
-        })
-      });
+      return c.group(|c| c.concat(|c| print_access(member, expr, c)));
     }
   } else if node.kind() == SyntaxKind::InvocationExpression {
     let invocation = InvocationExpressionSyntax(node);
     let expr = invocation.expression();
+    // For receiver.Method(args) the two groups stay on one line unless
+    // the receiver is short enough to merge or a comment separates them.
+    if expr.kind() == SyntaxKind::SimpleMemberAccessExpression {
+      let member = MemberAccessExpressionSyntax(expr);
+      let receiver = member.expression();
+      if receiver.kind() == SyntaxKind::IdentifierName
+        && utf16_len(IdentifierNameSyntax(receiver).identifier().text()) > 4
+        && !has_comment_or_directive_before(expr)
+      {
+        return c.group(|c| {
+          c.concat(|c| {
+            print_access(member, receiver, c);
+            argument_list::print(invocation.argument_list(), c);
+          })
+        });
+      }
+    }
     if matches!(
       expr.kind(),
       SyntaxKind::IdentifierName
@@ -81,6 +90,11 @@ pub(crate) fn print_member_chain<'a>(node: Node<'a>, c: &mut Context<'a>) {
       };
     }
   }
+  print_chain(node, c)
+}
+
+// Keep the chain and its groups off the stack of ordinary calls and accesses.
+fn print_chain<'a>(node: Node<'a>, c: &mut Context<'a>) {
   let parent = node.parent();
   let mut printed_nodes: SmallVec<[PrintedNode<'a>; 16]> = SmallVec::new();
   flatten_nodes(node, &mut printed_nodes);
@@ -182,19 +196,43 @@ pub(crate) fn print_member_chain<'a>(node: Node<'a>, c: &mut Context<'a>) {
       }
     })
   });
+  // When the only two groups merge, the expanded layout calls exactly
+  // the same pieces in the same order. Keep both modes, share the range.
+  let merged = should_merge_first_two_groups && groups.len() == 2 && !c.out.tracked();
   let expanded_only = printed_nodes.iter().skip(1).any(|it| c.contains_break(it.doc))
     || (printed_nodes[0].node.kind() == SyntaxKind::ParenthesizedExpression
       && c.out.indent_in_group_contains_break(printed_nodes[0].doc));
+  let expanded = |c: &mut Context<'a>| {
+    if merged {
+      c.emit(one_line)
+    } else {
+      print_expanded(&printed_nodes, &groups, should_merge_first_two_groups, false, c)
+    }
+  };
   if expanded_only {
-    print_expanded(&printed_nodes, &groups, should_merge_first_two_groups, false, c)
+    expanded(c)
   } else {
     c.conditional_group(|c| {
       c.option(|c| c.emit(one_line));
-      c.option(|c| {
-        print_expanded(&printed_nodes, &groups, should_merge_first_two_groups, false, c)
-      });
+      c.option(expanded);
     })
   }
+}
+
+fn print_access<'a>(
+  member: MemberAccessExpressionSyntax<'a>,
+  receiver: Node<'a>,
+  c: &mut Context<'a>,
+) {
+  let name = member.name().0;
+  if qualified_name::print_dotted(member.0, receiver, name, c) {
+    return;
+  }
+  node::print(receiver, c);
+  c.concat(|c| {
+    token::print(member.operator_token(), c);
+    node::print(name, c);
+  })
 }
 
 /// `HasCommentOrDirectiveBefore`: a comment or directive before the `.` or `?` of an access, or a comment after the

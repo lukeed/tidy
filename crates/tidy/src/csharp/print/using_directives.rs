@@ -246,15 +246,48 @@ fn compare(x: Option<UsingDirectiveSyntax<'_>>, y: Option<UsingDirectiveSyntax<'
 /// `string.Compare(a, b, StringComparison.InvariantCultureIgnoreCase)`: ICU's root collation, ignoring case, for
 /// the characters of names. Punctuation sorts before digits, and digits before letters.
 pub(crate) fn compare_ignore_case(a: &str, b: &str) -> Ordering {
+  if !a.is_ascii() || !b.is_ascii() {
+    use icu_collator::{
+      CollatorBorrowed,
+      options::{CollatorOptions, Strength},
+    };
+    static ROOT: CollatorBorrowed<'static> = {
+      let mut options = CollatorOptions::default();
+      options.strength = Some(Strength::Secondary);
+      CollatorBorrowed::new_root(options)
+    };
+    return ROOT.compare(&dotnet_weights(a), &dotnet_weights(b));
+  }
   let weight = |b: u8| WEIGHTS[b as usize];
   a.bytes().map(weight).cmp(b.bytes().map(weight))
 }
 
-/// Above ASCII, UTF-8 bytes already sort in code point order.
-static WEIGHTS: [u16; 256] = {
+/// At secondary strength ICU folds width and kana too. .NET tailors these to
+/// sort just after the base letter, even after a longer name starting with it.
+/// U+FFFF has the highest primary weight and cannot occur in an identifier.
+fn dotnet_weights(name: &str) -> std::borrow::Cow<'_, str> {
+  let special =
+    |c| matches!(c, 'ァ'..='ヶ' | 'ヽ' | 'ヾ' | '！'..='～' | 'ｦ'..='ｯ' | 'ｱ'..='ﾝ' | 'ﾠ'..='ￜ');
+  let Some(at) = name.find(special) else { return name.into() };
+  let mut text = String::with_capacity(name.len() + 4);
+  text.push_str(&name[..at]);
+  for c in name[at..].chars() {
+    text.push(c);
+    if special(c) {
+      text.push('\u{ffff}');
+      if matches!(c, 'ｦ'..='ｯ' | 'ｱ'..='ﾝ') {
+        text.push('\u{ffff}');
+      }
+    }
+  }
+  text.into()
+}
+
+/// ASCII names need only the primary weights.
+static WEIGHTS: [u16; 128] = {
   const ORDER: &[u8] =
     b"\t\n\x0B\x0C\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
-  let mut weights = [0; 256];
+  let mut weights = [0; 128];
   let mut i = 0;
   while i < weights.len() {
     weights[i] = (ORDER.len() + i) as u16;
@@ -274,7 +307,24 @@ mod tests {
   use super::*;
 
   #[test]
+  fn sorts_mixed_names_stably() {
+    let input =
+      "using Ｚ;\nusing Zoo;\nusing Écho;\nusing E\u{301}cho;\nusing apple;\nusing Ångström;\n";
+    let expected =
+      "using Ångström;\nusing apple;\nusing Écho;\nusing E\u{301}cho;\nusing Zoo;\nusing Ｚ;\n";
+    let options = crate::csharp::Options::default();
+    assert_eq!(crate::csharp::format(input, &options).unwrap(), expected);
+    assert_eq!(crate::csharp::format(expected, &options).unwrap(), expected);
+  }
+
+  #[test]
   fn collates_as_icu_ignoring_case() {
+    assert_eq!(compare_ignore_case("Ångström", "Apple"), Ordering::Less);
+    assert_eq!(compare_ignore_case("Écho", "e\u{301}cho"), Ordering::Equal);
+    assert_eq!(compare_ignore_case("Straße", "Strasse"), Ordering::Greater);
+    assert_eq!(compare_ignore_case("Zoo", "Ｚ"), Ordering::Less);
+    assert_eq!(compare_ignore_case("ひ", "ヒ"), Ordering::Less);
+    assert_eq!(compare_ignore_case("ヒ", "ﾋ"), Ordering::Less);
     assert_eq!(compare_ignore_case("a", "B"), Ordering::Less);
     assert_eq!(compare_ignore_case("abc", "ABC"), Ordering::Equal);
     assert_eq!(compare_ignore_case("_Foo", "Aaa"), Ordering::Less);
@@ -283,7 +333,7 @@ mod tests {
     assert_eq!(compare_ignore_case("System", "System.Linq"), Ordering::Less);
     assert_eq!(compare_ignore_case("System.Zeta", "SystemA"), Ordering::Less);
     assert_eq!(compare_ignore_case("Foo =", "Foo1 ="), Ordering::Less);
-    assert_eq!(compare_ignore_case("Z\u{7f}", "z\u{80}"), Ordering::Less);
-    assert_eq!(compare_ignore_case("A\u{ffff}", "a\u{10000}"), Ordering::Less);
+    assert_eq!(compare_ignore_case("Z\u{7f}", "z\u{80}"), Ordering::Equal);
+    assert_eq!(compare_ignore_case("A\u{ffff}", "a\u{10000}"), Ordering::Greater);
   }
 }
