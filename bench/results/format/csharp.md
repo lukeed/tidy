@@ -16,6 +16,29 @@ The corpus contains 10,656 nonempty C# files (98,931,732 bytes), selected with t
 | CSharpier          | `f228d9a` |
 | Aspire             | `3caeff7` |
 
+## Compact syntax storage and flat groups
+
+`85dcfa8` stores nodes in 20 bytes and tokens in 24 bytes, reuses the token buffer across preprocessor branches and writes eligible groups as one run when they fit. The public formatter and worker model stayed the same.
+
+Against `cf16ce6`, output and diagnostics matched for all seven projects and the [two additional projects](#ef-core-and-aspnet-core). Full verification parses on the seven projects fell from 1,293 to 253, counting preprocessor branches. Rechecking all 9,059 locally verified passes with a full parse and tree comparison found no differences.
+
+| Workload                      | Pairs | `cf16ce6` | `85dcfa8` | Less time | Paired speedup |
+| ----------------------------- | ----: | --------: | --------: | --------: | -------------: |
+| CLI, default threads          |    64 |   1.285 s |   1.091 s |     15.1% |         1.170× |
+| CLI, one thread               |    64 |   4.211 s |   3.592 s |     14.7% |         1.203× |
+| In memory, one worker         |    64 |   4.018 s |   3.416 s |     15.0% |         1.189× |
+| In memory, four workers       |    64 |   1.175 s |   0.887 s |     24.5% |         1.284× |
+| CLI, second pass              |    24 |   1.109 s |   0.937 s |     15.5% |         1.161× |
+| CLI, EF Core and ASP.NET Core |    24 |   1.494 s |   1.252 s |     16.3% |         1.234× |
+
+Each time is the median wall time for that build. The last column divides the old time by the new time **within each pair**, then takes the median of those ratios. On this shared machine, the default CLI showed 17.8% higher throughput by the ratio of the two medians and 17.0% by the median of the paired ratios.
+
+Linux x64, AMD EPYC 9V74, four-CPU quota, Rust 1.98.0 release builds. Each series started with an untimed pair. Pairs ran in randomized order, with each build going first equally often. Single-worker runs were pinned to one logical CPU. The commands and file sets match the [previous comparison](#checking-local-edits-and-reusing-buffers). The last two rows use default threading.
+
+In a separate CPU time check, two processes pinned to one CPU alternated in random order on the same 96 batches of roughly 1 MB. Each process reused a formatter across the corpus. Across 16 passes after warmup, median CPU time fell from 4.304 s to 3.455 s (19.7% less CPU time, 24.6% higher throughput).
+
+Median peak resident memory on the seven projects fell 17.3% (69.9 to 57.8 MiB) for the default CLI and 12.4% (30.9 to 27.0 MiB) on one thread. On EF Core and ASP.NET Core it fell 15.3% (85.0 to 72.0 MiB). With one reused formatter, peak live heap on those two projects fell 34.2%. See the [CSharpier comparison and allocation counts](csharp-memory.md).
+
 ## Checking local edits and reusing buffers
 
 Both tidy builds produced identical output and diagnostics for the seven projects. Both rejected the same five inputs and agreed on both passes for all 10,651 accepted files. Full verification parses fell from 6,605 to 1,293, counting preprocessor branches. Rechecking all 8,019 passes that used local verification with a full parse and syntax comparison found no differences.
@@ -38,7 +61,7 @@ Median peak resident memory for the full CLI on the original corpus fell 3.7% (f
 
 ## EF Core and ASP.NET Core
 
-A separate check covered 16,734 C# files from [EF Core `35e8842`](https://github.com/dotnet/efcore/tree/35e8842891a4c3dbbd5328457031a4e046b4463f) and [ASP.NET Core `62f6ef6`](https://github.com/dotnet/aspnetcore/tree/62f6ef6d113884f6d3362c15f1270e97d99f4667). Both tidy builds rejected the same eight files. Output and diagnostics matched on both default passes and in a separate run with tabs, width 76 and generated code enabled.
+A separate check covered 16,734 C# files from [EF Core `35e8842`](https://github.com/dotnet/efcore/tree/35e8842891a4c3dbbd5328457031a4e046b4463f) and [ASP.NET Core `62f6ef6`](https://github.com/dotnet/aspnetcore/tree/62f6ef6d113884f6d3362c15f1270e97d99f4667). `45ba5ee` and `55f3825` rejected the same eight files. Output and diagnostics matched on both default passes and in a separate run with tabs, width 76 and generated code enabled.
 
 Across 18 alternating pairs, median CLI time with default threading fell from 1.716 s to 1.286 s (25.0%). Median peak resident memory fell 13.7%. With one reused formatter, peak live heap fell 21.1% and total bytes requested fell 37.2%.
 
