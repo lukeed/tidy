@@ -250,10 +250,10 @@ pub(crate) struct Tree<'a> {
 }
 
 impl<'a> Tree<'a> {
-  pub(crate) fn new(bump: &'a Bump) -> Tree<'a> {
+  pub(crate) fn new(bump: &'a Bump, nodes: usize) -> Tree<'a> {
     Tree {
       bump,
-      nodes: Vec::new(),
+      nodes: Vec::with_capacity(nodes),
       fragments: Vec::new(),
       fragment: 0,
       options: None,

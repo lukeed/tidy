@@ -2238,7 +2238,7 @@ fn skip_trivia(text: &[u8], mut at: usize) -> usize {
 pub(crate) fn parse<'a>(text: &'a [u8], js: &mut dyn Js, bump: &'a Bump) -> Result<Tree<'a>> {
   let text = strings::trim_js_whitespace_end(text);
   js.start(is_typescript(text));
-  let mut tree = Tree::new(bump);
+  let mut tree = Tree::new(bump, text.len() / 32);
   // It gets id 0, which is `tree.fragment`'s default.
   let fragment = tree.add_fragment();
   let mut parser = Parser {
