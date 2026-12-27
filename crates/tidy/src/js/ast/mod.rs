@@ -27,6 +27,7 @@ pub(crate) use span::{Span, Spanned};
 pub(crate) use stmt::*;
 pub(crate) use ty::*;
 
+use oxc_allocator::Vec as ArenaVec;
 use oxc_ast::AstKind;
 use oxc_ast::ast::Program;
 use oxc_ast_visit::Visit;
@@ -50,22 +51,22 @@ pub(crate) struct File<'a> {
   /// For the names that the source doesn't spell out, such as `1000` for the key `1e3`.
   allocator: &'a oxc_allocator::Allocator,
   pub(crate) program: &'a Program<'a>,
-  kinds: Vec<Option<AstKind<'a>>>,
-  parents: Vec<u32>,
+  kinds: &'a [Option<AstKind<'a>>],
+  parents: &'a [u32],
   /// Each node's children in the order of oxc's visitor, which is the order of their fields, grouped by parent.
-  children: Vec<u32>,
+  children: &'a [u32],
   /// Where each node's children start in `children`, and how many there are.
-  ranges: Vec<(u32, u32)>,
+  ranges: &'a [(u32, u32)],
   /// Each node's index in `children`.
-  positions: Vec<u32>,
+  positions: &'a [u32],
   /// The parentheses around each node that has some, by node id and then innermost first.
-  parens: Vec<(u32, Span)>,
+  parens: &'a [(u32, Span)],
   /// The comments, in source order.
   records: Vec<Record>,
   /// Position in an optional chain. Empty if the file contains no optional links.
   chains: Vec<Chain>,
   /// [`Expr::tag`] of each node once it's known.
-  pub(crate) tags: Vec<std::cell::Cell<Option<ExprTag>>>,
+  pub(crate) tags: &'a [std::cell::Cell<Option<ExprTag>>],
   /// What an Astro template's TSX doesn't say, for the template's printer.
   #[cfg(feature = "astro")]
   pub(crate) astro: Option<&'a crate::astro::Facts<'a>>,
@@ -81,11 +82,12 @@ impl<'a> File<'a> {
     program: &'a Program<'a>,
     allocator: &'a oxc_allocator::Allocator,
   ) -> File<'a> {
-    let mut walk = Walk::default();
+    let mut walk = Walk::new(allocator);
     walk.visit_program(program);
     let Walk { kinds, parents, edges, mut parens, starts, .. } = walk;
     parens.sort_by_key(|it| it.0);
-    let mut ranges = vec![(0, 0); kinds.len()];
+    let filled = |len: usize| ArenaVec::from_iter_in(std::iter::repeat_n(NONE, len), &allocator);
+    let mut ranges = ArenaVec::from_iter_in(std::iter::repeat_n((0, 0), kinds.len()), &allocator);
     for &(parent, _) in &edges {
       ranges[parent as usize].1 += 1;
     }
@@ -96,8 +98,8 @@ impl<'a> File<'a> {
       start += *len;
       *len = 0;
     }
-    let mut children = vec![NONE; edges.len()];
-    let mut positions = vec![NONE; kinds.len()];
+    let mut children = filled(edges.len());
+    let mut positions = filled(kinds.len());
     for (parent, child) in edges {
       let (offset, len) = &mut ranges[parent as usize];
       let at = *offset + *len;
@@ -111,15 +113,15 @@ impl<'a> File<'a> {
       source_type,
       allocator,
       program,
-      kinds,
-      parents,
-      children,
-      ranges,
-      positions,
-      parens,
+      kinds: kinds.into_arena_slice(),
+      parents: parents.into_arena_slice(),
+      children: children.into_arena_slice(),
+      ranges: ranges.into_arena_slice(),
+      positions: positions.into_arena_slice(),
+      parens: parens.into_arena_slice(),
       records: Vec::new(),
       chains: Vec::new(),
-      tags: Vec::new(),
+      tags: &[],
       extension: std::cell::OnceCell::new(),
       jsdoc_text: std::cell::OnceCell::new(),
       errors: false,
@@ -129,13 +131,14 @@ impl<'a> File<'a> {
       host: None,
     };
     file.mark_chains(starts);
-    file.tags = vec![std::cell::Cell::new(None); file.kinds.len()];
+    let tags = std::iter::repeat_with(|| std::cell::Cell::new(None)).take(file.kinds.len());
+    file.tags = ArenaVec::from_iter_in(tags, &allocator).into_arena_slice();
     file.records = file.decorate(source_type.is_typescript());
     file
   }
 
   /// The visitor saw outer `?.` links first, so each link is marked at most once.
-  fn mark_chains(&mut self, starts: Vec<u32>) {
+  fn mark_chains(&mut self, starts: ArenaVec<'a, u32>) {
     if starts.is_empty() {
       return;
     }
@@ -246,18 +249,31 @@ fn skipped(kind: AstKind) -> bool {
   )
 }
 
-#[derive(Default)]
 struct Walk<'a> {
-  kinds: Vec<Option<AstKind<'a>>>,
-  parents: Vec<u32>,
-  edges: Vec<(u32, u32)>,
+  kinds: ArenaVec<'a, Option<AstKind<'a>>>,
+  parents: ArenaVec<'a, u32>,
+  edges: ArenaVec<'a, (u32, u32)>,
   /// The nodes being walked, innermost last.
-  stack: Vec<u32>,
-  parens: Vec<(u32, Span)>,
+  stack: ArenaVec<'a, u32>,
+  parens: ArenaVec<'a, (u32, Span)>,
   /// The parentheses entered since the last node, outermost first: they wrap the next node.
-  pending: Vec<Span>,
+  pending: ArenaVec<'a, Span>,
   /// Members and calls with their own `?.`, in visitor order.
-  starts: Vec<u32>,
+  starts: ArenaVec<'a, u32>,
+}
+
+impl<'a> Walk<'a> {
+  fn new(allocator: &'a oxc_allocator::Allocator) -> Self {
+    Walk {
+      kinds: ArenaVec::new_in(&allocator),
+      parents: ArenaVec::new_in(&allocator),
+      edges: ArenaVec::new_in(&allocator),
+      stack: ArenaVec::new_in(&allocator),
+      parens: ArenaVec::new_in(&allocator),
+      pending: ArenaVec::new_in(&allocator),
+      starts: ArenaVec::new_in(&allocator),
+    }
+  }
 }
 
 impl<'a> Visit<'a> for Walk<'a> {

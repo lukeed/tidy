@@ -75,7 +75,7 @@ pub(crate) fn with_file(
 }
 
 /// Words that can't be identifiers, or only in some places.
-fn is_reserved_word(name: &[u8]) -> bool {
+pub(super) fn is_reserved_word(name: &[u8]) -> bool {
   matches!(
     name,
     b"arguments"

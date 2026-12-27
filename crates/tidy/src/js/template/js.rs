@@ -385,7 +385,7 @@ fn options_for(
     quote_style: if is_in_attribute { QuoteStyle::Single } else { options.quote_style },
     in_html,
     // The file name is the host's, so `<T,>() => {}` keeps its comma.
-    filepath: Some(Box::default()),
+    filepath: Some(Default::default()),
     is_in_markdown: host == Host::Markdown,
     // prettier-plugin-jsdoc wraps Prettier's parsers of programs, not those of expressions and bindings.
     jsdoc: options.jsdoc.filter(|_| matches!(root, Root::Program(_))),

@@ -6,7 +6,9 @@
 //! after it, and gives its tree.
 
 use super::ast::{Expression, ExpressionKind, Span};
+use super::embed::is_reserved_word;
 use super::parser::{Js, ParsedExpression, Statement};
+use crate::strings;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast as js;
@@ -253,10 +255,10 @@ impl<'t> FromParser<'t> {
     allocator.reset();
     let parser = Parser::new(allocator, source, source_type).with_options(options());
     let errors = match is_expression {
-      true => parser.parse_expression().err().map(|it| it.to_vec()),
+      true => parser.parse_expression().err(),
       false => {
         let parsed = parser.parse();
-        parsed.fatal_error.then(|| parsed.diagnostics.to_vec())
+        parsed.fatal_error.then_some(parsed.diagnostics)
       }
     };
     let Some(errors) = errors else { return Ok(source.len()) };
@@ -299,8 +301,9 @@ impl<'t> FromParser<'t> {
     (wrap, shift): (fn(&str) -> String, usize),
   ) -> Result<String, usize> {
     loop {
-      let wrapped = wrap(&self.part(at, until, is_expression)?);
-      if self.is_typescript {
+      let len = self.part(at, until, is_expression)?;
+      let wrapped = wrap(self.text.get(at..at + len).ok_or(at)?);
+      if self.is_typescript || !may_have_operators(wrapped.as_bytes()) {
         return Ok(wrapped);
       }
       self.allocator.reset();
@@ -318,19 +321,54 @@ impl<'t> FromParser<'t> {
     }
   }
 
-  /// The part of the component at `at`, up to `until`, with the trivia after it.
-  fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<String, usize> {
+  /// The length of the part of the component at `at`, up to `until`, and the trivia after it.
+  fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<usize, usize> {
     loop {
       let source_type = self.source_type();
       let source = self.text.get(at..until).ok_or(at)?;
-      let len = match Self::part_len(&mut self.allocator, source, source_type, is_expression) {
-        Ok(len) => len,
+      return match Self::part_len(&mut self.allocator, source, source_type, is_expression) {
+        Ok(len) => Ok(len),
         Err(flag) if self.repair(at + flag as usize) => continue,
-        Err(flag) => flag as usize,
+        Err(flag) => Ok(flag as usize),
       };
-      return self.text.get(at..at + len).map(str::to_owned).ok_or(at);
     }
   }
+}
+
+/// Whether `code` could hold TypeScript's `as`, `satisfies` or `!`.
+fn may_have_operators(code: &[u8]) -> bool {
+  strings::contains_char(code, b'!')
+    || strings::contains(code, b"as")
+    || strings::contains(code, b"satisfies")
+}
+
+/// A name or a chain of members at `at` that a `}` follows, as in `{a.b}`, which needs no parser.
+fn path_at(text: &[u8], at: usize) -> Option<ParsedExpression> {
+  let is_part = |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$');
+  let rest = text.get(at..)?;
+  let start = at + (rest.len() - rest.trim_ascii_start().len());
+  let (mut end, mut names) = (start, 0);
+  loop {
+    let len = text[end..].iter().take_while(|it| is_part(it)).count();
+    let name = &text[end..end + len];
+    if name.first()?.is_ascii_digit() || (names == 0 && is_reserved_word(name) && name != b"this") {
+      return None;
+    }
+    (end, names) = (end + len, names + 1);
+    match text[end..].first() {
+      Some(b'.') => end += 1,
+      _ => break,
+    }
+  }
+  if text[end..].trim_ascii_start().first() != Some(&b'}') {
+    return None;
+  }
+  let kind = match names == 1 && &text[start..end] != b"this" {
+    true => ExpressionKind::Identifier,
+    false => ExpressionKind::Other,
+  };
+  let expression = Expression::new(Span::new(start, end), kind);
+  Some(ParsedExpression { expression, end: end as u32, first: None, assertion: None })
 }
 
 impl<'t> Js for FromParser<'t> {
@@ -339,6 +377,9 @@ impl<'t> Js for FromParser<'t> {
   }
 
   fn expression_at(&mut self, text: &[u8], at: usize) -> Result<ParsedExpression, usize> {
+    if let Some(path) = path_at(text, at) {
+      return Ok(path);
+    }
     let wrapped = self.wrapped_part((at, text.len()), true, (|it| format!("({it}\n)"), 1))?;
     let code_len = wrapped.len() - 3;
     self.allocator.reset();
