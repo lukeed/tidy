@@ -49,7 +49,7 @@ pub struct FormatOptions {
   pub html_whitespace_sensitivity: HtmlWhitespaceSensitivity,
   pub vue_indent_script_and_style: bool,
   /// The file name, if it isn't the one the file was parsed under: text from stdin.
-  pub filepath: Option<Box<[u8]>>,
+  pub filepath: Option<std::sync::Arc<[u8]>>,
   /// The text is code in Markdown: Prettier's `parentParser`. A statement that's only JSX gets no semicolon. A line
   /// break that's part of a text (in a template, in a comment) is written as `\r\n` to tell it apart from the others,
   /// because Markdown indents what follows it differently.
@@ -260,7 +260,7 @@ impl Flavor {
 
 /// The ignore directive, `prettier-ignore` by default. oxfmt also recognizes `oxfmt-ignore`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ignore(pub Box<str>);
+pub struct Ignore(pub std::sync::Arc<str>);
 
 impl Default for Ignore {
   fn default() -> Self {

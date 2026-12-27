@@ -5,13 +5,10 @@ use super::ast::{
   Comment, DirectiveKind, Element, ElementKind, Expression, ExpressionKind, FragmentId, Id, Kind,
   Pattern, Span, Tree, Value,
 };
-use super::doc::{
-  Brace, Code, Doc, EMPTY, Js, JsKind, Parser, dedent, group, indent, owned, text, trim_left,
-  trim_right,
-};
+use super::doc::{Arena, Brace, Code, Doc, Docs, Js, JsKind, Parser, trim_left, trim_right};
 use super::parser::{RESERVED_WORDS, closing_tag_omitted};
 use super::{Part, SvelteOptions};
-use crate::html::{parser_by_type, slice};
+use crate::html::parser_by_type;
 use crate::js::options::{AttributePosition, FormatOptions, HtmlWhitespaceSensitivity};
 use crate::js::strings::is_identifier as is_identifier_name;
 use crate::stack::Stack;
@@ -19,8 +16,8 @@ use crate::strings;
 use crate::text::{
   has_newline, has_newline_backwards, is_previous_line_empty, skip_newline, skip_spaces,
 };
+use bumpalo::collections::Vec as BumpVec;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::borrow::Cow;
 
 const SELF_CLOSING_TAGS: [&[u8]; 14] = [
   b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"link", b"meta", b"param",
@@ -141,7 +138,7 @@ fn ends_with_white_space(text: &[u8]) -> bool {
 }
 
 /// `printWhitespace`
-fn print_whitespace<'a>(text: &[u8]) -> Doc<'a> {
+fn print_whitespace<'a>(arena: Arena<'a>, text: &[u8]) -> Doc<'a> {
   // `/\n\r?[\t\n\f\r ]*\n\r?/`
   let first = strings::index_of_char_usize(text, b'\n');
   let has_two = first.is_some_and(|first| {
@@ -150,30 +147,30 @@ fn print_whitespace<'a>(text: &[u8]) -> Doc<'a> {
     strings::contains_char(&rest[..whitespace_len], b'\n')
   });
   match (has_two, first) {
-    (true, _) => Doc::List(vec![Doc::Hardline, Doc::Hardline]),
+    (true, _) => arena.list([Doc::Hardline, Doc::Hardline]),
     (false, Some(_)) => Doc::Hardline,
     (false, None) if !text.is_empty() => Doc::Line,
-    _ => EMPTY,
+    _ => Doc::EMPTY,
   }
 }
 
 /// `text.split("\n")`, joined with `literalline`.
-fn verbatim_lines<'a>(text: &Cow<'a, [u8]>) -> Doc<'a> {
-  let (mut parts, mut start) = (Vec::new(), 0);
+fn verbatim_lines<'a>(arena: Arena<'a>, text: &'a [u8]) -> Doc<'a> {
+  let (mut parts, mut start) = (arena.docs(1), 0);
   loop {
     let end = strings::index_of_char_usize(&text[start..], b'\n').map(|at| start + at);
-    parts.push(Doc::Text(slice(text, start, end.unwrap_or(text.len()))));
+    parts.push(Doc::Text(&text[start..end.unwrap_or(text.len())]));
     match end {
       Some(end) => start = end + 1,
-      None => return Doc::List(parts),
+      None => return arena.list(parts),
     }
     parts.push(Doc::Literalline);
   }
 }
 
 /// `replaceEndOfLineWith(text, literalline)`
-fn replace_end_of_line<'a>(text: &Cow<'a, [u8]>) -> Doc<'a> {
-  let mut parts = Vec::new();
+fn replace_end_of_line<'a>(arena: Arena<'a>, text: &'a [u8]) -> Doc<'a> {
+  let mut parts = arena.docs(1);
   let mut start = 0;
   loop {
     let end = strings::index_of_char_usize(&text[start..], b'\n').map(|at| start + at);
@@ -182,17 +179,17 @@ fn replace_end_of_line<'a>(text: &Cow<'a, [u8]>) -> Doc<'a> {
     if start > 0 {
       parts.push(Doc::Literalline);
     }
-    parts.push(Doc::Text(slice(text, start, without_return)));
+    parts.push(Doc::Text(&text[start..without_return]));
     match end {
       Some(end) => start = end + 1,
-      None => return Doc::List(parts),
+      None => return arena.list(parts),
     }
   }
 }
 
 /// `splitTextToDocs`
-fn split_text_to_docs<'a>(text: &Cow<'a, [u8]>) -> Vec<Doc<'a>> {
-  let mut docs = Vec::new();
+fn split_text_to_docs<'a>(arena: Arena<'a>, text: &'a [u8]) -> Docs<'a> {
+  let mut docs = arena.docs(4);
   let mut at = 0;
   while at < text.len() {
     let start = at;
@@ -205,7 +202,7 @@ fn split_text_to_docs<'a>(text: &Cow<'a, [u8]>) -> Vec<Doc<'a>> {
       while at < text.len() && !is_collapsible(text[at]) {
         at += 1;
       }
-      docs.push(Doc::Text(slice(text, start, at)));
+      docs.push(Doc::Text(&text[start..at]));
     }
   }
   if starts_with_linebreak(text, 1)
@@ -230,25 +227,25 @@ fn split_text_to_docs<'a>(text: &Cow<'a, [u8]>) -> Vec<Doc<'a>> {
 /// Prints a text node under `<!-- prettier-ignore -->`. The plugin prints the component's source from the node's
 /// start to its end. That includes the whitespace at both ends, which is also printed around it, so it grows with
 /// every run. It also includes any `<style>` in that range, which has already been printed elsewhere.
-fn print_text_verbatim<'a>(raw: &Cow<'a, [u8]>) -> Doc<'a> {
+fn print_text_verbatim<'a>(arena: Arena<'a>, raw: &'a [u8]) -> Doc<'a> {
   let start = raw.len() - raw.trim_ascii_start().len();
   let end = raw.trim_ascii_end().len().max(start);
   // Whitespace at the ends is printed as for any other text.
   let ends = [&raw[..start], b"a", &raw[end..]].concat();
-  let mut docs = split_text_to_docs(&Cow::Owned(ends));
+  let mut docs = split_text_to_docs(arena, arena.keep(&ends));
   for doc in &mut docs {
     if matches!(doc, Doc::Text(_)) {
-      *doc = verbatim_lines(&slice(raw, start, end));
+      *doc = verbatim_lines(arena, &raw[start..end]);
     }
   }
-  Doc::Fill(docs)
+  arena.fill(docs)
 }
 
 /// Normalizes the text of a `class`: spaces and tabs after a word collapse into one space, and those at the end of a
 /// line are removed.
-fn with_collapsed_spaces(raw: &[u8], is_last: bool) -> Vec<u8> {
+fn with_collapsed_spaces<'a>(arena: Arena<'a>, raw: &[u8], is_last: bool) -> &'a [u8] {
   let is_space_or_tab = |byte: u8| matches!(byte, b' ' | b'\t');
-  let mut out = Vec::with_capacity(raw.len());
+  let mut out = BumpVec::with_capacity_in(raw.len(), arena.0);
   let mut at = 0;
   while at < raw.len() {
     let byte = raw[at];
@@ -283,13 +280,13 @@ fn with_collapsed_spaces(raw: &[u8], is_last: bool) -> Vec<u8> {
       out.push(b' ');
     }
   }
-  out
+  out.into_bump_slice()
 }
 
 /// `preformattedBody`
-pub(crate) fn preformatted_body(content: &[u8]) -> Doc<'_> {
+pub(crate) fn preformatted_body<'a>(arena: Arena<'a>, content: &'a [u8]) -> Doc<'a> {
   if content.is_empty() {
-    return EMPTY;
+    return Doc::EMPTY;
   }
   let mut body = content;
   // `/^[\t\f\r ]*\n/`, `/\n[\t\f\r ]*$/`
@@ -301,10 +298,10 @@ pub(crate) fn preformatted_body(content: &[u8]) -> Doc<'_> {
   }
   // The writer would mistake a line break at the end of a string for one of its own.
   let without = body.len() - body.iter().rev().take_while(|&&it| it == b'\n').count();
-  let mut parts = vec![Doc::Literalline, text(&body[..without])];
+  let mut parts = arena.docs_of([Doc::Literalline, Doc::Text(&body[..without])]);
   parts.extend(body[without..].iter().map(|_| Doc::Literalline));
   parts.push(Doc::Hardline);
-  Doc::List(parts)
+  arena.list(parts)
 }
 
 /// A comment that was removed from the markup, and whether an empty line follows it.
@@ -330,6 +327,7 @@ struct Parent {
 
 pub(crate) struct Printer<'a, 'o> {
   pub(crate) tree: Tree<'a>,
+  arena: Arena<'a>,
   /// `options.originalText`
   pub(crate) text: &'a [u8],
   pub(crate) options: &'o FormatOptions,
@@ -368,6 +366,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let preserves_white_space = preserves_white_space(&tree, text);
     let svg_blocks = super::svg::block_elements(&tree);
     Printer {
+      arena: Arena(tree.bump),
       tree,
       text,
       options,
@@ -394,22 +393,22 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   /// `getUnencodedText` for a `Text`.
-  fn raw(&self, id: Id) -> Option<&Cow<'a, [u8]>> {
-    match &self.tree[id].kind {
+  fn raw(&self, id: Id) -> Option<&'a [u8]> {
+    match self.tree[id].kind {
       Kind::Text { raw } => Some(raw),
       _ => None,
     }
   }
 
-  fn element(&self, id: Id) -> Option<&Element<'a>> {
-    match &self.tree[id].kind {
+  fn element(&self, id: Id) -> Option<&'a Element<'a>> {
+    match self.tree[id].kind {
       Kind::Element(element) => Some(element),
       _ => None,
     }
   }
 
   fn is_empty_text(&self, id: Id) -> bool {
-    self.raw(id).is_some_and(|it| is_only_collapsible(it))
+    self.raw(id).is_some_and(is_only_collapsible)
   }
 
   /// True if `id` is a comment whose trimmed text is `directive`.
@@ -448,30 +447,35 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   fn text_starts_with_white_space(&self, id: Id) -> bool {
-    self.raw(id).is_some_and(|it| starts_with_white_space(it))
+    self.raw(id).is_some_and(starts_with_white_space)
   }
 
   fn text_ends_with_white_space(&self, id: Id) -> bool {
-    self.raw(id).is_some_and(|it| ends_with_white_space(it))
+    self.raw(id).is_some_and(ends_with_white_space)
   }
 
   fn trim_text_left(&mut self, id: Id) {
     if let Kind::Text { raw } = &mut self.tree[id].kind {
       let whitespace_len = raw.iter().take_while(|&&it| is_collapsible(it)).count();
-      *raw = slice(raw, whitespace_len, raw.len());
+      *raw = &raw[whitespace_len..];
     }
   }
 
   fn trim_text_right(&mut self, id: Id) {
     if let Kind::Text { raw } = &mut self.tree[id].kind {
       let whitespace_len = raw.iter().rev().take_while(|&&it| is_collapsible(it)).count();
-      *raw = slice(raw, 0, raw.len() - whitespace_len);
+      *raw = &raw[..raw.len() - whitespace_len];
     }
+  }
+
+  /// A copy of the ids in `fragment`, which can change while its nodes are printed.
+  fn children(&self, fragment: FragmentId) -> &'a [Id] {
+    self.tree.bump.alloc_slice_copy(self.tree.fragment(fragment))
   }
 
   /// `trimChildren`
   fn trim_children(&mut self, fragment: FragmentId) {
-    let children = self.tree.fragment(fragment).to_vec();
+    let children = self.children(fragment);
     let Some(last) = children.len().checked_sub(1) else {
       return;
     };
@@ -506,13 +510,11 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   /// `getAttributeTextValue`
-  fn attribute_text_value(&self, attributes: &[Id], name: &[u8]) -> Option<&Cow<'a, [u8]>> {
-    let value = attributes.iter().find_map(|&it| match &self.tree[it].kind {
-      Kind::Attribute { name: its, value } if *its == name => Some(value),
-      Kind::Directive { name: its, .. } | Kind::StyleDirective { name: its, .. }
-        if *its == name =>
-      {
-        Some(&Value::True)
+  fn attribute_text_value(&self, attributes: &[Id], name: &[u8]) -> Option<&'a [u8]> {
+    let value = attributes.iter().find_map(|&it| match self.tree[it].kind {
+      Kind::Attribute { name: its, value } if its == name => Some(value),
+      Kind::Directive { name: its, .. } | Kind::StyleDirective { name: its, .. } if its == name => {
+        Some(Value::True)
       }
       _ => None,
     })?;
@@ -523,10 +525,10 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   /// `getLangAttribute`
-  fn lang(&self, attributes: &[Id]) -> Option<&[u8]> {
+  fn lang(&self, attributes: &[Id]) -> Option<&'a [u8]> {
     let value = (self.attribute_text_value(attributes, b"lang").filter(|it| !it.is_empty()))
       .or_else(|| self.attribute_text_value(attributes, b"type"))?;
-    Some(value.strip_prefix(b"text/").unwrap_or(&value[..]))
+    Some(value.strip_prefix(b"text/").unwrap_or(value))
   }
 
   /// The value of the `type` attribute, whose name is matched case-insensitively. It's either text or a string
@@ -544,7 +546,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       Some(_) => None,
       None => match value {
         Value::True | Value::Tag(_) => None,
-        Value::Parts(parts) => parts.iter().find_map(|&it| Some(&self.raw(it)?[..])),
+        Value::Parts(parts) => parts.iter().find_map(|&it| self.raw(it)),
       },
     }
   }
@@ -768,8 +770,8 @@ impl<'a, 'o> Printer<'a, 'o> {
   // ───────────── embed.ts ─────────────
 
   /// `getText(node, options, true)`
-  fn js_text(&self, start: u32, end: u32) -> Cow<'a, [u8]> {
-    Cow::Borrowed(Span { start, end }.of(self.text))
+  fn js_text(&self, start: u32, end: u32) -> &'a [u8] {
+    Span { start, end }.of(self.text)
   }
 
   /// True if there's a comment between `start` and `end`, a range that holds only parentheses, whitespace and
@@ -809,25 +811,25 @@ impl<'a, 'o> Printer<'a, 'o> {
     }
   }
 
-  fn code(js: Js<'a>) -> Doc<'a> {
-    Doc::Code(Box::new(Code::Js(js)))
+  fn code(&self, js: Js<'a>) -> Doc<'a> {
+    self.arena.code(Code::Js(js))
   }
 
   /// Prints an expression with the default options.
   fn print_js(&self, expression: Expression) -> Doc<'a> {
-    Self::code(self.js(expression))
+    self.code(self.js(expression))
   }
 
   /// `printSvelteBlockJS`
   fn print_block_js(&self, expression: Expression) -> Doc<'a> {
-    Self::code(Js { is_on_one_line: true, ..self.js(expression) })
+    self.code(Js { is_on_one_line: true, ..self.js(expression) })
   }
 
   /// `printJsExpression`
   fn print_js_in_braces(&self, expression: Expression) -> Doc<'a> {
-    Doc::List(vec![
+    self.arena.list([
       Doc::Token("{"),
-      Self::code(Js { follows: Some(Brace::InValue), ..self.js(expression) }),
+      self.code(Js { follows: Some(Brace::InValue), ..self.js(expression) }),
       Doc::Token("}"),
     ])
   }
@@ -835,7 +837,7 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// `expandNode`
   fn expand_node(&mut self, pattern: Option<Pattern>) -> Doc<'a> {
     let Some(pattern) = pattern else {
-      return EMPTY;
+      return Doc::EMPTY;
     };
     let end = match pattern.annotation {
       // The pattern ends before the `:`.
@@ -854,18 +856,18 @@ impl<'a, 'o> Printer<'a, 'o> {
       expanded.extend_from_slice(annotation.of(self.text));
     }
     match strings::contains_char(&expanded, b'\n') {
-      true => verbatim_lines(&Cow::Owned(expanded)),
-      false => owned(expanded),
+      true => verbatim_lines(self.arena, self.arena.keep(&expanded)),
+      false => Doc::Text(self.arena.keep(&expanded)),
     }
   }
 
   /// `removeAndGetLeadingComments`
   fn remove_and_get_leading_comments(&mut self, current: Id) -> Vec<LeadingComment> {
     let root = self.tree.fragment;
-    let siblings = self.tree.fragment(root).to_vec();
+    let siblings = self.children(root);
     let (mut comments, mut newlines): (Vec<Id>, Vec<Option<Id>>) = (Vec::new(), Vec::new());
     let mut start = self.tree[current].start;
-    while let Some(at) = self.previous_sibling(&siblings, start) {
+    while let Some(at) = self.previous_sibling(siblings, start) {
       let previous = siblings[at];
       if self.is_region_end_trail(previous) {
         break;
@@ -906,13 +908,12 @@ impl<'a, 'o> Printer<'a, 'o> {
   }
 
   /// `path.map(printWithPrependedAttributeLine(node, options, print), "attributes")`
-  fn print_attributes(&mut self, owner: Id, attributes: &[Id], has_this: bool) -> Vec<Doc<'a>> {
-    let line = self.attribute_line(attributes, has_this);
-    let mut docs = Vec::with_capacity(attributes.len());
+  fn print_attributes(&mut self, owner: Id, attributes: &[Id], has_this: bool) -> Docs<'a> {
+    let mut docs = self.arena.docs(attributes.len() + 1);
     for &attribute in attributes {
       let printed = self.print_attribute(attribute, owner);
       let printed = self.print_comments(attribute, printed);
-      docs.push(Doc::List(vec![line.clone(), printed]));
+      docs.push(self.arena.list([self.attribute_line(attributes, has_this), printed]));
     }
     docs
   }
@@ -939,7 +940,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       let Some(last_comment) = all.last() else {
         continue;
       };
-      let attributes = element.attributes.clone();
+      let attributes = element.attributes;
       let is_at_end_of_line = match attributes.last() {
         None => !last_comment.is_block,
         // `printTrailingComment` uses a line suffix for these, and for every comment after one.
@@ -971,7 +972,7 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// Prints a comment's text. The plugin's `printComment`.
   fn print_js_comment(&self, comment: Comment) -> Doc<'a> {
     let source = comment.span.of(self.text);
-    text(match comment.is_block {
+    Doc::Text(match comment.is_block {
       true => source,
       false => source.strip_suffix(b"\r").unwrap_or(source),
     })
@@ -982,7 +983,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let Some([leading, trailing]) = self.attribute_comments.remove(&attribute) else {
       return printed;
     };
-    let mut parts = Vec::new();
+    let mut parts = self.arena.docs(4);
     // `printLeadingComment`
     for comment in leading {
       let (start, end) = (comment.span.start as usize, comment.span.end as usize);
@@ -1008,14 +1009,12 @@ impl<'a, 'o> Printer<'a, 'o> {
       let has_line_suffix = if follows_line_comment || has_newline_backwards(self.text, start) {
         let empty_line = match is_previous_line_empty(self.text, start) {
           true => Doc::Hardline,
-          false => EMPTY,
+          false => Doc::EMPTY,
         };
-        let suffix = Doc::List(vec![Doc::Hardline, empty_line, contents]);
-        parts.push(Doc::LineSuffix(Box::new(suffix)));
+        parts.push(self.arena.line_suffix([Doc::Hardline, empty_line, contents]));
         true
       } else if !comment.is_block || previous.is_some_and(|it| it.0) {
-        let suffix = Doc::List(vec![Doc::Token(" "), contents]);
-        parts.push(Doc::LineSuffix(Box::new(suffix)));
+        parts.push(self.arena.line_suffix([Doc::Token(" "), contents]));
         if !comment.is_block {
           parts.push(Doc::BreakParent);
         }
@@ -1026,7 +1025,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       };
       previous = Some((has_line_suffix, comment.is_block));
     }
-    Doc::List(parts)
+    self.arena.list(parts)
   }
 
   /// The doc before the `>` of `id`'s start tag. That's `usual`, unless a comment that ends its line comes right
@@ -1034,23 +1033,21 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// `<b a>c</b // d`.
   fn line_before_end_of_tag(&self, id: Id, usual: Doc<'a>) -> Doc<'a> {
     match self.ends_tag_with_line_comment.contains(&id) {
-      true => dedent(Doc::Hardline),
+      true => self.arena.dedent(Doc::Hardline),
       false => usual,
     }
   }
 
   /// Prints the comments in the start tag of `id`, which has no attributes.
-  fn print_element_comments(&mut self, id: Id) -> Vec<Doc<'a>> {
+  fn print_element_comments(&mut self, id: Id, in_tag: &mut Docs<'a>) {
     let comments = self.element_comments.remove(&id).unwrap_or_default();
-    (comments.into_iter())
-      .map(|it| {
-        let end = match it.is_block {
-          true => EMPTY,
-          false => Doc::BreakParent,
-        };
-        Doc::List(vec![Doc::Line, self.print_js_comment(it), end])
-      })
-      .collect()
+    in_tag.extend((comments.into_iter()).map(|it| {
+      let end = match it.is_block {
+        true => Doc::EMPTY,
+        false => Doc::BreakParent,
+      };
+      self.arena.list([Doc::Line, self.print_js_comment(it), end])
+    }));
   }
 
   /// `getAttributeLine`
@@ -1091,37 +1088,42 @@ impl<'a, 'o> Printer<'a, 'o> {
       // The plugin parses every script as JavaScript: `<p>{{a}}</p>` in a `text/template` is JSX, which gets a
       // `;`, and `x^2 + y^2` in a `math/tex` becomes `x ^ (2 + y) ^ 2;`.
       Some(Parser::BabelTs) if !self.has_code_type(attributes) => {
-        verbatim_lines(&Cow::Borrowed(content))
+        verbatim_lines(self.arena, content)
       }
       Some(parser) if !strings::trim_js_whitespace(content).is_empty() => {
-        Doc::Code(Box::new(Code::Body { content, parser }))
+        self.arena.code(Code::Body { content, parser })
       }
-      Some(_) if content.is_empty() => EMPTY,
+      Some(_) if content.is_empty() => Doc::EMPTY,
       Some(_) => Doc::Hardline,
-      None => preformatted_body(content),
+      None => preformatted_body(self.arena, content),
     };
     // The plugin prints this before anything else, when no `prettier-ignore` is in effect yet.
     let ignored = (std::mem::take(&mut self.ignore_next), std::mem::take(&mut self.ignore_range));
     let mut in_tag = self.print_attributes(id, attributes, false);
     (self.ignore_next, self.ignore_range) = ignored;
-    in_tag.extend(self.print_element_comments(id));
+    self.print_element_comments(id, &mut in_tag);
     in_tag.push(self.line_before_end_of_tag(
       id,
       match self.bracket_same_line() {
-        true => EMPTY,
-        false => dedent(Doc::Softline),
+        true => Doc::EMPTY,
+        false => self.arena.dedent(Doc::Softline),
       },
     ));
-    let opening_tag =
-      group(vec![Doc::Token("<"), Doc::Token(tag), indent(vec![group(in_tag)]), Doc::Token(">")]);
-    let result = group(vec![opening_tag, body, Doc::Token("</"), Doc::Token(tag), Doc::Token(">")]);
+    let opening_tag = self.arena.group([
+      Doc::Token("<"),
+      Doc::Token(tag),
+      self.arena.indent([self.arena.group(in_tag)]),
+      Doc::Token(">"),
+    ]);
+    let result =
+      self.arena.group([opening_tag, body, Doc::Token("</"), Doc::Token(tag), Doc::Token(">")]);
     if !is_top_level {
       return result;
     }
-    let mut parts = Vec::new();
+    let mut parts = self.arena.docs(comments.len() * 5 + 2);
     for &(comment, has_empty_line_after) in comments {
       if let Kind::Comment { data } = self.tree[comment].kind {
-        parts.extend([Doc::Token("<!--"), text(data), Doc::Token("-->"), Doc::Hardline]);
+        parts.extend([Doc::Token("<!--"), Doc::Text(data), Doc::Token("-->"), Doc::Hardline]);
       }
       if has_empty_line_after {
         parts.push(Doc::Hardline);
@@ -1131,18 +1133,18 @@ impl<'a, 'o> Printer<'a, 'o> {
     if self.svelte.sort_order.is_some() {
       parts.push(Doc::Hardline);
     }
-    Doc::List(parts)
+    self.arena.list(parts)
   }
 
   /// `embed`'s result for a top-level script or style sheet.
   fn embed_top_level(&mut self, id: Id, which: usize) -> Doc<'a> {
-    let (tag, attributes, content) = match &self.tree[id].kind {
-      Kind::Script { attributes, content, .. } => ("script", attributes.clone(), *content),
-      Kind::StyleSheet { attributes, content } => ("style", attributes.clone(), *content),
-      _ => return EMPTY,
+    let (tag, attributes, content) = match self.tree[id].kind {
+      Kind::Script { attributes, content, .. } => ("script", attributes, content),
+      Kind::StyleSheet { attributes, content } => ("style", attributes, content),
+      _ => return Doc::EMPTY,
     };
     let comments = std::mem::take(&mut self.comments[which]);
-    self.embed_tag((id, tag), &attributes, content, &comments, true)
+    self.embed_tag((id, tag), attributes, content, &comments, true)
   }
 
   /// `embed`'s result for an element, or `None` if `embed` doesn't handle it.
@@ -1153,11 +1155,11 @@ impl<'a, 'o> Printer<'a, 'o> {
     {
       return None;
     }
-    let (attributes, fragment) = (element.attributes.clone(), element.fragment);
+    let (attributes, fragment) = (element.attributes, element.fragment);
     let tag = match element.name {
       b"script" => "script",
       b"style" => "style",
-      b"template" if self.lang(&attributes) == Some(&b"pug"[..]) => "template",
+      b"template" if self.lang(attributes) == Some(&b"pug"[..]) => "template",
       _ => return None,
     };
     let children = self.tree.fragment(fragment);
@@ -1169,7 +1171,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     };
     let comments: Vec<LeadingComment> =
       (self.leading_comment(id, parent).map(|it| (it, false)).into_iter()).collect();
-    Some(self.embed_tag((id, tag), &attributes, content, &comments, false))
+    Some(self.embed_tag((id, tag), attributes, content, &comments, false))
   }
 
   // ───────────── print/index.ts ─────────────
@@ -1182,7 +1184,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     }
     self.ignore_next = false;
     Some(match (self.raw(id), parent) {
-      (Some(raw), _) if self.pre_depth == 0 => print_text_verbatim(raw),
+      (Some(raw), _) if self.pre_depth == 0 => print_text_verbatim(self.arena, raw),
       (None, Some(parent)) => self.print_element_verbatim(id, parent),
       _ => self.print_verbatim(id),
     })
@@ -1191,7 +1193,7 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// Prints the node's source text unchanged.
   fn print_verbatim(&self, id: Id) -> Doc<'a> {
     let (start, end) = (self.tree[id].start, self.tree[id].end);
-    verbatim_lines(&Cow::Borrowed(Span { start, end }.of(self.text)))
+    verbatim_lines(self.arena, Span { start, end }.of(self.text))
   }
 
   /// Same as `print_verbatim`, for a node in a fragment. An element without an end tag extends to the next tag,
@@ -1204,7 +1206,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     if self.pre_depth > 0 || trimmed.len() == source.len() {
       return self.print_verbatim(id);
     }
-    let printed = verbatim_lines(&Cow::Borrowed(trimmed));
+    let printed = verbatim_lines(self.arena, trimmed);
     let is_in_block = match parent.element {
       Some(element) => self.is_block_element(element),
       None => parent.fragment == self.tree.fragment,
@@ -1214,35 +1216,35 @@ impl<'a, 'o> Printer<'a, 'o> {
       == Some(&id);
     match self.is_block_element(id) || (is_in_block && is_last) {
       true => printed,
-      false => Doc::List(vec![printed, Doc::Line]),
+      false => self.arena.list([printed, Doc::Line]),
     }
   }
 
   /// `printComment`
   fn print_comment(&self, id: Id) -> Doc<'a> {
     let Kind::Comment { data } = self.tree[id].kind else {
-      return EMPTY;
+      return Doc::EMPTY;
     };
-    group(vec![Doc::Token("<!--"), text(data), Doc::Token("-->")])
+    self.arena.group([Doc::Token("<!--"), Doc::Text(data), Doc::Token("-->")])
   }
 
   /// `["|", join("|", node.modifiers)]`
-  fn print_modifiers(modifiers: &[&'a [u8]]) -> Doc<'a> {
-    let mut parts = Vec::with_capacity(modifiers.len() * 2);
+  fn print_modifiers(&self, modifiers: &[&'a [u8]]) -> Doc<'a> {
+    let mut parts = self.arena.docs(modifiers.len() * 2);
     for modifier in modifiers {
-      parts.extend([Doc::Token("|"), text(modifier)]);
+      parts.extend([Doc::Token("|"), Doc::Text(modifier)]);
     }
-    Doc::List(parts)
+    self.arena.list(parts)
   }
 
   /// `printAttributeNodeValue`
   fn print_attribute_value(&mut self, value: &Value, owner: Owner) -> Doc<'a> {
     let parts = value.parts();
-    let mut docs = Vec::with_capacity(parts.len());
+    let mut docs = self.arena.docs(parts.len());
     for (index, &part) in parts.iter().enumerate() {
       docs.push(self.print_in_value(part, owner, index + 1 == parts.len()));
     }
-    Doc::List(docs)
+    self.arena.list(docs)
   }
 
   /// Prints a `Text` or `ExpressionTag` in `owner`'s value. `is_last` means it's the value's last part.
@@ -1250,38 +1252,38 @@ impl<'a, 'o> Printer<'a, 'o> {
     if let Some(ignored) = self.print_ignored(id, None) {
       return ignored;
     }
-    match &self.tree[id].kind {
+    match self.tree[id].kind {
       Kind::Text { raw } if self.pre_depth == 0 => self.print_text(raw),
       Kind::Text { raw } => match owner {
         Owner::ElementClass => {
-          replace_end_of_line(&Cow::Owned(with_collapsed_spaces(raw, is_last)))
+          replace_end_of_line(self.arena, with_collapsed_spaces(self.arena, raw, is_last))
         }
-        Owner::Attribute => replace_end_of_line(raw),
-        Owner::StyleDirective => Doc::Text(raw.clone()),
+        Owner::Attribute => replace_end_of_line(self.arena, raw),
+        Owner::StyleDirective => Doc::Text(raw),
       },
-      Kind::ExpressionTag(expression) => Doc::List(vec![
+      Kind::ExpressionTag(expression) => self.arena.list([
         Doc::Token("{"),
-        Self::code(Js {
+        self.code(Js {
           has_single_quotes: self.quoted_depth > 0,
           follows: Some(Brace::InValue),
-          ..self.js(*expression)
+          ..self.js(expression)
         }),
         Doc::Token("}"),
       ]),
-      _ => EMPTY,
+      _ => Doc::EMPTY,
     }
   }
 
   /// Prints a `Text` that isn't in `<pre>` or the like.
-  fn print_text(&self, raw: &Cow<'a, [u8]>) -> Doc<'a> {
+  fn print_text(&self, raw: &'a [u8]) -> Doc<'a> {
     match is_only_collapsible(raw) {
-      true => print_whitespace(raw),
-      false => Doc::Fill(split_text_to_docs(raw)),
+      true => print_whitespace(self.arena, raw),
+      false => self.arena.fill(split_text_to_docs(self.arena, raw)),
     }
   }
 
   /// Prints `name`, `=` and the value, in quotes if it needs them.
-  fn print_name_and_value(&mut self, prefix: Vec<Doc<'a>>, value: &Value, owner: Owner) -> Doc<'a> {
+  fn print_name_and_value(&mut self, prefix: Docs<'a>, value: &Value, owner: Owner) -> Doc<'a> {
     let has_quotes = self.lone_mustache_tag(value).is_none();
     let is_attribute = owner != Owner::StyleDirective;
     self.pre_depth += u32::from(is_attribute);
@@ -1295,7 +1297,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       true => parts.extend([Doc::Token("\""), printed, Doc::Token("\"")]),
       false => parts.push(printed),
     }
-    Doc::List(parts)
+    self.arena.list(parts)
   }
 
   /// Prints one entry of `owner`'s attribute list.
@@ -1306,8 +1308,8 @@ impl<'a, 'o> Printer<'a, 'o> {
     let allows_shorthand = self.svelte.allows_shorthand;
     // `["=", ...printJsExpression()]`
     let with_value = |printer: &Self, expression: Option<Expression>| match expression {
-      Some(it) => Doc::List(vec![Doc::Token("="), printer.print_js_in_braces(it)]),
-      None => EMPTY,
+      Some(it) => self.arena.list([Doc::Token("="), printer.print_js_in_braces(it)]),
+      None => Doc::EMPTY,
     };
     // The plugin puts every value in double quotes, so `a='"'` becomes `a="""`. And `<script lang=ts'>`, which
     // Svelte treats as TypeScript, becomes `lang="ts'"`, which it doesn't, because it matches on the source text.
@@ -1325,16 +1327,19 @@ impl<'a, 'o> Printer<'a, 'o> {
     {
       return self.print_verbatim(id);
     }
-    match self.tree[id].kind.clone() {
+    match self.tree[id].kind {
       Kind::Attribute { name, value } => {
         if self.can_be_shorthand(name, &value) {
-          return Doc::List(match allows_shorthand {
-            true => vec![Doc::Token("{"), text(name), Doc::Token("}")],
-            false => vec![text(name), Doc::Token("={"), text(name), Doc::Token("}")],
-          });
+          return match allows_shorthand {
+            true => self.arena.list([Doc::Token("{"), Doc::Text(name), Doc::Token("}")]),
+            false => {
+              let (key, value) = (Doc::Text(name), Doc::Text(name));
+              self.arena.list([key, Doc::Token("={"), value, Doc::Token("}")])
+            }
+          };
         }
         if value == Value::True {
-          return text(name);
+          return Doc::Text(name);
         }
         let is_element_class = name == b"class"
           && (self.element(owner)).is_some_and(|it| it.kind == ElementKind::RegularElement);
@@ -1342,21 +1347,24 @@ impl<'a, 'o> Printer<'a, 'o> {
           true => Owner::ElementClass,
           false => Owner::Attribute,
         };
-        self.print_name_and_value(vec![text(name)], &value, owner)
+        let mut prefix = self.arena.docs(5);
+        prefix.push(Doc::Text(name));
+        self.print_name_and_value(prefix, &value, owner)
       }
       Kind::SpreadAttribute(expression) => {
-        Doc::List(vec![Doc::Token("{..."), self.print_js(expression), Doc::Token("}")])
+        self.arena.list([Doc::Token("{..."), self.print_js(expression), Doc::Token("}")])
       }
       Kind::AttachTag(expression) => {
-        Doc::List(vec![Doc::Token("{@attach "), self.print_js(expression), Doc::Token("}")])
+        self.arena.list([Doc::Token("{@attach "), self.print_js(expression), Doc::Token("}")])
       }
       Kind::StyleDirective { name, modifiers, value } => {
-        let mut prefix = vec![Doc::Token("style:"), text(name), Self::print_modifiers(&modifiers)];
+        let modifiers = self.print_modifiers(modifiers);
+        let mut prefix = self.arena.docs_of([Doc::Token("style:"), Doc::Text(name), modifiers]);
         if self.can_be_shorthand(name, &value) || value == Value::True {
           if !allows_shorthand && Self::is_variable(name) {
-            prefix.extend([Doc::Token("={"), text(name), Doc::Token("}")]);
+            prefix.extend([Doc::Token("={"), Doc::Text(name), Doc::Token("}")]);
           }
-          return Doc::List(prefix);
+          return self.arena.list(prefix);
         }
         self.print_name_and_value(prefix, &value, Owner::StyleDirective)
       }
@@ -1365,11 +1373,11 @@ impl<'a, 'o> Printer<'a, 'o> {
         let allows_shorthand = allows_shorthand || !Self::is_variable(name);
         let (prefix, value) = match kind {
           DirectiveKind::On => ("on:", with_value(self, expression)),
-          DirectiveKind::Bind if is_own_name && allows_shorthand => ("bind:", EMPTY),
+          DirectiveKind::Bind if is_own_name && allows_shorthand => ("bind:", Doc::EMPTY),
           DirectiveKind::Bind => ("bind:", self.print_binding(expression)),
-          DirectiveKind::Class if is_own_name && allows_shorthand => ("class:", EMPTY),
+          DirectiveKind::Class if is_own_name && allows_shorthand => ("class:", Doc::EMPTY),
           DirectiveKind::Class => ("class:", with_value(self, expression)),
-          DirectiveKind::Let if is_own_name => ("let:", EMPTY),
+          DirectiveKind::Let if is_own_name => ("let:", Doc::EMPTY),
           DirectiveKind::Let => ("let:", with_value(self, expression)),
           DirectiveKind::Transition(true, true) => ("transition:", with_value(self, expression)),
           DirectiveKind::Transition(true, false) => ("in:", with_value(self, expression)),
@@ -1378,26 +1386,30 @@ impl<'a, 'o> Printer<'a, 'o> {
           DirectiveKind::Animate => ("animate:", with_value(self, expression)),
         };
         // The plugin only prints the modifiers of `on:` and the transitions.
-        let modifiers = Self::print_modifiers(&modifiers);
-        Doc::List(vec![Doc::Token(prefix), text(name), modifiers, value])
+        let modifiers = self.print_modifiers(modifiers);
+        self.arena.list([Doc::Token(prefix), Doc::Text(name), modifiers, value])
       }
-      _ => EMPTY,
+      _ => Doc::EMPTY,
     }
   }
 
   /// Prints `=` and the expression of a `bind:`, which has `surroundWithSoftline`.
   fn print_binding(&self, expression: Option<Expression>) -> Doc<'a> {
     let Some(expression) = expression else {
-      return EMPTY;
+      return Doc::EMPTY;
     };
-    let js = Self::code(Js {
+    let js = self.code(Js {
       remove_parentheses: expression.kind == ExpressionKind::Sequence,
       follows: Some(Brace::InValue),
       ..self.js(expression)
     });
-    Doc::List(vec![
+    self.arena.list([
       Doc::Token("={"),
-      group(vec![indent(vec![Doc::Softline, group(vec![js]), dedent(Doc::Softline)])]),
+      self.arena.group([self.arena.indent([
+        Doc::Softline,
+        self.arena.group([js]),
+        self.arena.dedent(Doc::Softline),
+      ])]),
       Doc::Token("}"),
     ])
   }
@@ -1407,7 +1419,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let (Some(&first), Some(&last)) =
       (self.tree.fragment(fragment).first(), self.tree.fragment(fragment).last())
     else {
-      return EMPTY;
+      return Doc::EMPTY;
     };
     // The plugin indents it even in `<pre>`.
     if self.pre_depth > 0 {
@@ -1416,7 +1428,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let at_start = self.white_space_at_start_of_block(fragment);
     let at_end = self.white_space_at_end_of_block(fragment);
     let line = |here: u8| match here {
-      0 => EMPTY,
+      0 => Doc::EMPTY,
       _ if at_start == 2 || at_end == 2 => Doc::Hardline,
       _ => Doc::Line,
     };
@@ -1425,11 +1437,11 @@ impl<'a, 'o> Printer<'a, 'o> {
     self.trim_text_right(last);
     let parent = Parent { fragment, element: None };
     let children = self.print_children(parent);
-    Doc::List(vec![indent(vec![start_line, Doc::Group(Box::new(children))]), end_line])
+    self.arena.list([self.arena.indent([start_line, self.arena.group_of(children)]), end_line])
   }
 
   /// `printIfBlockAlternate`
-  fn print_if_block_alternate(&mut self, alternate: FragmentId, parts: &mut Vec<Doc<'a>>) {
+  fn print_if_block_alternate(&mut self, alternate: FragmentId, parts: &mut Docs<'a>) {
     let mut alternate = Some(alternate);
     while let Some(fragment) = alternate.take() {
       if let [only] = self.tree.fragment(fragment)[..]
@@ -1448,9 +1460,9 @@ impl<'a, 'o> Printer<'a, 'o> {
 
   /// `printPre`
   fn print_pre(&mut self, parent: Parent) -> Doc<'a> {
-    let children = self.tree.fragment(parent.fragment).to_vec();
-    let mut result = Vec::new();
-    for child in children {
+    let children = self.children(parent.fragment);
+    let mut result = self.arena.docs(children.len());
+    for &child in children {
       if self.raw(child).is_none() {
         result.push(self.print(child, parent));
         continue;
@@ -1461,25 +1473,30 @@ impl<'a, 'o> Printer<'a, 'o> {
         if index > 0 {
           result.push(Doc::Literalline);
         }
-        result.push(text(line.strip_suffix(b"\r").unwrap_or(line)));
+        result.push(Doc::Text(line.strip_suffix(b"\r").unwrap_or(line)));
       }
     }
-    Doc::List(result)
+    self.arena.list(result)
   }
 
   /// `printChildren`
   fn print_children(&mut self, parent: Parent) -> Doc<'a> {
-    let children = self.tree.fragment(parent.fragment).to_vec();
+    let children = self.children(parent.fragment);
     if self.pre_depth > 0 {
-      return Doc::List(children.iter().map(|&it| self.print(it, parent)).collect());
+      let mut docs = self.arena.docs(children.len());
+      for &child in children {
+        docs.push(self.print(child, parent));
+      }
+      return self.arena.list(docs);
     }
     // `prepareChildren`
-    let prepared: Vec<Id> =
-      (children.into_iter()).filter(|&it| self.raw(it).is_none_or(|raw| !raw.is_empty())).collect();
+    let prepared =
+      (children.iter().copied()).filter(|&it| self.raw(it).is_none_or(|raw| !raw.is_empty()));
+    let prepared = BumpVec::from_iter_in(prepared, self.tree.bump);
     if prepared.is_empty() {
-      return EMPTY;
+      return Doc::EMPTY;
     }
-    let mut docs: Vec<Doc<'a>> = Vec::with_capacity(prepared.len());
+    let mut docs = self.arena.docs(prepared.len() + 1);
     let mut handles_white_space_of_previous_text = false;
     for (index, &child) in prepared.iter().enumerate() {
       let previous = index.checked_sub(1).map(|it| prepared[it]);
@@ -1493,7 +1510,7 @@ impl<'a, 'o> Printer<'a, 'o> {
             if self.is_inline_element(previous) && !starts_with_linebreak {
               self.trim_text_left(child);
               if let Some(last) = docs.pop() {
-                docs.push(group(vec![last, Doc::Line]));
+                docs.push(self.arena.group([last, Doc::Line]));
               }
             }
             if self.is_block_element(previous) && !starts_with_linebreak {
@@ -1548,7 +1565,7 @@ impl<'a, 'o> Printer<'a, 'o> {
         // `handleInlineChild`
         let printed = self.print(child, parent);
         docs.push(match handles_white_space_of_previous_text {
-          true => group(vec![Doc::Line, printed]),
+          true => self.arena.group([Doc::Line, printed]),
           false => printed,
         });
         handles_white_space_of_previous_text = false;
@@ -1560,13 +1577,13 @@ impl<'a, 'o> Printer<'a, 'o> {
     if prepared.len() > 1 && prepared.iter().any(|&it| self.is_block_element(it)) {
       docs.push(Doc::BreakParent);
     }
-    Doc::List(docs)
+    self.arena.list(docs)
   }
 
   /// Prints an element that `embed` doesn't handle.
   fn print_element(&mut self, id: Id, parent: Parent) -> Doc<'a> {
-    let Some(element) = self.element(id).cloned() else {
-      return EMPTY;
+    let Some(element) = self.element(id) else {
+      return Doc::EMPTY;
     };
     let (name, kind) = (element.name, element.kind);
     // In `<tr><td>a<tr><td>b`, Svelte lets the second row close the cell but nests it in the first row. The
@@ -1584,7 +1601,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     let is_pre = kind == ElementKind::RegularElement
       && (name.eq_ignore_ascii_case(b"pre") || name.eq_ignore_ascii_case(b"textarea"));
     self.pre_depth += u32::from(is_pre);
-    let printed = self.print_element_inner(id, &element, parent);
+    let printed = self.print_element_inner(id, element, parent);
     self.pre_depth -= u32::from(is_pre);
     printed
   }
@@ -1594,8 +1611,8 @@ impl<'a, 'o> Printer<'a, 'o> {
     let bracket_same_line = self.bracket_same_line();
     let is_pre = self.pre_depth > 0;
     let is_supported_language =
-      name != b"template" || self.is_supported_language(&element.attributes);
-    let children = self.tree.fragment(element.fragment).to_vec();
+      name != b"template" || self.is_supported_language(element.attributes);
+    let children = self.children(element.fragment);
     // The plugin treats whitespace as empty even in `<pre>`.
     let is_empty = match is_pre {
       true => children.iter().all(|&it| self.raw(it).is_some_and(|it| it.is_empty())),
@@ -1614,14 +1631,14 @@ impl<'a, 'o> Printer<'a, 'o> {
     let this = element
       .this
       .filter(|_| matches!(kind, ElementKind::SvelteComponent | ElementKind::SvelteElement));
-    let attributes = self.print_attributes(id, &element.attributes, this.is_some());
-    let mut in_tag = Vec::with_capacity(attributes.len() + 2);
+    let attributes = self.print_attributes(id, element.attributes, this.is_some());
+    let mut in_tag = self.arena.docs(attributes.len() + 2);
     if let Some(source) = element.multipart_this_attribute.filter(|_| this.is_some()) {
       // The plugin prints only the first part, which is all that Svelte looks at: `this="h"`.
-      let line = self.attribute_line(&element.attributes, true);
-      in_tag.push(Doc::List(vec![line, text(source.of(self.text))]));
+      let line = self.attribute_line(element.attributes, true);
+      in_tag.push(self.arena.list([line, Doc::Text(source.of(self.text))]));
     } else if let Some(this) = this {
-      let line = self.attribute_line(&element.attributes, true);
+      let line = self.attribute_line(element.attributes, true);
       let value = match this.kind {
         ExpressionKind::Text => self.print_this_text(this.span),
         ExpressionKind::StringLiteral
@@ -1631,22 +1648,25 @@ impl<'a, 'o> Printer<'a, 'o> {
         }
         _ => self.print_js_in_braces(this),
       };
-      in_tag.push(Doc::List(vec![line, Doc::Token("this="), value]));
+      in_tag.push(self.arena.list([line, Doc::Token("this="), value]));
     }
     in_tag.extend(attributes);
-    in_tag.extend(self.print_element_comments(id));
+    self.print_element_comments(id, &mut in_tag);
     let has_own_line = self.ends_tag_with_line_comment.contains(&id);
-    let opening = |last: Doc<'a>, mut in_tag: Vec<Doc<'a>>| {
+    let arena = self.arena;
+    let opening = |last: Doc<'a>, mut in_tag: Docs<'a>| {
       in_tag.push(last);
-      vec![Doc::Token("<"), text(name), indent(vec![group(in_tag)])]
+      let mut parts = arena.docs(7);
+      parts.extend([Doc::Token("<"), Doc::Text(name), arena.indent([arena.group(in_tag)])]);
+      parts
     };
     if is_self_closing {
       let mut parts = opening(
         self.line_before_end_of_tag(
           id,
           match bracket_same_line || is_doctype {
-            true => EMPTY,
-            false => dedent(Doc::Line),
+            true => Doc::EMPTY,
+            false => self.arena.dedent(Doc::Line),
           },
         ),
         in_tag,
@@ -1658,7 +1678,7 @@ impl<'a, 'o> Printer<'a, 'o> {
           (false, false) => "/>",
         },
       ));
-      return group(parts);
+      return self.arena.group(parts);
     }
     let (first, last) = (children.first().copied(), children.last().copied());
     let hugs_start = self.should_hug(id, is_supported_language, true);
@@ -1671,43 +1691,47 @@ impl<'a, 'o> Printer<'a, 'o> {
       self.line_before_end_of_tag(
         id,
         match (hugs_start && !is_empty) || bracket_same_line || is_pre || in_tag.is_empty() {
-          true => EMPTY,
-          false => dedent(Doc::Softline),
+          true => Doc::EMPTY,
+          false => self.arena.dedent(Doc::Softline),
         },
       ),
       in_tag,
     );
     let closing_tag =
-      |end: &'static str| Doc::List(vec![Doc::Token("</"), text(name), Doc::Token(end)]);
+      |end: &'static str| arena.list([Doc::Token("</"), Doc::Text(name), Doc::Token(end)]);
     if !is_supported_language && !is_empty {
       parts.extend([
         Doc::Token(">"),
-        group(vec![Doc::Hardline, text(self.print_raw(element.fragment, true)), Doc::Hardline]),
+        self.arena.group([
+          Doc::Hardline,
+          Doc::Text(self.print_raw(element.fragment, true)),
+          Doc::Hardline,
+        ]),
         closing_tag(">"),
       ]);
-      return group(parts);
+      return self.arena.group(parts);
     }
     if hugs_start && hugs_end {
       let body = self.print_body(inner, (is_empty, has_line_in_it));
-      let hugged = vec![Doc::Softline, group(vec![Doc::Token(">"), body, closing_tag("")])];
+      let hugged = [Doc::Softline, arena.group([Doc::Token(">"), body, closing_tag("")])];
       let omits_softline =
         (is_empty && !bracket_same_line) || self.can_omit_softline_before_closing_tag(id, parent);
       parts.extend([
         match is_empty {
-          true => group(hugged),
-          false => group(vec![indent(hugged)]),
+          true => self.arena.group(hugged),
+          false => self.arena.group([self.arena.indent(hugged)]),
         },
         match omits_softline {
-          true => EMPTY,
+          true => Doc::EMPTY,
           false => Doc::Softline,
         },
         Doc::Token(">"),
       ]);
-      return group(parts);
+      return self.arena.group(parts);
     }
     let (mut separator_start, mut separator_end) = (Doc::Softline, Doc::Softline);
     if is_pre {
-      (separator_start, separator_end) = (EMPTY, EMPTY);
+      (separator_start, separator_end) = (Doc::EMPTY, Doc::EMPTY);
     } else {
       let mut did_set_end_separator = false;
       if !hugs_start && let Some(first) = first.filter(|&it| self.raw(it).is_some()) {
@@ -1732,16 +1756,16 @@ impl<'a, 'o> Printer<'a, 'o> {
     let body = self.print_body(inner, (is_empty, has_line_in_it));
     if hugs_start {
       parts.extend([
-        indent(vec![Doc::Softline, group(vec![Doc::Token(">"), body])]),
+        self.arena.indent([Doc::Softline, self.arena.group([Doc::Token(">"), body])]),
         separator_end,
         closing_tag(">"),
       ]);
     } else if hugs_end {
       parts.extend([
         Doc::Token(">"),
-        indent(vec![separator_start, group(vec![body, closing_tag("")])]),
+        self.arena.indent([separator_start, self.arena.group([body, closing_tag("")])]),
         match self.can_omit_softline_before_closing_tag(id, parent) {
-          true => EMPTY,
+          true => Doc::EMPTY,
           false => Doc::Softline,
         },
         Doc::Token(">"),
@@ -1751,23 +1775,23 @@ impl<'a, 'o> Printer<'a, 'o> {
     } else {
       parts.extend([
         Doc::Token(">"),
-        indent(vec![separator_start, body]),
+        self.arena.indent([separator_start, body]),
         separator_end,
         closing_tag(">"),
       ]);
     }
-    group(parts)
+    self.arena.group(parts)
   }
 
   /// Prints `this="a"`. The plugin puts every text in double quotes, so `this='a"b'` becomes `this="a"b"`.
   fn print_this_text(&self, source: Span) -> Doc<'a> {
     let before = (source.start as usize).checked_sub(1).and_then(|at| self.text.get(at));
-    let quote = Doc::Token(match (before, source.of(self.text)) {
+    let quote = match (before, source.of(self.text)) {
       (_, value) if !strings::contains_char(value, b'"') => "\"",
       (Some(b'\''), _) => "'",
       _ => "",
-    });
-    Doc::List(vec![quote.clone(), text(source.of(self.text)), quote])
+    };
+    self.arena.list([Doc::Token(quote), Doc::Text(source.of(self.text)), Doc::Token(quote)])
   }
 
   /// Prints the value of `<svelte:element this=..>` when it's a string literal. The plugin prints it as JavaScript
@@ -1786,7 +1810,7 @@ impl<'a, 'o> Printer<'a, 'o> {
     if is_in_braces || !value.iter().all(is_plain) {
       return self.print_js_in_braces(tag);
     }
-    Doc::List(vec![Doc::Token("\""), text(value), Doc::Token("\"")])
+    self.arena.list([Doc::Token("\""), Doc::Text(value), Doc::Token("\"")])
   }
 
   /// `body()`
@@ -1795,12 +1819,12 @@ impl<'a, 'o> Printer<'a, 'o> {
       // With `bracketSameLine` the plugin has a line here even in `<pre>`, and it breaks together with the
       // start tag.
       if self.pre_depth > 0 {
-        return EMPTY;
+        return Doc::EMPTY;
       }
       return match (has_line_in_it, self.bracket_same_line()) {
         (true, _) => Doc::Line,
         (false, true) => Doc::Softline,
-        (false, false) => EMPTY,
+        (false, false) => Doc::EMPTY,
       };
     }
     match self.pre_depth > 0 {
@@ -1812,7 +1836,7 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// `print`, for a node in a fragment.
   fn print(&mut self, id: Id, parent: Parent) -> Doc<'a> {
     if !self.stack.has_room() {
-      return EMPTY;
+      return Doc::EMPTY;
     }
     if let Some(embedded) = self.embed_element(id, parent) {
       return embedded;
@@ -1826,18 +1850,18 @@ impl<'a, 'o> Printer<'a, 'o> {
       return ignored;
     }
     // `["{..", printJS(..), "}"]`
-    let tag =
-      |open: &'static str, js: Doc<'a>| Doc::List(vec![Doc::Token(open), js, Doc::Token("}")]);
+    let arena = self.arena;
+    let tag = |open: &'static str, js: Doc<'a>| arena.list([Doc::Token(open), js, Doc::Token("}")]);
     if let Some(element) = self.element(id) {
       return match element.kind {
-        ElementKind::SvelteOptions => group(vec![self.print_options_tag(id)]),
+        ElementKind::SvelteOptions => self.arena.group([self.print_options_tag(id)]),
         _ => self.print_element(id, parent),
       };
     }
-    match self.tree[id].kind.clone() {
+    match self.tree[id].kind {
       Kind::Text { raw } => match self.pre_depth > 0 {
         true => Doc::Text(raw),
-        false => self.print_text(&raw),
+        false => self.print_text(raw),
       },
       Kind::Comment { .. } => {
         let is_top_level = parent.fragment == self.tree.fragment;
@@ -1852,7 +1876,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       }
       Kind::ExpressionTag(expression) => tag(
         "{",
-        Self::code(Js {
+        self.code(Js {
           has_single_quotes: self.quoted_depth > 0,
           follows: Some(Brace::InMarkup),
           ..self.js(expression)
@@ -1862,7 +1886,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       Kind::RenderTag(expression) => tag("{@render ", self.print_js(expression)),
       Kind::ConstTag(declarator) => tag(
         "{@const ",
-        Self::code(Js {
+        self.code(Js {
           text: self.js_text(declarator.start, declarator.end),
           kind: JsKind::Expression,
           has_single_quotes: false,
@@ -1874,7 +1898,7 @@ impl<'a, 'o> Printer<'a, 'o> {
       ),
       Kind::DeclarationTag(declaration) => tag(
         "{",
-        Self::code(Js {
+        self.code(Js {
           text: self.js_text(declaration.start, declaration.end),
           kind: JsKind::Statement,
           has_single_quotes: false,
@@ -1890,38 +1914,41 @@ impl<'a, 'o> Printer<'a, 'o> {
         if (self.text.get(start..end)).is_some_and(|it| strings::contains_char(it, b'/')) {
           return self.print_verbatim(id);
         }
-        let mut parts = vec![Doc::Token("{@debug")];
+        let mut parts = self.arena.docs(identifiers.len() * 2 + 2);
+        parts.push(Doc::Token("{@debug"));
         for (index, identifier) in identifiers.iter().enumerate() {
           parts.push(Doc::Token(if index == 0 { " " } else { ", " }));
-          parts.push(text(identifier.of(self.text)));
+          parts.push(Doc::Text(identifier.of(self.text)));
         }
         parts.push(Doc::Token("}"));
-        Doc::List(parts)
+        self.arena.list(parts)
       }
       Kind::IfBlock { test, consequent, alternate, .. } => {
-        let mut parts = vec![Doc::Token("{#if "), self.print_block_js(test), Doc::Token("}")];
+        let mut parts = self.arena.docs(5);
+        parts.extend([Doc::Token("{#if "), self.print_block_js(test), Doc::Token("}")]);
         parts.push(self.print_block_fragment(consequent));
         if let Some(alternate) = alternate {
           self.print_if_block_alternate(alternate, &mut parts);
         }
         parts.push(Doc::Token("{/if}"));
-        group(vec![Doc::List(parts), Doc::BreakParent])
+        self.arena.group([self.arena.list(parts), Doc::BreakParent])
       }
       Kind::EachBlock { expression, context, index, key, body, fallback } => {
         // Without an `as`, Svelte resumes where the expression ends, which is before any `)` or comment. The
         // plugin prints `{#each (a = 1)}`.
-        let list = Self::code(Js {
+        let list = self.code(Js {
           is_on_one_line: true,
           remove_parentheses: context.is_none(),
           forbids_trailing_comment: context.is_none(),
           ..self.js(expression)
         });
-        let mut parts = vec![Doc::Token("{#each "), list];
+        let mut parts = self.arena.docs(12);
+        parts.extend([Doc::Token("{#each "), list]);
         if context.is_some() {
           parts.extend([Doc::Token(" as"), self.expand_node(context)]);
         }
         if let Some(index) = index {
-          parts.extend([Doc::Token(", "), text(index)]);
+          parts.extend([Doc::Token(", "), Doc::Text(index)]);
         }
         if let Some(key) = key {
           parts.extend([Doc::Token(" ("), self.print_block_js(key), Doc::Token(")")]);
@@ -1933,7 +1960,7 @@ impl<'a, 'o> Printer<'a, 'o> {
           parts.push(self.print_block_fragment(fallback));
         }
         parts.push(Doc::Token("{/each}"));
-        group(vec![Doc::List(parts), Doc::BreakParent])
+        self.arena.group([self.arena.list(parts), Doc::BreakParent])
       }
       Kind::AwaitBlock { expression, value, error, pending, then, catch } => {
         let non_empty = |printer: &Self, fragment: Option<FragmentId>| {
@@ -1954,13 +1981,13 @@ impl<'a, 'o> Printer<'a, 'o> {
         let print_if =
           |printer: &mut Self, fragment: FragmentId, is_non_empty: bool| match is_non_empty {
             true => printer.print_block_fragment(fragment),
-            false => EMPTY,
+            false => Doc::EMPTY,
           };
-        let mut block = Vec::new();
-        let head = vec![Doc::Token("{#await "), self.print_block_js(expression)];
-        let clause = |mut head: Vec<Doc<'a>>, word: &'static str, pattern: Doc<'a>| {
+        let mut block = self.arena.docs(7);
+        let head = self.arena.docs_of([Doc::Token("{#await "), self.print_block_js(expression)]);
+        let clause = |mut head: Docs<'a>, word: &'static str, pattern: Doc<'a>| {
           head.extend([Doc::Token(word), pattern, Doc::Token("}")]);
-          group(head)
+          arena.group(head)
         };
         match (pending, then, catch) {
           (None, Some(then), _) => {
@@ -1974,39 +2001,39 @@ impl<'a, 'o> Printer<'a, 'o> {
             block.push(self.print_block_fragment(catch));
           }
           _ => {
-            block.push(clause(head, "", EMPTY));
+            block.push(clause(head, "", Doc::EMPTY));
             if let Some(pending) = pending {
               block.push(self.print_block_fragment(pending));
             }
             if let Some(then) = then {
               let pattern = self.expand_node(value);
-              block.push(clause(Vec::new(), "{:then", pattern));
+              block.push(clause(arena.docs(3), "{:then", pattern));
               block.push(print_if(self, then, has_non_empty_then));
             }
           }
         }
         if let Some(catch) = catch.filter(|_| pending.is_some() || then.is_some()) {
           let pattern = self.expand_node(error);
-          block.push(clause(Vec::new(), "{:catch", pattern));
+          block.push(clause(arena.docs(3), "{:catch", pattern));
           block.push(self.print_block_fragment(catch));
         }
         block.push(Doc::Token("{/await}"));
-        group(block)
+        self.arena.group(block)
       }
       Kind::KeyBlock { expression, fragment } => {
-        let parts = vec![
+        let parts = [
           Doc::Token("{#key "),
           self.print_block_js(expression),
           Doc::Token("}"),
           self.print_block_fragment(fragment),
           Doc::Token("{/key}"),
         ];
-        group(vec![Doc::List(parts), Doc::BreakParent])
+        self.arena.group([self.arena.list(parts), Doc::BreakParent])
       }
       Kind::SnippetBlock { expression, end_of_parameters, body } => {
         // The plugin reads up to the first `)` after the last parameter, which can be inside a comment:
         // `a(b /* () */)`.
-        let head = Self::code(Js {
+        let head = self.code(Js {
           text: self.js_text(expression.start, end_of_parameters),
           kind: JsKind::Function,
           has_single_quotes: false,
@@ -2015,7 +2042,7 @@ impl<'a, 'o> Printer<'a, 'o> {
           forbids_trailing_comment: false,
           follows: None,
         });
-        Doc::List(vec![
+        self.arena.list([
           Doc::Token("{#snippet "),
           head,
           Doc::Token("}"),
@@ -2023,7 +2050,7 @@ impl<'a, 'o> Printer<'a, 'o> {
           Doc::Token("{/snippet}"),
         ])
       }
-      _ => EMPTY,
+      _ => Doc::EMPTY,
     }
   }
 
@@ -2031,17 +2058,17 @@ impl<'a, 'o> Printer<'a, 'o> {
 
   /// Prints `<svelte:options>`.
   fn print_options_tag(&mut self, id: Id) -> Doc<'a> {
-    let attributes = (self.element(id).map(|it| it.attributes.clone())).unwrap_or_default();
-    let mut in_tag = self.print_attributes(id, &attributes, false);
-    in_tag.extend(self.print_element_comments(id));
+    let attributes = self.element(id).map_or(&[][..], |it| it.attributes);
+    let mut in_tag = self.print_attributes(id, attributes, false);
+    self.print_element_comments(id, &mut in_tag);
     let bracket_same_line =
       self.bracket_same_line() && !self.ends_tag_with_line_comment.contains(&id);
     if !bracket_same_line {
-      in_tag.push(self.line_before_end_of_tag(id, dedent(Doc::Line)));
+      in_tag.push(self.line_before_end_of_tag(id, self.arena.dedent(Doc::Line)));
     }
-    Doc::List(vec![
+    self.arena.list([
       Doc::Token("<svelte:options"),
-      indent(vec![group(in_tag)]),
+      self.arena.indent([self.arena.group(in_tag)]),
       Doc::Token(if bracket_same_line { " />" } else { "/>" }),
     ])
   }
@@ -2049,12 +2076,13 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// Called when the markup comes first in the file. A leading U+FEFF is written as an entity, because it would
   /// otherwise be read as a byte order mark.
   fn keep_text_at_start_of_file(&mut self) {
+    let arena = self.arena;
     let root = self.tree.fragment;
     let first = (self.tree.fragment(root).iter()).find(|&&it| !self.is_empty_text(it)).copied();
     if let Some(Kind::Text { raw }) = first.map(|it| &mut self.tree[it].kind)
       && let Some(rest) = raw.trim_ascii_start().strip_prefix(crate::js::text::BOM)
     {
-      *raw = Cow::Owned([b"&#xFEFF;", rest].concat());
+      *raw = arena.keep(&[b"&#xFEFF;", rest].concat());
     }
   }
 
@@ -2062,6 +2090,7 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// text in HTML, like a no-break space, that character is written as an entity, because Svelte calls `trimEnd()`.
   /// The plugin lets Svelte trim it.
   fn keep_text_at_end_of_file(&mut self) {
+    let arena = self.arena;
     let root = self.tree.fragment;
     let last =
       (self.tree.fragment(root).iter().rev()).find(|&&it| !self.is_empty_text(it)).copied();
@@ -2080,52 +2109,48 @@ impl<'a, 'o> Printer<'a, 'o> {
       Some(it) => format!("&#x{:X};", it as u32),
       None => return,
     };
-    let after = raw[text.len()..].to_vec();
-    let raw = raw.to_mut();
-    raw.truncate(at);
-    raw.extend_from_slice(entity.as_bytes());
-    raw.extend_from_slice(&after);
+    *raw = arena.keep(&[&raw[..at], entity.as_bytes(), &raw[text.len()..]].concat());
   }
 
   /// The `"Fragment"` case of `print`.
   fn print_root_fragment(&mut self) -> Doc<'a> {
     let fragment = self.tree.fragment;
     if self.tree.fragment(fragment).iter().all(|&it| self.is_empty_text(it)) {
-      return EMPTY;
+      return Doc::EMPTY;
     }
     self.trim_children(fragment);
     let parent = Parent { fragment, element: None };
-    let mut output = vec![self.print_children(parent)];
+    let mut output: &mut [Doc<'a>] = self.tree.bump.alloc([self.print_children(parent)]);
     trim_left(&mut output, Doc::is_fragment_whitespace);
     trim_right(&mut output, Doc::is_fragment_whitespace);
     if output.iter().all(Doc::is_empty) {
-      return EMPTY;
+      return Doc::EMPTY;
     }
-    output.push(Doc::Hardline);
-    group(output)
+    self.arena.group([Doc::List(output), Doc::Hardline])
   }
 
   /// `mergeAdjacentTextNodesInFragment`
   fn merge_adjacent_texts(&mut self) {
     let root = self.tree.fragment as usize;
-    let nodes = std::mem::take(&mut self.tree.fragments[root]);
-    let mut merged: Vec<Id> = Vec::with_capacity(nodes.len());
+    let nodes = std::mem::replace(&mut self.tree.fragments[root], BumpVec::new_in(self.tree.bump));
+    let mut merged = BumpVec::with_capacity_in(nodes.len(), self.tree.bump);
+    let arena = self.arena;
     for node in nodes {
-      let Some(next) = self.raw(node).cloned() else {
+      let Some(next) = self.raw(node) else {
         merged.push(node);
         continue;
       };
       match merged.last().copied().filter(|&it| self.raw(it).is_some()) {
         Some(current) => {
           // The plugin always trims, and turns `a <script></script>b` into `ab`.
-          if starts_with_white_space(&next) {
+          if starts_with_white_space(next) {
             self.trim_text_right(current);
           }
           self.tree[current].end = self.tree[node].end;
           if let Kind::Text { raw } = &mut self.tree[current].kind {
             match raw.is_empty() {
               true => *raw = next,
-              false => raw.to_mut().extend_from_slice(&next),
+              false => *raw = arena.keep(&[raw, next].concat()),
             }
           }
         }
@@ -2182,14 +2207,14 @@ impl<'a, 'o> Printer<'a, 'o> {
     let Some((white_space, comment)) = trail else {
       return doc;
     };
-    let mut pieces = Vec::new();
+    let mut pieces = self.arena.docs(3);
     if let Some(raw) = white_space.and_then(|it| self.raw(it)) {
-      let raw = (raw.strip_prefix(b"\r\n").or_else(|| raw.strip_prefix(b"\n"))).unwrap_or(&raw[..]);
-      pieces.push(print_whitespace(raw));
+      let raw = (raw.strip_prefix(b"\r\n").or_else(|| raw.strip_prefix(b"\n"))).unwrap_or(raw);
+      pieces.push(print_whitespace(self.arena, raw));
     }
     pieces.push(self.print_comment(comment));
     pieces.push(Doc::Hardline);
-    group(vec![doc, group(pieces)])
+    self.arena.group([doc, self.arena.group(pieces)])
   }
 
   /// `stripSvelteOptionsComment`
@@ -2217,7 +2242,8 @@ impl<'a, 'o> Printer<'a, 'o> {
   /// For `svelteSortOrder: "none"`. Puts the scripts, the style sheet and the options back where they were.
   fn put_top_level_parts_back(&mut self) {
     let root = self.tree.fragment as usize;
-    let mut children = std::mem::take(&mut self.tree.fragments[root]);
+    let mut children =
+      std::mem::replace(&mut self.tree.fragments[root], BumpVec::new_in(self.tree.bump));
     if let Some(options) = self.tree.options {
       children.push(options);
       crate::js::sort::sort_by_key(&mut children, |&it| self.tree[it].start);
@@ -2249,7 +2275,7 @@ impl<'a, 'o> Printer<'a, 'o> {
         // Restore the whitespace before it, which was trimmed when it was the end of the markup.
         let before = at.checked_sub(1).map(|it| self.tree[children[it]].end);
         if let Some(from) = before.filter(|&it| it < start) {
-          let (raw, to) = (Cow::Borrowed(&b"\n"[..]), start as usize);
+          let (raw, to) = (&b"\n"[..], start as usize);
           let whitespace_node = self.tree.add(Kind::Text { raw }, from as usize, to);
           children.insert(at, whitespace_node);
         }
@@ -2301,9 +2327,9 @@ impl<'a, 'o> Printer<'a, 'o> {
     }
     if let Some(id) = self.tree.options {
       let comment = self.strip_options_comment(id);
-      let mut doc = group(vec![self.print_options_tag(id), Doc::Hardline]);
+      let mut doc = self.arena.group([self.print_options_tag(id), Doc::Hardline]);
       if let Some(comment) = comment {
-        doc = group(vec![comment, Doc::Hardline, doc]);
+        doc = self.arena.group([comment, Doc::Hardline, doc]);
       }
       options.push(self.with_region_end_trail(doc, trails[3]));
     }
@@ -2336,18 +2362,20 @@ impl<'a, 'o> Printer<'a, 'o> {
     if self.options.is_in_markdown
       && let Some(last) = docs.pop()
     {
-      let mut last = vec![last];
+      let mut last: &mut [Doc<'a>] = self.tree.bump.alloc([last]);
       trim_right(&mut last, Doc::is_line);
-      docs.append(&mut last);
+      if !last.is_empty() {
+        docs.push(Doc::List(last));
+      }
     }
-    let mut joined = Vec::with_capacity(docs.len() * 2);
+    let mut joined = self.arena.docs(docs.len() * 2);
     for (index, doc) in docs.into_iter().enumerate() {
       if index > 0 {
         joined.push(Doc::Hardline);
       }
       joined.push(doc);
     }
-    group(joined)
+    self.arena.group(joined)
   }
 }
 

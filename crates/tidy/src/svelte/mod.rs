@@ -137,6 +137,10 @@ pub fn format(text: &str, options: &Options, embed: &mut dyn Embed) -> Result<St
 pub struct Formatter {
   scratch: crate::js::Scratch,
   allocator: oxc_allocator::Allocator,
+  /// Holds the tree and the docs of one component.
+  bump: bumpalo::Bump,
+  /// Holds the expressions that the parser of the component leaves to the printer.
+  trees: oxc_allocator::Allocator,
   output: String,
 }
 
@@ -170,9 +174,11 @@ impl Formatter {
       message: message.text().to_owned(),
       at: before + at as usize,
     };
-    let mut js = js::FromParser::new(text);
-    let tree = parser::parse(text.as_bytes(), &mut js).map_err(in_file)?;
-    drop(js);
+    self.bump.reset();
+    self.trees.reset();
+    let mut js = js::FromParser::new(text, &self.trees);
+    let tree = parser::parse(text.as_bytes(), &mut js, &self.bump).map_err(in_file)?;
+    let parsed = js.parsed;
     #[cfg(feature = "tailwind")]
     let mut tree = tree;
     #[cfg(feature = "tailwind")]
@@ -201,7 +207,14 @@ impl Formatter {
       return Err(in_file(SyntaxError(Message::NeedsEmbeddedFormatting, 0)));
     }
     let stack = Stack::new();
-    let settings = code::CodeSettings { options, scripts: &scripts, is_typescript, stack: &stack };
+    let settings = code::CodeSettings {
+      options,
+      scripts: &scripts,
+      is_typescript,
+      stack: &stack,
+      parsed: &parsed,
+      trees: &self.trees,
+    };
     let context = JsFormatContext::without_file(host.clone(), &crate::js::comments::NO_COMMENTS);
     let allocator = &mut self.allocator;
     let root = crate::js::ir::run::write_with(context, text, &mut self.scratch, |f| {
@@ -212,7 +225,7 @@ impl Formatter {
         },
         stack: &stack,
       };
-      doc::write(document, &mut writer, &mut write);
+      doc::write(&document, &mut writer, &mut write);
       writer.finish();
     });
     let root = root.map_err(failed)?;

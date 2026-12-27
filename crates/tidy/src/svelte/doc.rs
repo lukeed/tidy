@@ -4,11 +4,12 @@
 
 use super::writer::Writer;
 use crate::stack::Stack;
+use bumpalo::Bump;
+use bumpalo::collections::Vec as BumpVec;
 use smallvec::{SmallVec, smallvec};
-use std::borrow::Cow;
 
 /// Code in another language. It's formatted when the doc is written.
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub(crate) enum Code<'a> {
   /// `embed`'s result for a node with `isJS`.
   Js(Js<'a>),
@@ -47,10 +48,10 @@ pub(crate) enum Brace {
   InValue,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub(crate) struct Js<'a> {
   /// `getText(node, options, true)`
-  pub(crate) text: Cow<'a, [u8]>,
+  pub(crate) text: &'a [u8],
   pub(crate) kind: JsKind,
   /// `forceSingleQuote`
   pub(crate) has_single_quotes: bool,
@@ -64,87 +65,127 @@ pub(crate) struct Js<'a> {
   pub(crate) follows: Option<Brace>,
 }
 
-#[derive(Debug, Clone)]
+/// Everything in it is in an arena, which frees it without visiting it, however deeply it nests.
+#[derive(Debug)]
 pub(crate) enum Doc<'a> {
   /// A string. Prettier doesn't look inside it.
-  Text(Cow<'a, [u8]>),
+  Text(&'a [u8]),
   Token(&'static str),
-  List(Vec<Doc<'a>>),
-  Group(Box<Doc<'a>>),
-  Indent(Box<Doc<'a>>),
-  Dedent(Box<Doc<'a>>),
-  LineSuffix(Box<Doc<'a>>),
-  Fill(Vec<Doc<'a>>),
+  List(&'a mut [Doc<'a>]),
+  Group(&'a mut Doc<'a>),
+  Indent(&'a mut Doc<'a>),
+  Dedent(&'a mut Doc<'a>),
+  LineSuffix(&'a mut Doc<'a>),
+  Fill(&'a mut [Doc<'a>]),
   Line,
   Softline,
   Hardline,
   Literalline,
   BreakParent,
-  Code(Box<Code<'a>>),
+  Code(&'a Code<'a>),
 }
 
-pub(crate) const EMPTY: Doc<'static> = Doc::Token("");
+pub(crate) type Docs<'a> = BumpVec<'a, Doc<'a>>;
 
-pub(crate) fn text(text: &[u8]) -> Doc<'_> {
-  Doc::Text(Cow::Borrowed(text))
+pub(crate) trait Contents<'a> {
+  fn into_slice(self, arena: Arena<'a>) -> &'a mut [Doc<'a>];
 }
 
-pub(crate) fn owned<'a>(text: Vec<u8>) -> Doc<'a> {
-  Doc::Text(Cow::Owned(text))
+impl<'a, const N: usize> Contents<'a> for [Doc<'a>; N] {
+  fn into_slice(self, arena: Arena<'a>) -> &'a mut [Doc<'a>] {
+    arena.0.alloc(self)
+  }
 }
 
-pub(crate) fn group(contents: Vec<Doc<'_>>) -> Doc<'_> {
-  Doc::Group(Box::new(Doc::List(contents)))
+impl<'a> Contents<'a> for Docs<'a> {
+  fn into_slice(self, _: Arena<'a>) -> &'a mut [Doc<'a>] {
+    self.into_bump_slice_mut()
+  }
 }
 
-pub(crate) fn indent(contents: Vec<Doc<'_>>) -> Doc<'_> {
-  Doc::Indent(Box::new(Doc::List(contents)))
-}
+#[derive(Copy, Clone)]
+pub(crate) struct Arena<'a>(pub(crate) &'a Bump);
 
-pub(crate) fn dedent(contents: Doc<'_>) -> Doc<'_> {
-  Doc::Dedent(Box::new(contents))
-}
-
-/// The docs still to visit.
-type Rest<'d, 'a> = SmallVec<[&'d Doc<'a>; 8]>;
-
-impl<'a> Doc<'a> {
-  /// Moves the doc out and leaves `EMPTY` in its place.
-  fn take(&mut self) -> Doc<'a> {
-    std::mem::replace(self, EMPTY)
+impl<'a> Arena<'a> {
+  pub(crate) fn docs(self, len: usize) -> Docs<'a> {
+    BumpVec::with_capacity_in(len, self.0)
   }
 
-  /// Moves those of its children that have children themselves to `rest`.
-  fn take_contents(&mut self, rest: &mut Vec<Doc<'a>>) {
-    let mut take = |contents: &mut Doc<'a>| {
-      if matches!(
-        contents,
-        Doc::List(_)
-          | Doc::Group(_)
-          | Doc::Indent(_)
-          | Doc::Dedent(_)
-          | Doc::LineSuffix(_)
-          | Doc::Fill(_)
-      ) {
-        rest.push(contents.take());
-      }
-    };
+  pub(crate) fn docs_of<const N: usize>(self, docs: [Doc<'a>; N]) -> Docs<'a> {
+    BumpVec::from_iter_in(docs, self.0)
+  }
+
+  pub(crate) fn keep(self, text: &[u8]) -> &'a [u8] {
+    self.0.alloc_slice_copy(text)
+  }
+
+  pub(crate) fn list(self, contents: impl Contents<'a>) -> Doc<'a> {
+    Doc::List(contents.into_slice(self))
+  }
+
+  pub(crate) fn fill(self, contents: Docs<'a>) -> Doc<'a> {
+    Doc::Fill(contents.into_slice(self))
+  }
+
+  pub(crate) fn group(self, contents: impl Contents<'a>) -> Doc<'a> {
+    self.group_of(self.list(contents))
+  }
+
+  pub(crate) fn group_of(self, contents: Doc<'a>) -> Doc<'a> {
+    Doc::Group(self.0.alloc(contents))
+  }
+
+  pub(crate) fn indent(self, contents: impl Contents<'a>) -> Doc<'a> {
+    Doc::Indent(self.0.alloc(self.list(contents)))
+  }
+
+  pub(crate) fn dedent(self, contents: Doc<'a>) -> Doc<'a> {
+    Doc::Dedent(self.0.alloc(contents))
+  }
+
+  pub(crate) fn line_suffix(self, contents: impl Contents<'a>) -> Doc<'a> {
+    Doc::LineSuffix(self.0.alloc(self.list(contents)))
+  }
+
+  pub(crate) fn code(self, code: Code<'a>) -> Doc<'a> {
+    Doc::Code(self.0.alloc(code))
+  }
+}
+
+/// What [`Doc::all`] does with a doc.
+enum Check {
+  Is(bool),
+  /// It's up to its children.
+  Children,
+}
+
+impl<'a> Doc<'a> {
+  pub(crate) const EMPTY: Doc<'a> = Doc::Token("");
+
+  fn children(&self) -> &[Doc<'a>] {
     match self {
-      Doc::List(parts) | Doc::Fill(parts) => parts.iter_mut().for_each(take),
+      Doc::List(parts) | Doc::Fill(parts) => parts,
       Doc::Group(contents)
       | Doc::Indent(contents)
       | Doc::Dedent(contents)
-      | Doc::LineSuffix(contents) => take(contents),
-      _ => {}
+      | Doc::LineSuffix(contents) => std::slice::from_ref(&**contents),
+      _ => &[],
     }
   }
 
-  /// True if `is` returns true for this doc and for every doc that `is` pushes onto the list.
-  fn all<'d>(&'d self, is: impl Fn(&'d Doc<'a>, &mut Rest<'d, 'a>) -> bool) -> bool {
-    let mut rest: Rest<'d, 'a> = smallvec![self];
-    while let Some(doc) = rest.pop() {
-      if !is(doc, &mut rest) {
-        return false;
+  /// True if `check` accepts this doc and all the children that it asks for.
+  fn all(&self, check: impl Fn(&Doc<'a>) -> Check) -> bool {
+    let mut rest: SmallVec<[std::slice::Iter<'_, Doc<'a>>; 8]> =
+      smallvec![std::slice::from_ref(self).iter()];
+    while let Some(docs) = rest.last_mut() {
+      let Some(doc) = docs.next() else {
+        rest.pop();
+        continue;
+      };
+      match check(doc) {
+        Check::Is(true) => {}
+        Check::Is(false) => return false,
+        Check::Children => rest.push(doc.children().iter()),
       }
     }
     true
@@ -153,7 +194,7 @@ impl<'a> Doc<'a> {
   /// Its string, if it's `Text` or `Token`.
   fn as_string(&self) -> Option<&[u8]> {
     match self {
-      Doc::Text(text) => Some(&text[..]),
+      Doc::Text(text) => Some(text),
       Doc::Token(text) => Some(text.as_bytes()),
       _ => None,
     }
@@ -161,35 +202,21 @@ impl<'a> Doc<'a> {
 
   /// `isLine`
   pub(crate) fn is_line(&self) -> bool {
-    self.all(|doc, rest| match doc {
-      Doc::Line | Doc::Softline | Doc::Hardline => true,
-      Doc::List(parts) => {
-        rest.extend(parts);
-        true
-      }
-      _ => false,
+    self.all(|doc| match doc {
+      Doc::List(_) => Check::Children,
+      _ => Check::Is(matches!(doc, Doc::Line | Doc::Softline | Doc::Hardline)),
     })
   }
 
   /// `isEmptyDoc`
   pub(crate) fn is_empty(&self) -> bool {
-    self.all(|doc, rest| match doc {
-      Doc::Text(text) => text.is_empty(),
-      Doc::Token(text) => text.is_empty(),
-      Doc::Line | Doc::Softline => true,
-      Doc::List(parts) => parts.is_empty(),
-      Doc::Group(contents)
-      | Doc::Indent(contents)
-      | Doc::Dedent(contents)
-      | Doc::LineSuffix(contents) => {
-        rest.push(contents);
-        true
-      }
-      Doc::Fill(parts) => {
-        rest.extend(parts);
-        true
-      }
-      Doc::Hardline | Doc::Literalline | Doc::BreakParent | Doc::Code(_) => false,
+    self.all(|doc| match doc {
+      Doc::Text(text) => Check::Is(text.is_empty()),
+      Doc::Token(text) => Check::Is(text.is_empty()),
+      Doc::Line | Doc::Softline => Check::Is(true),
+      Doc::List(parts) => Check::Is(parts.is_empty()),
+      Doc::Hardline | Doc::Literalline | Doc::BreakParent | Doc::Code(_) => Check::Is(false),
+      _ => Check::Children,
     })
   }
 
@@ -203,21 +230,16 @@ impl<'a> Doc<'a> {
 
   /// True if it prints nothing at all.
   fn prints_nothing(&self) -> bool {
-    self.all(|doc, rest| match doc {
-      Doc::Text(text) => text.is_empty(),
-      Doc::Token(text) => text.is_empty(),
-      Doc::List(parts) | Doc::Fill(parts) => {
-        rest.extend(parts);
-        true
-      }
-      Doc::Group(contents)
-      | Doc::Indent(contents)
-      | Doc::Dedent(contents)
-      | Doc::LineSuffix(contents) => {
-        rest.push(contents);
-        true
-      }
-      _ => false,
+    self.all(|doc| match doc {
+      Doc::Text(text) => Check::Is(text.is_empty()),
+      Doc::Token(text) => Check::Is(text.is_empty()),
+      Doc::Line
+      | Doc::Softline
+      | Doc::Hardline
+      | Doc::Literalline
+      | Doc::BreakParent
+      | Doc::Code(_) => Check::Is(false),
+      _ => Check::Children,
     })
   }
 
@@ -226,16 +248,16 @@ impl<'a> Doc<'a> {
     let mut rest: Vec<&mut Doc<'a>> = vec![self];
     while let Some(doc) = rest.pop() {
       match doc {
-        Doc::List(parts) | Doc::Fill(parts) => rest.extend(parts),
+        Doc::List(parts) | Doc::Fill(parts) => rest.extend(parts.iter_mut()),
         Doc::Group(contents)
         | Doc::Indent(contents)
         | Doc::Dedent(contents)
         | Doc::LineSuffix(contents) => rest.push(contents),
-        Doc::Code(code) => match &**code {
+        Doc::Code(code) => match code {
           Code::Js(js)
-            if js.kind == JsKind::Expression && crate::js::strings::is_identifier(&js.text) =>
+            if js.kind == JsKind::Expression && crate::js::strings::is_identifier(js.text) =>
           {
-            *doc = Doc::Text(js.text.clone());
+            *doc = Doc::Text(js.text);
           }
           _ => return false,
         },
@@ -246,7 +268,7 @@ impl<'a> Doc<'a> {
   }
 
   /// `getParts`
-  fn parts_mut(&mut self) -> Option<&mut Vec<Doc<'a>>> {
+  fn parts_mut<'d>(&'d mut self) -> Option<&'d mut &'a mut [Doc<'a>]> {
     let mut doc = self;
     loop {
       match doc {
@@ -258,25 +280,25 @@ impl<'a> Doc<'a> {
   }
 }
 
-/// Drops in a loop. A doc nests as deeply as its source, and the compiler's drop glue recurses once per level without
-/// a stack check.
-impl Drop for Doc<'_> {
-  fn drop(&mut self) {
-    let mut rest = Vec::new();
-    self.take_contents(&mut rest);
-    while let Some(mut doc) = rest.pop() {
-      doc.take_contents(&mut rest);
-    }
-  }
+/// Shortens `group` to `range`. True if what that removes is all empty.
+fn cut<'a>(group: &mut &'a mut [Doc<'a>], range: std::ops::Range<usize>) -> bool {
+  let all = std::mem::take(group);
+  let is_empty = all[..range.start].iter().chain(&all[range.end..]).all(Doc::is_empty);
+  *group = &mut all[range];
+  is_empty
 }
 
 /// `trimLeft`
-pub(crate) fn trim_left<'a>(mut group: &mut Vec<Doc<'a>>, is_white_space: fn(&Doc<'a>) -> bool) {
+pub(crate) fn trim_left<'a>(
+  mut group: &mut &'a mut [Doc<'a>],
+  is_white_space: fn(&Doc<'a>) -> bool,
+) {
   loop {
     let first =
       (group.iter().position(|doc| !doc.is_empty() && !is_white_space(doc))).unwrap_or(group.len());
     if first > 0 {
-      if !group.drain(..first).all(|doc| doc.is_empty()) {
+      let len = group.len();
+      if !cut(group, first..len) {
         return;
       }
     } else {
@@ -289,13 +311,16 @@ pub(crate) fn trim_left<'a>(mut group: &mut Vec<Doc<'a>>, is_white_space: fn(&Do
 }
 
 /// `trimRight`
-pub(crate) fn trim_right<'a>(mut group: &mut Vec<Doc<'a>>, is_white_space: fn(&Doc<'a>) -> bool) {
+pub(crate) fn trim_right<'a>(
+  mut group: &mut &'a mut [Doc<'a>],
+  is_white_space: fn(&Doc<'a>) -> bool,
+) {
   loop {
     // One more than `lastNonWhitespace`.
     let trimmed_len = (group.iter().rposition(|doc| !doc.is_empty() && !is_white_space(doc)))
       .map_or(0, |at| at + 1);
     if trimmed_len < group.len() {
-      if !group.drain(trimmed_len..).all(|doc| doc.is_empty()) {
+      if !cut(group, 0..trimmed_len) {
         return;
       }
     } else {
@@ -332,12 +357,12 @@ pub(crate) struct Write<'w, 'a> {
   pub(crate) stack: &'w Stack,
 }
 
-/// Writes `doc` and frees each part as soon as it's written, because the written form takes as much memory again.
-pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mut Write<'_, 'a>) {
+/// Writes `doc`.
+pub(crate) fn write<'a>(doc: &Doc<'a>, out: &mut Writer<'_, '_>, context: &mut Write<'_, 'a>) {
   if !context.stack.has_room() {
     return;
   }
-  match &mut doc {
+  match doc {
     Doc::Text(text) => out.string(text),
     Doc::Token(text) => {
       if !text.is_empty() {
@@ -345,7 +370,7 @@ pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mu
       }
     }
     Doc::List(parts) => {
-      for part in std::mem::take(parts) {
+      for part in parts.iter() {
         write(part, out, context);
       }
     }
@@ -354,7 +379,7 @@ pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mu
     Doc::Group(contents) => {
       let id = ends_with_soft_line(contents).then(|| out.new_group_id());
       out.start_group_with(false, id);
-      write(contents.take(), out, context);
+      write(contents, out, context);
       out.end_group();
       if let Some(id) = id {
         out.note_line_at_end_of_group(id);
@@ -362,23 +387,23 @@ pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mu
     }
     Doc::Indent(contents) => {
       out.start_indent();
-      write(contents.take(), out, context);
+      write(contents, out, context);
       out.end_indent();
     }
     Doc::Dedent(contents) => {
       out.start_dedent();
-      write(contents.take(), out, context);
+      write(contents, out, context);
       out.end_dedent();
     }
     Doc::LineSuffix(contents) => {
       out.start_line_suffix();
-      write(contents.take(), out, context);
+      write(contents, out, context);
       out.end_line_suffix();
     }
     Doc::Fill(parts) => {
       out.start_fill();
       let mut is_content = true;
-      for part in std::mem::take(parts) {
+      for part in parts.iter() {
         // The plugin puts a line where a content belongs, which would measure every word as a separator.
         if is_content && matches!(part, Doc::Line | Doc::Softline | Doc::Hardline) {
           out.start_item();
@@ -401,7 +426,7 @@ pub(crate) fn write<'a>(mut doc: Doc<'a>, out: &mut Writer<'_, '_>, context: &mu
       (context.code)(code, out);
       // A comment in the code that's deferred to the end of the line must not move past the `}`:
       // `{a[0 // b\n]}`.
-      if matches!(**code, Code::Js(_)) {
+      if matches!(code, Code::Js(_)) {
         out.line_suffix_boundary();
       }
     }
