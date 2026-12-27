@@ -26,7 +26,7 @@ homepage = "https://tidy.lukeed.com/"
 
 [workspace.dependencies]
 tidy = { path = "crates/tidy", default-features = false }
-bumpalo = "3.19"
+bumpalo = { version = "3.19", features = ["collections"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

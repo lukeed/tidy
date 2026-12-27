@@ -1,7 +1,8 @@
 //! The AST that `svelte/compiler` returns from `parse(text, { modern: true })`, limited to what
 //! `prettier-plugin-svelte` reads. JavaScript is stored only as spans.
 
-use std::borrow::Cow;
+use bumpalo::Bump;
+use bumpalo::collections::Vec as BumpVec;
 
 pub(crate) type Id = u32;
 pub(crate) type FragmentId = u32;
@@ -101,16 +102,16 @@ pub(crate) enum DirectiveKind {
 impl DirectiveKind {}
 
 /// `attribute.value`
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Value {
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum Value<'a> {
   True,
   /// An `ExpressionTag`.
   Tag(Id),
   /// `Text` and `ExpressionTag`.
-  Parts(Vec<Id>),
+  Parts(&'a [Id]),
 }
 
-impl Value {
+impl Value<'_> {
   /// Its `Text` and `ExpressionTag` nodes.
   pub(crate) fn parts(&self) -> &[Id] {
     match self {
@@ -121,11 +122,11 @@ impl Value {
   }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub(crate) struct Element<'a> {
   pub(crate) kind: ElementKind,
   pub(crate) name: &'a [u8],
-  pub(crate) attributes: Vec<Id>,
+  pub(crate) attributes: &'a [Id],
   pub(crate) fragment: FragmentId,
   /// `expression` of `<svelte:component this={..}>`, `tag` of `<svelte:element this={..}>`.
   pub(crate) this: Option<Expression>,
@@ -136,32 +137,32 @@ pub(crate) struct Element<'a> {
   pub(crate) start_tag_end: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub(crate) enum Kind<'a> {
   /// The printer trims it and merges adjacent text nodes.
   Text {
-    raw: Cow<'a, [u8]>,
+    raw: &'a [u8],
   },
   Comment {
     data: &'a [u8],
   },
-  Element(Box<Element<'a>>),
+  Element(&'a Element<'a>),
   Attribute {
     name: &'a [u8],
-    value: Value,
+    value: Value<'a>,
   },
   SpreadAttribute(Expression),
   AttachTag(Expression),
   Directive {
     kind: DirectiveKind,
     name: &'a [u8],
-    modifiers: Vec<&'a [u8]>,
+    modifiers: &'a [&'a [u8]],
     expression: Option<Expression>,
   },
   StyleDirective {
     name: &'a [u8],
-    modifiers: Vec<&'a [u8]>,
-    value: Value,
+    modifiers: &'a [&'a [u8]],
+    value: Value<'a>,
   },
   ExpressionTag(Expression),
   HtmlTag(Expression),
@@ -170,7 +171,7 @@ pub(crate) enum Kind<'a> {
   ConstTag(Span),
   /// The declaration.
   DeclarationTag(Span),
-  DebugTag(Vec<Span>),
+  DebugTag(&'a [Span]),
   IfBlock {
     is_else_if: bool,
     test: Expression,
@@ -205,17 +206,17 @@ pub(crate) enum Kind<'a> {
     body: FragmentId,
   },
   Script {
-    attributes: Vec<Id>,
+    attributes: &'a [Id],
     /// The text between the tags.
     content: Span,
   },
   StyleSheet {
-    attributes: Vec<Id>,
+    attributes: &'a [Id],
     content: Span,
   },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub(crate) struct Node<'a> {
   pub(crate) kind: Kind<'a>,
   pub(crate) start: u32,
@@ -229,10 +230,12 @@ pub(crate) struct Comment {
   pub(crate) is_block: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Tree<'a> {
+  /// Holds the lists and the texts of the nodes.
+  pub(crate) bump: &'a Bump,
   pub(crate) nodes: Vec<Node<'a>>,
-  pub(crate) fragments: Vec<Vec<Id>>,
+  pub(crate) fragments: Vec<BumpVec<'a, Id>>,
   /// `root.fragment`
   pub(crate) fragment: FragmentId,
   /// `<svelte:options>`, which isn't in the fragment.
@@ -247,13 +250,28 @@ pub(crate) struct Tree<'a> {
 }
 
 impl<'a> Tree<'a> {
+  pub(crate) fn new(bump: &'a Bump) -> Tree<'a> {
+    Tree {
+      bump,
+      nodes: Vec::new(),
+      fragments: Vec::new(),
+      fragment: 0,
+      options: None,
+      module: None,
+      instance: None,
+      css: None,
+      comments: Vec::new(),
+      uses_typescript: false,
+    }
+  }
+
   pub(crate) fn add(&mut self, kind: Kind<'a>, start: usize, end: usize) -> Id {
     self.nodes.push(Node { kind, start: start as u32, end: end as u32 });
     (self.nodes.len() - 1) as Id
   }
 
   pub(crate) fn add_fragment(&mut self) -> FragmentId {
-    self.fragments.push(Vec::new());
+    self.fragments.push(BumpVec::new_in(self.bump));
     (self.fragments.len() - 1) as FragmentId
   }
 

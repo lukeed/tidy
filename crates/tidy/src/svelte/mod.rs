@@ -137,6 +137,8 @@ pub fn format(text: &str, options: &Options, embed: &mut dyn Embed) -> Result<St
 pub struct Formatter {
   scratch: crate::js::Scratch,
   allocator: oxc_allocator::Allocator,
+  /// Holds the tree and the docs of one component.
+  bump: bumpalo::Bump,
   output: String,
 }
 
@@ -170,8 +172,9 @@ impl Formatter {
       message: message.text().to_owned(),
       at: before + at as usize,
     };
+    self.bump.reset();
     let mut js = js::FromParser::new(text);
-    let tree = parser::parse(text.as_bytes(), &mut js).map_err(in_file)?;
+    let tree = parser::parse(text.as_bytes(), &mut js, &self.bump).map_err(in_file)?;
     drop(js);
     #[cfg(feature = "tailwind")]
     let mut tree = tree;
@@ -212,7 +215,7 @@ impl Formatter {
         },
         stack: &stack,
       };
-      doc::write(document, &mut writer, &mut write);
+      doc::write(&document, &mut writer, &mut write);
       writer.finish();
     });
     let root = root.map_err(failed)?;

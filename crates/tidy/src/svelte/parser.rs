@@ -9,8 +9,9 @@ use super::ast::{
 };
 use crate::strings;
 use crate::syntax::{Message, SyntaxError};
+use bumpalo::Bump;
+use bumpalo::collections::Vec as BumpVec;
 use rustc_hash::FxHashSet;
-use std::borrow::Cow;
 use std::cell::Cell;
 
 /// `Err` is the error that Svelte throws.
@@ -354,6 +355,8 @@ struct Parser<'a, 'j> {
   /// `ts`
   is_typescript: bool,
   js: &'j mut dyn Js,
+  /// The kind and name of each attribute of the current element that may appear only once.
+  unique_names: FxHashSet<(u8, &'a [u8])>,
 }
 
 impl<'a> Parser<'a, '_> {
@@ -817,9 +820,8 @@ impl<'a> Parser<'a, '_> {
     }
     let is_top_level_script_or_style =
       matches!(name, b"script" | b"style") && self.stack.is_empty();
-    // The kind and name of each attribute that may appear only once.
-    let mut unique_names: FxHashSet<(u8, &'a [u8])> = FxHashSet::default();
-    let mut attributes: Vec<Id> = Vec::new();
+    self.unique_names.clear();
+    let mut attributes: BumpVec<'a, Id> = BumpVec::new_in(self.tree.bump);
     loop {
       let attribute = match is_top_level_script_or_style {
         true => self.read_static_attribute()?,
@@ -836,12 +838,12 @@ impl<'a> Parser<'a, '_> {
         _ => None,
       };
       if let Some(unique) = unique {
-        if unique_names.contains(&unique) {
+        if self.unique_names.contains(&unique) {
           return fail(Message::RepeatedAttribute, self.tree[attribute].start as usize);
         }
         // `<svelte:element bind:this this=..>` is allowed.
         if unique.1 != b"this" {
-          unique_names.insert(unique);
+          self.unique_names.insert(unique);
         }
       }
       attributes.push(attribute);
@@ -896,6 +898,7 @@ impl<'a> Parser<'a, '_> {
         _ => false,
       });
     }
+    let attributes = attributes.into_bump_slice();
     if is_top_level_script_or_style {
       self.expect(b">")?;
       return match name {
@@ -913,7 +916,7 @@ impl<'a> Parser<'a, '_> {
       multipart_this_attribute,
       start_tag_end: self.index as u32,
     };
-    let id = self.tree.add(Kind::Element(Box::new(element)), start, start);
+    let id = self.tree.add(Kind::Element(self.tree.bump.alloc(element)), start, start);
     self.append(id);
     let is_self_closing = self.eat(b"/") || is_void(name);
     self.expect(b">")?;
@@ -963,8 +966,14 @@ impl<'a> Parser<'a, '_> {
   }
 
   fn add_text(&mut self, start: usize, end: usize) -> Id {
-    let raw = Cow::Borrowed(&self.text[start..end]);
+    let raw = &self.text[start..end];
     self.tree.add(Kind::Text { raw }, start, end)
+  }
+
+  /// A value that's a single text.
+  fn text_value(&mut self, start: usize, end: usize) -> Value<'a> {
+    let text = self.add_text(start, end);
+    Value::Parts(self.tree.bump.alloc([text]))
   }
 
   /// The source text of node `id`.
@@ -1014,7 +1023,7 @@ impl<'a> Parser<'a, '_> {
           (self.index - len, self.index)
         }
       };
-      value = Value::Parts(vec![self.add_text(text.0, text.1)]);
+      value = self.text_value(text.0, text.1);
     }
     if matches!(self.rest(), [b'"' | b'\'', ..]) {
       return fail(Message::ExpectedEquals, self.index);
@@ -1088,7 +1097,7 @@ impl<'a> Parser<'a, '_> {
       self.allow_whitespace();
       if self.matches(b"/>") {
         self.index += 1;
-        value = Value::Parts(vec![self.add_text(self.index - 1, self.index)]);
+        value = self.text_value(self.index - 1, self.index);
       } else {
         value = self.read_attribute_value()?;
       }
@@ -1101,7 +1110,7 @@ impl<'a> Parser<'a, '_> {
     };
     let mut parts = strings::split(&name[colon + 1..], b"|");
     let directive_name = parts.next().unwrap_or_default();
-    let modifiers: Vec<&'a [u8]> = parts.collect();
+    let modifiers = BumpVec::from_iter_in(parts, self.tree.bump).into_bump_slice();
     if directive_name.is_empty() {
       return fail(Message::DirectiveWithoutName, start);
     }
@@ -1134,7 +1143,7 @@ impl<'a> Parser<'a, '_> {
   }
 
   /// `read_attribute_value`
-  fn read_attribute_value(&mut self) -> Result<Value> {
+  fn read_attribute_value(&mut self) -> Result<Value<'a>> {
     let quote = match self.rest() {
       [quote @ (b'\'' | b'"'), ..] => Some(*quote),
       _ => None,
@@ -1142,7 +1151,7 @@ impl<'a> Parser<'a, '_> {
     if let Some(quote) = quote {
       self.index += 1;
       if self.eat(&[quote]) {
-        return Ok(Value::Parts(vec![self.add_text(self.index - 1, self.index - 1)]));
+        return Ok(self.text_value(self.index - 1, self.index - 1));
       }
     }
     let value = self.read_sequence(quote.map_or(SequenceEnd::Unquoted, SequenceEnd::Quote))?;
@@ -1158,7 +1167,7 @@ impl<'a> Parser<'a, '_> {
       }
       _ => None,
     };
-    Ok(only.map_or_else(|| Value::Parts(value), Value::Tag))
+    Ok(only.map_or_else(|| Value::Parts(value.into_bump_slice()), Value::Tag))
   }
 
   fn is_done(&self, done: SequenceEnd) -> bool {
@@ -1176,8 +1185,8 @@ impl<'a> Parser<'a, '_> {
   }
 
   /// `read_sequence`
-  fn read_sequence(&mut self, done: SequenceEnd) -> Result<Vec<Id>> {
-    let mut chunks = Vec::new();
+  fn read_sequence(&mut self, done: SequenceEnd) -> Result<BumpVec<'a, Id>> {
+    let mut chunks = BumpVec::new_in(self.tree.bump);
     let mut chunk_start = self.index;
     while self.index < self.len {
       let index = self.index;
@@ -1245,10 +1254,10 @@ impl<'a> Parser<'a, '_> {
   }
 
   /// `read_script`. The content isn't parsed.
-  fn read_script(&mut self, start: usize, attributes: Vec<Id>) -> Result<()> {
+  fn read_script(&mut self, start: usize, attributes: &'a [Id]) -> Result<()> {
     let content = self.read_raw_content(b"</script", start, self.index)?;
     let mut is_module = false;
-    for &attribute in &attributes {
+    for &attribute in attributes {
       let at = self.tree[attribute].start as usize;
       let Kind::Attribute { name, value } = &self.tree[attribute].kind else {
         continue;
@@ -1399,7 +1408,7 @@ impl<'a> Parser<'a, '_> {
 
   /// `read_style`. The content isn't parsed. With a `lang`, a preprocessor sees it first, and for a preprocessor it
   /// ends at the first end tag. The same goes for content that Svelte can't read.
-  fn read_style(&mut self, start: usize, attributes: Vec<Id>) -> Result<()> {
+  fn read_style(&mut self, start: usize, attributes: &'a [Id]) -> Result<()> {
     let is_css = attributes.iter().all(|&it| match &self.tree[it].kind {
       Kind::Attribute { name, value } if matches!(*name, b"lang" | b"type") => {
         matches!(self.attribute_text(value), Some(b"css" | b"text/css"))
@@ -1802,7 +1811,7 @@ impl<'a> Parser<'a, '_> {
       self.expect(b"}")?;
       Kind::HtmlTag(expression)
     } else if self.eat(b"debug") {
-      let mut identifiers = Vec::new();
+      let mut identifiers = BumpVec::new_in(self.tree.bump);
       if self.is_before_closing_brace() {
         self.allow_whitespace();
         self.index += 1;
@@ -1830,7 +1839,7 @@ impl<'a> Parser<'a, '_> {
         self.allow_whitespace();
         self.expect(b"}")?;
       }
-      Kind::DebugTag(identifiers)
+      Kind::DebugTag(identifiers.into_bump_slice())
     } else if self.eat(b"const") {
       self.require_whitespace()?;
       let id = self.read_pattern()?;
@@ -1961,7 +1970,7 @@ impl<'a> Parser<'a, '_> {
     let Some(element) = self.element(options) else {
       return Ok(());
     };
-    for &attribute in &element.attributes {
+    for &attribute in element.attributes {
       let at = self.tree[attribute].start as usize;
       let Kind::Attribute { name, value } = &self.tree[attribute].kind else {
         return fail(Message::NotStaticOption, at);
@@ -2226,10 +2235,10 @@ fn skip_trivia(text: &[u8], mut at: usize) -> usize {
 }
 
 /// `parse(text, { modern: true })`
-pub(crate) fn parse<'a>(text: &'a [u8], js: &mut dyn Js) -> Result<Tree<'a>> {
+pub(crate) fn parse<'a>(text: &'a [u8], js: &mut dyn Js, bump: &'a Bump) -> Result<Tree<'a>> {
   let text = strings::trim_js_whitespace_end(text);
   js.start(is_typescript(text));
-  let mut tree = Tree::default();
+  let mut tree = Tree::new(bump);
   // It gets id 0, which is `tree.fragment`'s default.
   let fragment = tree.add_fragment();
   let mut parser = Parser {
@@ -2245,6 +2254,7 @@ pub(crate) fn parse<'a>(text: &'a [u8], js: &mut dyn Js) -> Result<Tree<'a>> {
     seen_meta_tags: Vec::new(),
     last_auto_closed_tag: None,
     js,
+    unique_names: FxHashSet::default(),
   };
   parser.run()?;
   // Code that was parsed as TypeScript is printed as TypeScript. Svelte also accepts `data-lang="ts"`, but the

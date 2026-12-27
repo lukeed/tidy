@@ -6,7 +6,6 @@ use crate::tailwind::expression::{Rules, sorted_in_expression};
 use crate::tailwind::matcher::{Host, Matcher};
 use crate::tailwind::{Ends, Sort, Tidies};
 use crate::{strings, text};
-use std::borrow::Cow;
 
 /// The parts of each class attribute's value.
 fn values(tree: &Tree<'_>, matcher: &Matcher) -> Vec<Vec<Id>> {
@@ -16,7 +15,7 @@ fn values(tree: &Tree<'_>, matcher: &Matcher) -> Vec<Vec<Id>> {
     if tree.options == Some(id as Id) {
       continue;
     }
-    for &attribute in &element.attributes {
+    for &attribute in element.attributes {
       if let Kind::Attribute { name, value } = &tree[attribute].kind
         && std::str::from_utf8(name).is_ok_and(|it| matcher.has_static(it))
       {
@@ -47,7 +46,7 @@ pub(super) fn sort(tree: &mut Tree<'_>, text: &str, sort: &Sort) -> Option<Strin
           };
           let tidies = Tidies { collapses_white_space: false, ..sort.tidies() };
           let sorted = sort.sorted_with(raw, ends, tidies).into_owned();
-          tree[part].kind = Kind::Text { raw: Cow::Owned(sorted.into_bytes()) };
+          tree[part].kind = Kind::Text { raw: tree.bump.alloc_slice_copy(sorted.as_bytes()) };
         }
         Kind::ExpressionTag(expression) => {
           let span = expression.span;
