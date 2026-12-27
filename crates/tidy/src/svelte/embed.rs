@@ -4,11 +4,12 @@
 //! The code is parsed separately, and the JavaScript formatter writes it into the same document as the component, so
 //! its line breaks depend on where it is.
 
+use super::js::ParsedCode;
 use crate::js::base::*;
 use crate::js::comments;
 use crate::js::context::JsFormatContext;
 use crate::js::ir::element::TextWidth;
-use crate::js::template::{SourceType, parse};
+use crate::js::template::{SourceType, file_at, parse};
 use crate::js::{format_args, write};
 use crate::strings;
 use oxc_allocator::Allocator;
@@ -48,10 +49,7 @@ pub(crate) fn with_file(
   let Ok(code) = std::str::from_utf8(code) else {
     return false;
   };
-  let mut options = options_in_html(f.options(), in_html);
-  // In Prettier the file name is still the component's, so `<T,>() => {}` keeps its comma because the name isn't
-  // `.ts`.
-  options.filepath.clone_from(&f.options().filepath);
+  let options = embedded_options(f, in_html);
   for path in paths {
     for is_script in [false, true] {
       allocator.reset();
@@ -59,19 +57,47 @@ pub(crate) fn with_file(
       else {
         continue;
       };
-      let file = &file;
-      let comments = comments::for_file(file, &options);
-      let context = JsFormatContext::new(file, options.clone(), comments);
-      return match file.comment_count() {
-        0 => f.write_embedded(context, file.text(), |f| write(file, f)),
-        // Prettier's `ensureAllCommentsPrinted`. It throws, so the code is left as written.
-        _ => f.try_write_embedded(context, file.text(), |f| {
-          write(file, f) && f.comments().unprinted().next().is_none()
-        }),
-      };
+      return write_file(f, &file, options, write);
     }
   }
   false
+}
+
+/// Same, for code that the parser of the component parsed as the file at `path`.
+pub(crate) fn with_parsed(
+  f: &mut Formatter<'_>,
+  (code, allocator): (&ParsedCode<'_>, &Allocator),
+  path: &[u8],
+  in_html: InHtml,
+  write: Write<'_>,
+) -> bool {
+  let options = embedded_options(f, in_html);
+  write_file(f, &file_at(code.text, path, false, code.program, allocator), options, write)
+}
+
+fn embedded_options(f: &Formatter<'_>, in_html: InHtml) -> FormatOptions {
+  let mut options = options_in_html(f.options(), in_html);
+  // In Prettier the file name is still the component's, so `<T,>() => {}` keeps its comma because the name isn't
+  // `.ts`.
+  options.filepath.clone_from(&f.options().filepath);
+  options
+}
+
+fn write_file<'b>(
+  f: &mut Formatter<'_>,
+  file: &'b File<'b>,
+  options: FormatOptions,
+  write: Write<'_>,
+) -> bool {
+  let comments = comments::for_file(file, &options);
+  let context = JsFormatContext::new(file, options, comments);
+  match file.comment_count() {
+    0 => f.write_embedded(context, file.text(), |f| write(file, f)),
+    // Prettier's `ensureAllCommentsPrinted`. It throws, so the code is left as written.
+    _ => f.try_write_embedded(context, file.text(), |f| {
+      write(file, f) && f.comments().unprinted().next().is_none()
+    }),
+  }
 }
 
 /// Words that can't be identifiers, or only in some places.

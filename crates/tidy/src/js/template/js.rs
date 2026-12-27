@@ -402,16 +402,7 @@ pub(crate) fn parse<'a>(
   source_type: SourceType,
   is_program: bool,
 ) -> Option<(File<'a>, Errors)> {
-  let extension = path.rsplit(|byte| *byte == b'.').next().unwrap_or_default();
-  let kind = match extension {
-    b"ts" => oxc_span::SourceType::ts(),
-    b"tsx" => oxc_span::SourceType::tsx(),
-    _ => oxc_span::SourceType::jsx(),
-  };
-  let kind = match is_script {
-    true => kind.with_script(true),
-    false => kind.with_module(true),
-  };
+  let kind = kind_of(path, is_script);
   let options = oxc_parser::ParseOptions {
     preserve_parens: true,
     allow_return_outside_function: true,
@@ -436,6 +427,31 @@ pub(crate) fn parse<'a>(
   let errors = parsed.diagnostics.to_vec();
   let program = allocator.alloc(parsed.program);
   Some((File::new(text, path, kind, program, allocator), errors))
+}
+
+fn kind_of(path: &[u8], is_script: bool) -> oxc_span::SourceType {
+  let extension = path.rsplit(|byte| *byte == b'.').next().unwrap_or_default();
+  let kind = match extension {
+    b"ts" => oxc_span::SourceType::ts(),
+    b"tsx" => oxc_span::SourceType::tsx(),
+    _ => oxc_span::SourceType::jsx(),
+  };
+  match is_script {
+    true => kind.with_script(true),
+    false => kind.with_module(true),
+  }
+}
+
+/// The file at `path` whose `text` was already parsed as `program`.
+#[cfg(feature = "svelte")]
+pub(crate) fn file_at<'a>(
+  text: &'a str,
+  path: &'a [u8],
+  is_script: bool,
+  program: &'a oxc_ast::ast::Program<'a>,
+  allocator: &'a oxc_allocator::Allocator,
+) -> File<'a> {
+  File::new(text, path, kind_of(path, is_script), program, allocator)
 }
 
 /// The errors that a program was parsed with. Prettier's parsers recover from them.

@@ -16,11 +16,29 @@ use oxc_ast_visit::Visit;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::{GetSpan, SourceType};
+use rustc_hash::FxHashMap;
 
 /// What precedes a type, which oxc only parses in a declaration.
 const BEFORE_TYPE: &str = "type _=";
 
+/// The expressions that were parsed as the printer parses them, by the address of their text.
+pub(crate) type Parsed<'t> = FxHashMap<usize, ParsedCode<'t>>;
+
+#[derive(Copy, Clone)]
+pub(crate) struct ParsedCode<'t> {
+  /// Of the expression in the component.
+  pub(crate) len: usize,
+  /// The expression in parentheses, which `program` was parsed from.
+  pub(crate) text: &'t str,
+  pub(crate) program: &'t js::Program<'t>,
+}
+
 pub(crate) struct FromParser<'t> {
+  /// The component as it's written.
+  source: &'t str,
+  /// Holds the trees of `parsed`.
+  trees: &'t Allocator,
+  pub(crate) parsed: Parsed<'t>,
   /// The component, with the flags of regular expressions that oxc rejects replaced. See [`FromParser::repair`].
   text: std::borrow::Cow<'t, str>,
   allocator: Allocator,
@@ -28,8 +46,11 @@ pub(crate) struct FromParser<'t> {
 }
 
 impl<'t> FromParser<'t> {
-  pub(crate) fn new(text: &'t str) -> FromParser<'t> {
+  pub(crate) fn new(text: &'t str, trees: &'t Allocator) -> FromParser<'t> {
     FromParser {
+      source: text,
+      trees,
+      parsed: Parsed::default(),
       text: std::borrow::Cow::Borrowed(text),
       allocator: Allocator::default(),
       is_typescript: false,
@@ -203,6 +224,26 @@ impl<'a> Visit<'a> for TypeScriptOperators {
   }
 }
 
+/// Describes the expression that `program` holds in parentheses, which is at `at` in the component.
+fn parsed_expression(program: &js::Program<'_>, at: usize) -> Option<ParsedExpression> {
+  let [js::Statement::ExpressionStatement(statement)] = &program.body[..] else { return None };
+  let js::Expression::ParenthesizedExpression(wrapper) = &statement.expression else { return None };
+  let whole = &wrapper.expression;
+  let (e, _) = without_parentheses(whole);
+  let first = match e {
+    js::Expression::SequenceExpression(sequence) => sequence.expressions.first(),
+    _ => None,
+  };
+  let at = at as u32;
+  let assertion = assertion_at_end(first.unwrap_or(e));
+  Some(ParsedExpression {
+    expression: describe(program, whole, at, 1),
+    end: at + whole.span().end - 1,
+    first: first.map(|it| describe(program, it, at, 1)),
+    assertion: assertion.map(|it| (at + it.0 - 1, at + it.1 - 1)),
+  })
+}
+
 fn early_error(program: &js::Program<'_>) -> Option<u32> {
   let mut early = EarlyErrors::default();
   early.visit_program(program);
@@ -321,6 +362,44 @@ impl<'t> FromParser<'t> {
     }
   }
 
+  /// The expression at `at`, if it has no comments and ends at the next `}` that isn't in it. The parser would stop at
+  /// that `}` too, so it's parsed once, up to there. `None` means that it has to be read token by token.
+  fn expression_before_brace(&mut self, text: &[u8], at: usize) -> Option<ParsedExpression> {
+    let code = self.source.get(at..closing_brace(text, at)?)?;
+    let start = at + (code.len() - code.trim_ascii_start().len());
+    let code = code.trim_ascii();
+    // Without a `<`, JSX and type arguments don't matter, so the printer can use the tree.
+    let is_shared = !strings::contains_char(code.as_bytes(), b'<');
+    let source_type = match (is_shared, self.is_typescript) {
+      (true, true) => SourceType::tsx(),
+      (true, false) => SourceType::jsx(),
+      (false, _) => self.source_type(),
+    };
+    let trees = self.trees;
+    let wrapped = trees.alloc_concat_strs_array(["(", code, "\n)"]);
+    let parsed = Self::parse(trees, wrapped, source_type.with_module(true));
+    if !parsed.diagnostics.is_empty() || !parsed.program.comments.is_empty() {
+      return None;
+    }
+    let program = &*trees.alloc(parsed.program);
+    if early_error(program).is_some() {
+      return None;
+    }
+    if !self.is_typescript && may_have_operators(code.as_bytes()) {
+      let mut operators = TypeScriptOperators::default();
+      operators.visit_program(program);
+      if operators.first.is_some() {
+        return None;
+      }
+    }
+    let expression = parsed_expression(program, start)?;
+    if is_shared {
+      let parsed = ParsedCode { len: code.len(), text: wrapped, program };
+      self.parsed.insert(code.as_ptr().addr(), parsed);
+    }
+    Some(expression)
+  }
+
   /// The length of the part of the component at `at`, up to `until`, and the trivia after it.
   fn part(&mut self, at: usize, until: usize, is_expression: bool) -> Result<usize, usize> {
     loop {
@@ -333,6 +412,38 @@ impl<'t> FromParser<'t> {
       };
     }
   }
+}
+
+/// How far [`closing_brace`] looks, so that a brace that nothing closes doesn't cost a scan of the component each time.
+const LONGEST_SCAN: usize = 1 << 12;
+
+/// The offset of the `}` that seems to end the code at `at`. A string, a template or a regular expression can mislead
+/// it, but then the code before that `}` doesn't parse.
+fn closing_brace(text: &[u8], at: usize) -> Option<usize> {
+  let (mut depth, mut has_template, mut i) = (0usize, false, at);
+  let end = text.len().min(at + LONGEST_SCAN);
+  while i < end {
+    match text[i] {
+      b'{' => depth += 1,
+      b'}' if depth == 0 => return Some(i),
+      b'}' => depth -= 1,
+      b'`' => has_template = true,
+      b'/' if matches!(text.get(i + 1), Some(b'/' | b'*')) => return None,
+      quote @ (b'\'' | b'"') if !has_template => {
+        i += 1;
+        while *text.get(i)? != quote {
+          i += match text[i] {
+            b'\n' => return None,
+            b'\\' => 2,
+            _ => 1,
+          };
+        }
+      }
+      _ => {}
+    }
+    i += 1;
+  }
+  None
 }
 
 /// Whether `code` could hold TypeScript's `as`, `satisfies` or `!`.
@@ -380,6 +491,9 @@ impl<'t> Js for FromParser<'t> {
     if let Some(path) = path_at(text, at) {
       return Ok(path);
     }
+    if let Some(parsed) = self.expression_before_brace(text, at) {
+      return Ok(parsed);
+    }
     let wrapped = self.wrapped_part((at, text.len()), true, (|it| format!("({it}\n)"), 1))?;
     let code_len = wrapped.len() - 3;
     self.allocator.reset();
@@ -389,26 +503,7 @@ impl<'t> Js for FromParser<'t> {
     if let Some(error) = early_error(&program) {
       return Err(at + error as usize - 1);
     }
-    let Some(js::Statement::ExpressionStatement(statement)) = program.body.first() else {
-      return Err(at);
-    };
-    let js::Expression::ParenthesizedExpression(wrapper) = &statement.expression else {
-      return Err(at);
-    };
-    let whole = &wrapper.expression;
-    let (e, _) = without_parentheses(whole);
-    let first = match e {
-      js::Expression::SequenceExpression(sequence) => sequence.expressions.first(),
-      _ => None,
-    };
-    let at = at as u32;
-    let assertion = assertion_at_end(first.unwrap_or(e));
-    Ok(ParsedExpression {
-      expression: describe(&program, whole, at, 1),
-      end: at + whole.span().end - 1,
-      first: first.map(|it| describe(&program, it, at, 1)),
-      assertion: assertion.map(|it| (at + it.0 - 1, at + it.1 - 1)),
-    })
+    parsed_expression(&program, at).ok_or(at)
   }
 
   fn ends_of_expressions(&mut self, text: &[u8], at: usize, until: usize) -> Vec<usize> {

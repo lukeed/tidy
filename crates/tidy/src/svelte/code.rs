@@ -1,7 +1,8 @@
 //! Formats the code embedded in a component. This is the plugin's `embed.ts`, from `textToDoc` on.
 
 use super::doc::{self, Arena, Brace, Code, Js, JsKind, Parser};
-use super::embed::{with_file, write_path};
+use super::embed::{Write, with_file, with_parsed, write_path};
+use super::js::Parsed;
 use super::print::preformatted_body;
 use crate::embed::{Embed, Kind as Hole, Request};
 use crate::js::base::*;
@@ -19,6 +20,7 @@ use crate::stack::Stack;
 use crate::strings;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::cmp::Reverse;
 
@@ -32,6 +34,9 @@ pub(crate) struct CodeSettings<'o> {
   /// `_svelte_ts`
   pub(crate) is_typescript: bool,
   pub(crate) stack: &'o Stack,
+  pub(crate) parsed: &'o Parsed<'o>,
+  /// Holds the trees of `parsed`.
+  pub(crate) trees: &'o Allocator,
 }
 
 /// True if `e`'s printed form starts with something that Svelte reads differently right after `brace`:
@@ -119,20 +124,24 @@ fn write_js_expression(
   allocator: &mut Allocator,
   js: &Js<'_>,
   in_html: InHtml,
-  is_typescript: bool,
+  settings: &CodeSettings<'_>,
 ) -> Option<bool> {
   if !js.is_on_one_line && write_path(f, js.text) {
     return Some(false);
   }
   let mut ends_with_line_comment = false;
-  let wrapped = [b"(", js.text, b"\n)"].concat();
-  let paths: &[&[u8]] = match is_typescript {
+  let parsed = settings.parsed.get(&js.text.as_ptr().addr()).filter(|it| it.len == js.text.len());
+  let wrapped = match parsed {
+    Some(parsed) => Cow::Borrowed(parsed.text.as_bytes()),
+    None => Cow::Owned([b"(", js.text, b"\n)"].concat()),
+  };
+  let paths: &[&[u8]] = match settings.is_typescript {
     true if js.is_on_one_line => &[SVELTE_HEAD_TSX, SVELTE_HEAD_TS],
     true => &[SVELTE_EXPRESSION_TSX, SVELTE_EXPRESSION_TS],
     false if js.is_on_one_line => &[SVELTE_HEAD_JSX],
     false => &[SVELTE_EXPRESSION_JSX],
   };
-  let is_written = with_file(f, allocator, &wrapped, paths, in_html, &mut |file, f| {
+  let write: Write<'_> = &mut |file, f| {
     let Some(e) = expression_of(file) else {
       return false;
     };
@@ -180,7 +189,11 @@ fn write_js_expression(
       false => write!(f, content),
     }
     true
-  });
+  };
+  let is_written = match parsed {
+    Some(parsed) => with_parsed(f, (parsed, settings.trees), paths[0], in_html, write),
+    None => with_file(f, allocator, &wrapped, paths, in_html, write),
+  };
   is_written.then_some(ends_with_line_comment)
 }
 
@@ -333,7 +346,7 @@ fn write_js(
     ..InHtml::default()
   };
   let ends_with_line_comment = out.foreign(|f| match js.kind {
-    JsKind::Expression => write_js_expression(f, allocator, js, in_html, is_typescript),
+    JsKind::Expression => write_js_expression(f, allocator, js, in_html, settings),
     JsKind::Function => {
       write_js_function(f, allocator, js, in_html, is_typescript).then_some(false)
     }
