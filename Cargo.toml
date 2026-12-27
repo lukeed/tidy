@@ -36,11 +36,21 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tidy_bench)"] }
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 codegen-units = 1
 lto = "fat"
 opt-level = 3
 strip = true
+
+[profile.quick]
+inherits = "release"
+codegen-units = 256
+incremental = true
+lto = "off"
+strip = false
 
 [profile.wasm]
 inherits = "release"
