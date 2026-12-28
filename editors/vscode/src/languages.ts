@@ -6,6 +6,7 @@
 export const EXTENSIONS: Record<string, string> = {
   astro: "astro",
   css: "css",
+  dockercompose: "yaml",
   dockerfile: "dockerfile",
   editorconfig: "editorconfig",
   gitconfig: "gitconfig",
