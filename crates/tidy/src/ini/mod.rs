@@ -23,7 +23,7 @@ pub enum Dialect {
 }
 
 /// The names that the plugin formats, and `.npmrc`.
-const NAMES: [&str; 12] = [
+pub(crate) const NAMES: [&str; 12] = [
   ".coveragerc",
   ".flake8",
   ".pylintrc",
@@ -40,7 +40,7 @@ const NAMES: [&str; 12] = [
 
 /// The extensions that the plugin formats, but `.pro`, which is mostly qmake's, and `.reg`, which regedit writes in
 /// UTF-16.
-const EXTENSIONS: [&str; 16] = [
+pub(crate) const EXTENSIONS: [&str; 16] = [
   "ini",
   "cfg",
   "cnf",

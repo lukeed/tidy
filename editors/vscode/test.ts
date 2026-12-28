@@ -4,6 +4,8 @@ import * as path from "node:path";
 
 import { runTests } from "@vscode/test-electron";
 
+import * as languages from "./src/languages";
+
 let repo = path.resolve(import.meta.dir, "../..");
 let inherit: ["inherit", "inherit", "inherit"] = [
   "inherit",
@@ -27,7 +29,6 @@ if (process.platform !== "linux") {
       "run",
       "--rm",
       "--init",
-      "--shm-size=1g",
       "-v",
       `${repo}:/repo`,
       "-v",
@@ -58,10 +59,10 @@ if (!process.env.DISPLAY) {
   process.exit(run.exitCode ?? 1);
 }
 
-let cargo = Bun.spawnSync(["cargo", "build", "-q", "-p", "tidy"], {
-  cwd: repo,
-  stdio: inherit,
-});
+let cargo = Bun.spawnSync(
+  ["cargo", "build", "-q", "-p", "tidy", "--features", "cli"],
+  { cwd: repo, stdio: inherit },
+);
 if (!cargo.success) process.exit(1);
 
 let metadata = Bun.spawnSync(
@@ -93,6 +94,15 @@ if (!unit.success) process.exit(1);
 let workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tidy-vscode-"));
 let user = fs.mkdtempSync(path.join(os.tmpdir(), "tidy-vscode-user-"));
 let files: Record<string, string> = {
+  "modes/package.json": JSON.stringify({
+    name: "tidy-test-languages",
+    publisher: "tidy-test",
+    version: "0.0.0",
+    engines: { vscode: "^1.95.0" },
+    contributes: {
+      languages: Object.keys(languages.EXTENSIONS).map((id) => ({ id })),
+    },
+  }),
   "narrow/tidy.json": '{ "width": 20 }\n',
   "wide/tidy.json": "{}\n",
   ".vscode/settings.json": JSON.stringify({
@@ -126,7 +136,7 @@ try {
     version: process.env.VSCODE_VERSION,
     cachePath: process.env.VSCODE_TEST_CACHE,
     vscodeExecutablePath: process.env.VSCODE_PATH,
-    extensionDevelopmentPath: import.meta.dir,
+    extensionDevelopmentPath: [import.meta.dir, path.join(workspace, "modes")],
     extensionTestsPath: path.join(import.meta.dir, "dist", "extension.e2e.js"),
     extensionTestsEnv: { TIDY_WORKSPACE: workspace },
     launchArgs: [
@@ -134,6 +144,7 @@ try {
       "--disable-extensions",
       "--disable-workspace-trust",
       "--disable-gpu",
+      "--disable-dev-shm-usage",
       "--no-sandbox",
       "--user-data-dir",
       user,

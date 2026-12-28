@@ -1,37 +1,85 @@
+local files = require("tidy.files")
 local M = {}
 
 -- The extension of the name an unnamed buffer gets, so that tidy can tell its language.
 local extensions = {
+	astro = "astro",
+	cfg = "cfg",
 	css = "css",
 	dockerfile = "dockerfile",
 	dosini = "ini",
+	editorconfig = "editorconfig",
 	gitconfig = "gitconfig",
 	graphql = "graphql",
 	handlebars = "hbs",
 	html = "html",
+	ini = "ini",
 	javascript = "js",
 	javascriptreact = "jsx",
+	jproperties = "properties",
 	json = "json",
 	json5 = "json5",
 	jsonc = "jsonc",
 	less = "less",
 	markdown = "md",
+	mjml = "mjml",
+	postcss = "postcss",
+	properties = "properties",
+	sass = "sass",
 	scss = "scss",
+	svelte = "svelte",
 	svg = "svg",
+	tempura = "hbs",
 	toml = "toml",
 	typescript = "ts",
 	typescriptreact = "tsx",
 	vue = "vue",
+	xhtml = "xhtml",
 	xml = "xml",
+	xsl = "xsl",
+	xslt = "xslt",
 	yaml = "yaml",
 }
 
-local config = {
+local function set(words)
+	local lookup = {}
+	for name in words:gmatch("%S+") do
+		lookup[name] = true
+	end
+	return lookup
+end
+
+local names = set(files.names)
+local suffixes = set(files.extensions)
+local requires_stem = set(files.requires_stem)
+
+local function known(path)
+	local name = vim.fs.basename(path)
+	if name == "Dockerfile" or name == "Containerfile" then
+		return true
+	end
+	if name:match("^Dockerfile%.[^.]+$") or name:match("^Containerfile%.[^.]+$") then
+		return true
+	end
+	name = name:lower()
+	if names[name] then
+		return true
+	end
+	for dot in name:gmatch("()%.") do
+		local ext = name:sub(dot + 1)
+		if suffixes[ext] or (dot > 1 and requires_stem[ext]) then
+			return true
+		end
+	end
+	return false
+end
+
+local defaults = {
 	cmd = "tidy",
 	format_on_save = true,
 	timeout_ms = 2000,
-	filetypes = vim.tbl_keys(extensions),
 }
+local config = defaults
 
 local function notify(message)
 	vim.notify("tidy: " .. message, vim.log.levels.ERROR)
@@ -111,7 +159,11 @@ function M.format(bufnr)
 		return false
 	end
 
-	local ok, job = pcall(vim.system, { config.cmd, "up", "--stdin=" .. path, "--skip-unknown" }, {
+	local args = { config.cmd, "up", "--stdin=" .. path, "--skip-unknown" }
+	if vim.bo[bufnr].filetype == "tempura" then
+		vim.list_extend(args, { "--lang", "tempura" })
+	end
+	local ok, job = pcall(vim.system, args, {
 		stdin = input,
 		text = true,
 		cwd = vim.fn.isdirectory(dir) == 1 and dir or nil,
@@ -142,11 +194,7 @@ end
 --- Sets up tidy: the `:Tidy` command, and formatting on save.
 ---@param opts? { cmd?: string, format_on_save?: boolean, timeout_ms?: integer, filetypes?: string[] }
 function M.setup(opts)
-	config = vim.tbl_extend("force", config, opts or {})
-	local filetypes = {}
-	for _, filetype in ipairs(config.filetypes) do
-		filetypes[filetype] = true
-	end
+	config = vim.tbl_extend("force", defaults, opts or {})
 
 	vim.api.nvim_create_user_command("Tidy", function()
 		M.format(0)
@@ -157,7 +205,15 @@ function M.setup(opts)
 		vim.api.nvim_create_autocmd("BufWritePre", {
 			group = group,
 			callback = function(args)
-				if filetypes[vim.bo[args.buf].filetype] then
+				local buffer = vim.bo[args.buf]
+				if buffer.buftype ~= "" or buffer.binary then
+					return
+				end
+				if config.filetypes then
+					if vim.tbl_contains(config.filetypes, buffer.filetype) then
+						M.format(args.buf)
+					end
+				elseif extensions[buffer.filetype] or known(vim.api.nvim_buf_get_name(args.buf)) then
 					M.format(args.buf)
 				end
 			end,

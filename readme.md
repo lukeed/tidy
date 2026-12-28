@@ -105,6 +105,21 @@ $ mise run ci     # everything CI runs
 $ mise run fix    # format, and apply the lints that can be fixed
 ```
 
+### Editors
+
+Each editor has its own version. Preview a release from the root:
+
+```sh
+$ bunx bump minor --cwd editors/vscode --dryrun
+$ bunx bump minor --cwd editors/nvim --dryrun
+```
+
+Run the command for one editor without `--dryrun` to commit and tag it. Push that tag by name. A `vscode@<version>` tag publishes to the VS Code Marketplace and Open VSX. Neovim users can pin an `nvim@<version>` tag directly. The private `editors/nvim/package.json` holds the version for bump. There's no npm package.
+
+For a standalone Neovim download, run `mise run package:nvim` at the tag. It tests the plugin and packs `target/tidy.nvim.tar.gz`. If you attach it to a GitHub release, use `--latest=false` to keep the CLI as the latest release.
+
+When you add a language, give it a row in `editors/cases.json`: the VS Code language ID, Neovim filetype and an input that needs formatting. Run `mise run editor:files` to refresh the file names, then `mise run test:vscode` and `mise run test:nvim` to check both editors against the CLI.
+
 ### Profile-guided builds
 
 Profile-guided optimization (PGO) is opt-in. The first build trains on a temporary copy of tidy's own files. The second build runs without profiling code. Ordinary `cargo build` and the bindings skip training.

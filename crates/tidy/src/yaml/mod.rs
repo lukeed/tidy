@@ -139,7 +139,7 @@ pub(crate) fn is_yaml_path(path: &str) -> bool {
 }
 
 /// The file names and extensions of Prettier's YAML language. Prettier compares them with the lowercased file name.
-const NAMES: [&str; 10] = [
+pub(crate) const NAMES: [&str; 10] = [
   ".clang-format",
   ".clang-tidy",
   ".clangd",
@@ -151,7 +151,7 @@ const NAMES: [&str; 10] = [
   ".stylelintrc",
   ".lintstagedrc",
 ];
-const EXTENSIONS: [&str; 10] = [
+pub(crate) const EXTENSIONS: [&str; 10] = [
   ".yml",
   ".mir",
   ".reek",

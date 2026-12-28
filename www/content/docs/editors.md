@@ -7,6 +7,8 @@ order: 6
 
 VS Code, Zed and Neovim run the `tidy` binary with the buffer on stdin and its path in `--stdin=<path>`. JetBrains runs `tidy up` on the saved file instead. Either way, tidy uses the path to pick the language and find the config files, so the result is the same as `tidy up`. A run takes a few milliseconds.
 
+VS Code and Neovim can format a file by name even if the editor doesn't know its language. For an untitled document, choose the language in VS Code or set the filetype in Neovim. Use tidy 2.2.0 or later for Astro, Sass and Svelte.
+
 ## VS Code
 
 Install **tidy up** (`lukeed.tidyup`) from the Marketplace or Open VSX:

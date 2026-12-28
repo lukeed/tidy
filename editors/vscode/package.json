@@ -1,7 +1,7 @@
 {
   "name": "tidyup",
   "displayName": "tidy up",
-  "description": "A fast formatter for JavaScript, TypeScript, HTML, Vue, CSS, JSON, YAML, TOML, XML, Markdown and more, with Prettier's style by default",
+  "description": "A fast formatter for JavaScript, TypeScript, HTML, Vue, Astro, Svelte, CSS, Sass, JSON, YAML, TOML, XML, Markdown and more, with Prettier's style by default",
   "version": "0.2.0",
   "publisher": "lukeed",
   "license": "MIT",
@@ -41,9 +41,12 @@
     "license"
   ],
   "activationEvents": [
+    "onLanguage",
     "onLanguage:astro",
     "onLanguage:css",
     "onLanguage:dockerfile",
+    "onLanguage:editorconfig",
+    "onLanguage:gitconfig",
     "onLanguage:graphql",
     "onLanguage:handlebars",
     "onLanguage:html",
@@ -56,17 +59,21 @@
     "onLanguage:less",
     "onLanguage:markdown",
     "onLanguage:mjml",
+    "onLanguage:postcss",
     "onLanguage:properties",
     "onLanguage:sass",
     "onLanguage:scss",
     "onLanguage:svelte",
     "onLanguage:svg",
+    "onLanguage:tempura",
     "onLanguage:toml",
     "onLanguage:typescript",
     "onLanguage:typescriptreact",
     "onLanguage:vue",
+    "onLanguage:xhtml",
     "onLanguage:xml",
     "onLanguage:xsl",
+    "onLanguage:xslt",
     "onLanguage:yaml"
   ],
   "capabilities": {

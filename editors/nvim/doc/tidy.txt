@@ -5,7 +5,9 @@ INTRODUCTION                                                            *tidy*
 
 tidy formats a buffer through the `tidy` binary. The buffer goes to tidy on
 stdin with its path, so the language and the config files are the ones that
-`tidy up` would use for that file. Unnamed buffers are formatted by filetype.
+`tidy up` would use for that file. A known file name works even without a
+filetype. Unnamed buffers are formatted by filetype. The tempura filetype
+selects the tempura dialect of Handlebars.
 
 Only the lines that change are replaced, so the cursor and marks stay.
 
@@ -27,8 +29,8 @@ SETUP                                                             *tidy.setup()*
   cmd             The binary to run. Default: `tidy` on your `PATH`.
   format_on_save  Format before each write. Default: `true`.
   timeout_ms      How long to wait for tidy. Default: `2000`.
-  filetypes       The filetypes to format on save. Default: every
-                  filetype that tidy formats.
+  filetypes       Limit formatting on save to these filetypes. By default,
+                  tidy checks both the filetype and the file name.
 
 ==============================================================================
 COMMANDS                                                               *:Tidy*

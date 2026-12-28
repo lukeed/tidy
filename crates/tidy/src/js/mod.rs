@@ -90,10 +90,10 @@ pub enum Dialect {
 }
 
 /// The names that Prettier formats as JavaScript.
-const NAMES: [&str; 3] = ["jakefile", "start.frag", "end.frag"];
+pub(crate) const NAMES: [&str; 3] = ["jakefile", "start.frag", "end.frag"];
 
 /// The extensions of Prettier's JavaScript and JSX languages, but Flow's `.js.flow`.
-const JS: [&str; 27] = [
+pub(crate) const JS: [&str; 27] = [
   ".js",
   "._js",
   ".bones",
@@ -124,7 +124,7 @@ const JS: [&str; 27] = [
 ];
 
 /// The extensions of Prettier's TypeScript and TSX languages.
-const TS: [&str; 4] = [".ts", ".cts", ".mts", ".tsx"];
+pub(crate) const TS: [&str; 4] = [".ts", ".cts", ".mts", ".tsx"];
 
 impl Dialect {
   /// The dialect of the file at `path`, by its name, as Prettier infers its parser, or `None` if it isn't a script.
