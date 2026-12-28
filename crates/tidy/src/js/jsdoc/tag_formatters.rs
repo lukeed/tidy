@@ -606,12 +606,15 @@ impl JsdocFormatter<'_> {
     let desc_starts_on_new_line =
       trim_start_matches(&raw_with_whitespace, |c| c == ' ').starts_with(b"\n");
 
+    let normalize = |text| match should_preserve_description_verbatim(normalized_kind) {
+      true => Cow::Borrowed(text),
+      false => normalize_markdown_emphasis(text),
+    };
     let parsed = tag.comment().parsed();
-    let desc_normalized = normalize_markdown_emphasis(strings::trim_unicode_whitespace(&parsed));
+    let desc_normalized = normalize(strings::trim_unicode_whitespace(&parsed));
     let desc_text = strings::trim_unicode_whitespace(&desc_normalized);
     // Keeps the empty lines and the indentation.
-    let raw_normalized =
-      normalize_markdown_emphasis(strings::trim_unicode_whitespace(&raw_with_whitespace));
+    let raw_normalized = normalize(strings::trim_unicode_whitespace(&raw_with_whitespace));
     let raw_desc = strings::trim_unicode_whitespace(&raw_normalized);
     let is_raw_multiline = strings::contains_char(raw_desc, b'\n');
     if desc_text.is_empty() {

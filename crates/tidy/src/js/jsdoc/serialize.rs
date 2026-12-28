@@ -305,11 +305,19 @@ pub(super) fn should_skip_description_formatting(kind: &[u8]) -> bool {
   should_preserve_description_verbatim(kind) || matches!(kind, b"deprecated" | b"internal")
 }
 
-/// `TAGS_PEV_FORMATE_DESCRIPTION`: tags whose descriptions stay as they are.
+/// `TAGS_PEV_FORMATE_DESCRIPTION`: tags whose descriptions stay as they are. Also `@pattern`, which
+/// holds a regular expression in JSON Schema generators.
 pub(super) fn should_preserve_description_verbatim(kind: &[u8]) -> bool {
   matches!(
     kind,
-    b"borrows" | b"default" | b"defaultValue" | b"import" | b"memberof" | b"module" | b"see"
+    b"borrows"
+      | b"default"
+      | b"defaultValue"
+      | b"import"
+      | b"memberof"
+      | b"module"
+      | b"pattern"
+      | b"see"
   )
 }
 
