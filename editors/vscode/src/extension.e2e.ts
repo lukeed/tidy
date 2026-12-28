@@ -88,6 +88,24 @@ const tests: Record<string, () => Promise<void>> = {
     assert.equal(document.getText(), "a {\n  color: red;\n}\n");
   },
 
+  async "formats Docker Compose as YAML"() {
+    let content = 'services:\n    web:\n        ports: ["3000:80","3001:81"]\n';
+    for (let name of ["wide/compose.yaml", "narrow/docker-compose.yml"]) {
+      let editor = await open(name, content);
+      assert.equal(editor.document.languageId, "dockercompose");
+      await vscode.commands.executeCommand("editor.action.formatDocument");
+      assert.equal(editor.document.getText(), expected(name, content));
+    }
+
+    let document = await vscode.workspace.openTextDocument({
+      language: "dockercompose",
+      content,
+    });
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand("editor.action.formatDocument");
+    assert.equal(document.getText(), expected("untitled.yaml", content));
+  },
+
   async "converts line endings as tidy does"() {
     let editor = await open(
       "wide/crlf.css",

@@ -16,6 +16,8 @@ For Astro, Sass and Svelte, use tidy 2.2.0 or later. The extension knows the fil
 }
 ```
 
+If you set the formatter per language, use `[dockercompose]` for Docker Compose files. VS Code treats them separately from `[yaml]`.
+
 Format on paste and **Format Selection** format the whole file. If the file was already formatted, only the pasted text changes.
 
 ## Settings
